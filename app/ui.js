@@ -33,6 +33,10 @@
     let storage;
     try { storage = root.localStorage; } catch (_) {}
     const library=C.catalog(storage);
+    const L=root.SkyLayers;
+    const geography=root.SkyGeography||{};
+    const layers=L.load(storage);
+    const mapBackground=L.background(world.land,geography);
     const {plan,view} = R.readDraft(storage,airportByCode);
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
@@ -65,6 +69,26 @@
             <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
             <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
             <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)">⌂</button>
+            <details class="sky-map-layers" data-map-layers>
+              <summary aria-label="Слои карты">Слои карты</summary>
+              <div class="sky-layer-controls">
+                <label class="sky-layer-select">Аэродромы
+                  <select data-layer="airports" aria-label="Аэродромы на карте">
+                    <option value="auto">По масштабу</option>
+                    <option value="large">Только крупные</option>
+                    <option value="off">Скрыты</option>
+                  </select>
+                </label>
+                <label><input type="checkbox" data-layer="airportNames"> Коды аэродромов</label>
+                <label><input type="checkbox" data-layer="borders"> Границы стран</label>
+                <label><input type="checkbox" data-layer="countryNames"> Названия стран</label>
+                <label><input type="checkbox" data-layer="grid"> Координатная сетка</label>
+                <div class="sky-layer-footer">
+                  <span data-layer-count class="sky-kicker"></span>
+                  <button type="button" data-layer-reset>Сбросить</button>
+                </div>
+              </div>
+            </details>
           </div>
           <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
           <div class="sky-map-hover" data-map-hover hidden>
@@ -144,9 +168,18 @@
         <div class="sky-table-head"><span>План полёта</span><output data-out="stats"></output></div>
         <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth">Данные карты ⓘ</span></div>`;
+      <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth · границы справочные">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
     const canvas = q('canvas'), ctx = canvas.getContext('2d');
+    const layerPanel=L.panel(el,{
+      storage,
+      settings:layers,
+      onChange(){
+        q('[data-map-hover]').hidden=true;
+        schedule();
+      },
+      onOpen(){q('[data-map-hover]').hidden=true;schedule();}
+    });
     const W=root.SkyWorkbench, Review=root.SkyRouteReview;
     const brief=q('.sky-brief');
     const routeBriefAnchor=document.createComment('route aircraft summary');
@@ -428,21 +461,11 @@
       return {lon:R.wrapLon(view.lon + (x-w/2)/s),lat:Math.min(90,Math.max(-90,view.lat-(y-h/2)/s))};
     }
     function fit() {
-      const all = elements();
-      if (!all.length) return;
-      const {w,h} = size(); if (!w || !h) return;
-      const longs = all.map(a => (a.lon+360)%360).sort((a,b)=>a-b);
-      let gap = -1, start = longs[0];
-      for (let i=0;i<longs.length;i++) {
-        const next = i+1 === longs.length ? longs[0]+360 : longs[i+1];
-        if (next-longs[i] > gap) { gap = next-longs[i]; start = next; }
-      }
-      const lats = all.map(a=>a.lat), min = Math.min(...lats), max = Math.max(...lats);
+      const next=L.fitRoute(elements(),{...size(),route:R});
+      if(!next)return;
       zoomMotion=null;
-      view.lon = R.wrapLon(start + (360-gap)/2);
-      view.lat = (min+max)/2;
-      view.zoom = Math.max(1,Math.min(28,255/Math.max(1,360-gap),255*h/w/Math.max(1,max-min)));
-      save(); schedule();
+      Object.assign(view,next);
+      save();schedule();
     }
     function track(nodes,zoom) {
       // Cache spherical points per route and zoom band, not per animation frame.
@@ -471,27 +494,20 @@
       ctx.lineJoin='round';ctx.lineCap='round';
       ctx.fillStyle = '#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
-      for (const offset of [-360,0,360]) {
+      mapBackground.draw(ctx,view,w,h,layers);
+      if(layers.grid){
+        const step=view.zoom>15?2:view.zoom>4?10:30;
         ctx.beginPath();
-        for (const ring of world.land) {
-          if (!ring.length) continue;
-          for (let i=0;i<ring.length;i++) {
-            const [lon,lat] = ring[i], [x,y] = project(lat,lon+offset,w,h,false);
-            if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
-          }
-          ctx.closePath();
+        for(let lon=-180;lon<180;lon+=step){
+          const [x]=project(0,lon,w,h);
+          ctx.moveTo(x,0);ctx.lineTo(x,h);
         }
-        ctx.fillStyle='#272c2e'; ctx.fill('evenodd'); ctx.strokeStyle='#464e53'; ctx.lineWidth=1; ctx.stroke();
+        for(let lat=-90;lat<=90;lat+=step){
+          const [,y]=project(lat,0,w,h);
+          ctx.moveTo(0,y);ctx.lineTo(w,y);
+        }
+        ctx.lineWidth=1;ctx.strokeStyle='#45596255';ctx.stroke();
       }
-      const step = view.zoom > 15 ? 2 : view.zoom > 4 ? 10 : 30;
-      ctx.beginPath();
-      for (let lon=-180;lon<180;lon+=step) {
-        const [x] = project(0,lon,w,h); ctx.moveTo(x,0); ctx.lineTo(x,h);
-      }
-      for (let lat=-90;lat<=90;lat+=step) {
-        const [,y] = project(lat,0,w,h); ctx.moveTo(0,y); ctx.lineTo(w,y);
-      }
-      ctx.strokeStyle='#45596255'; ctx.stroke();
       markers = [];
       const nodes=elements();
       const labels=[];
@@ -502,9 +518,14 @@
       const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
       ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
       for(const {x,y,label} of nodeLabels) labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
+      if(layers.countryNames){
+        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h);
+      }
       const cell = view.zoom < 6 ? 26 : view.zoom < 16 ? 15 : 10, occupied = new Set();
-      for (const a of sortedAirports) {
-        if (a.priority < (view.zoom < 3 ? 3 : view.zoom < 8 ? 2 : 1)) continue;
+      const threshold=L.airportThreshold(layers,view.zoom);
+      const visible=threshold>3?[]:sortedAirports;
+      for (const a of visible) {
+        if (a.priority < threshold) break;
         const [x,y] = project(a.lat,a.lon,w,h);
         if (x<0 || y<0 || x>w || y>h) continue;
         const key = Math.floor(x/cell) + ':' + Math.floor(y/cell);
@@ -512,7 +533,7 @@
         occupied.add(key); markers.push({a,x,y});
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
         ctx.strokeStyle = a.priority===3 ? '#8bb6ce' : '#688692'; ctx.stroke();
-        if (view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
+        if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
           ctx.font='10px "Segoe UI", Tahoma, sans-serif';
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
@@ -521,6 +542,7 @@
           }
         }
       }
+      if(q('[data-map-layers]').open)layerPanel.markers(markers.length);
       ctx.beginPath();
       for (const leg of track(nodes,view.zoom)) {
         let last;
@@ -914,7 +936,9 @@
       }
       const a=nearestAirport(x,y,17);
       if(a){workbench.show('route');setAirport(mode,a);}
-      else status('Приблизь карту и нажми на значок аэропорта или используй поиск.');
+      else status(layers.airports==='off'
+        ?'Аэродромы скрыты. Используй поиск или включи их в слоях карты.'
+        :'Приблизь карту и нажми на значок аэропорта или используй поиск.');
     }
     mapInput=root.SkyMapInput.mount(canvas,{
       toWorld:unproject,
@@ -942,7 +966,7 @@
     render();
     return () => {
       disposed=true;bridge?.dispose?.();fuelService?.dispose?.();
-      mapInput?.dispose();workbench.dispose();routeReview.dispose();
+      mapInput?.dispose();workbench.dispose();routeReview.dispose();layerPanel.dispose();
       for(const search of airportSearches.values())search.dispose();
       if(frame)cancelAnimationFrame(frame);cleanups.forEach(fn=>fn());
     };

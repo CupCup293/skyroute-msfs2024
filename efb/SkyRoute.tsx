@@ -1,6 +1,7 @@
 import { App, AppBootMode, AppSuspendMode, AppView, Efb } from '@microsoft/msfs-efb-api';
 import { DisplayComponent, FSComponent } from '@microsoft/msfs-sdk';
 import '../data/world.js';
+import '../data/map-geography.js';
 import '../app/route.js';
 import '../app/pln.js';
 import '../app/fuel.js';
@@ -8,6 +9,7 @@ import '../app/catalog.js';
 import '../app/sim.js';
 import '../app/workbench.js';
 import '../app/map-input.js';
+import '../app/map-layers.js';
 import '../app/diagnostics.js';
 import '../app/route-review.js';
 import '../app/airport-search.js';

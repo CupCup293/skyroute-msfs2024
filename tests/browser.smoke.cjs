@@ -127,6 +127,27 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.getByRole('button',{name:'Добавить в библиотеку',exact:true}).click();
     await page.locator('[data-backup-status]').filter({hasText:'Уже было в библиотеке: 1'}).waitFor();
     if(process.env.SKYROUTE_SCREENSHOTS_DIR)await page.setViewportSize({width:1440,height:1040});
+    await tab('Маршрут').click();
+    const layerControl=page.getByText('Слои карты',{exact:true});
+    await layerControl.click();
+    const airportsOnMap=page.getByLabel('Аэродромы на карте',{exact:true});
+    await airportsOnMap.selectOption('off');
+    await page.locator('[data-layer-count]').filter({hasText:'маршрут виден'}).waitFor();
+    assert.equal(await page.locator('tbody tr').count(),4);
+    await page.reload();
+    await layerControl.click();
+    assert.equal(await airportsOnMap.inputValue(),'off');
+    await page.getByLabel('Границы стран',{exact:true}).uncheck();
+    await page.getByRole('button',{name:'Сбросить',exact:true}).click();
+    assert.equal(await airportsOnMap.inputValue(),'auto');
+    assert.ok(await page.getByLabel('Границы стран',{exact:true}).isChecked());
+    if(process.env.SKYROUTE_SCREENSHOTS_DIR){
+      await fs.mkdir(process.env.SKYROUTE_SCREENSHOTS_DIR,{recursive:true});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:path.join(process.env.SKYROUTE_SCREENSHOTS_DIR,'05-map-layers.png'),
+        animations:'disabled',scale:'css',fullPage:true});
+    }
+    await layerControl.press('Escape');
     await capture('Библиотека','03-library.png');
     await tab('Самолёт').click();
     await selector.selectOption('piston');

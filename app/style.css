@@ -389,3 +389,69 @@ body:has(#skyroute){margin:0;background:#101112}
   .sky-panel { max-height: none; overflow: visible; }
   .sky-leg-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.sky-map-layers {
+  position: relative;
+  min-width: 90px;
+  color: #dce8f0;
+}
+.sky-map-layers summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid #495d69;
+  border-radius: 5px;
+  background: #263640;
+  color: #e0e9ef;
+  white-space: nowrap;
+}
+.sky-map-layers summary::-webkit-details-marker { display:none; }
+.sky-map-layers summary::after { content:' ▾'; color:#aec2d0; }
+.sky-map-layers[open] summary::after { content:' ▴'; }
+.sky-map-layers summary:focus-visible { outline:1px solid #afd2ee; outline-offset:1px; }
+.sky-layer-controls {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 5px);
+  left: 0;
+  display: grid;
+  gap: 7px;
+  min-width: min(212px, 60vw);
+  padding: 8px;
+  background: #1d292f;
+  border: 1px solid #536b79;
+  border-radius: 6px;
+  box-shadow: 0 6px 12px #0e161c9e;
+}
+.sky-layer-controls label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+.sky-layer-controls .sky-layer-select {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 2px;
+}
+.sky-layer-controls input[type=checkbox] {
+  margin: 0;
+  min-height: 0;
+  accent-color: #93b4c6;
+}
+.sky-layer-footer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 5px;
+  border-top: 1px solid #40525c;
+}
+.sky-layer-footer button {
+  min-height: 23px;
+  padding: 1px 5px;
+}
+@media(max-width: 440px) {
+  .sky-layer-controls { left: auto; right: 0; min-width: 178px; }
+}
