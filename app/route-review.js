@@ -1,5 +1,9 @@
 (function(root){
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
+  function domPrepend(parent,...nodes){const first=parent.firstChild;for(const node of nodes)parent.insertBefore(node,first);}
+  function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
   function label(plan,node,index){
     if(node.code)return node.code;
     const i=plan.via.indexOf(node);
@@ -84,7 +88,7 @@
     const row=el(doc,'div','sky-route-field');
     const key=el(doc,'dt','',label);
     const value=el(doc,'dd','');
-    row.append(key,value);
+    domAppend(row,key,value);
     return {row,value};
   }
   function mount(panel,detailsHost,options={}){
@@ -93,12 +97,12 @@
     const title=el(doc,'div','sky-route-check-head');
     const status=el(doc,'strong');
     const airports=el(doc,'span','sky-route-airports');
-    title.append(status,airports);
+    domAppend(title,status,airports);
     const help=el(doc,'p','sky-kicker');
     const amount=el(doc,'p','sky-route-amount');
     const warning=el(doc,'ul','sky-route-warnings');
-    checkpoint.append(title,help,amount,warning);
-    panel.prepend(checkpoint);
+    domAppend(checkpoint,title,help,amount,warning);
+    domPrepend(panel,checkpoint);
 
     const inspector=el(doc,'section','sky-leg-inspector');
     const banner=el(doc,'div','sky-leg-inspector-title');
@@ -106,16 +110,16 @@
     const jump=el(doc,'button','', 'На карте');
     jump.type='button';
     jump.disabled=true;
-    banner.append(headline,jump);
+    domAppend(banner,headline,jump);
     const cells=el(doc,'dl','sky-leg-fields');
     const coordinates=field(doc,'Координаты');
     const length=field(doc,'Отрезок');
     const course=field(doc,'Ист. курс');
     const elapsed=field(doc,'Время от старта');
-    cells.append(coordinates.row,length.row,course.row,elapsed.row);
-    inspector.append(banner,cells);
+    domAppend(cells,coordinates.row,length.row,course.row,elapsed.row);
+    domAppend(inspector,banner,cells);
     inspector.hidden=true;
-    detailsHost.append(inspector);
+    domAppend(detailsHost,inspector);
 
     let data;
     let selected=-1;
@@ -135,7 +139,7 @@
       airports.textContent=summary.from+' → '+summary.to;
       help.textContent=summary.issue||(summary.rules+' · '+number(summary.altitude,0)+' ft');
       amount.textContent=summary.legs.length?number(summary.distance)+' NM · '+summary.legs.length+' тчк.':'Пока нет точек';
-      warning.replaceChildren(...summary.warnings.map(value=>el(doc,'li','sky-kicker',value)));
+      domReset(warning,...summary.warnings.map(value=>el(doc,'li','sky-kicker',value)));
       warning.hidden=summary.warnings.length===0;
     }
     function renderInspector(){

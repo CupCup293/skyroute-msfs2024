@@ -1,5 +1,9 @@
 (function(root){
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
+  function domPrepend(parent,...nodes){const first=parent.firstChild;for(const node of nodes)parent.insertBefore(node,first);}
+  function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
   const channelTitle={
     route:'Маршрут',
     fuel:'Дозаправка',
@@ -116,7 +120,7 @@
     const trace=journal(options.clock);
     const card=elt(doc,'section','sky-diagnostics');
     const intro=elt(doc,'div','sky-diagnostics-head');
-    intro.append(
+    domAppend(intro,
       elt(doc,'p','sky-status-eyebrow','Интеграция'),
       elt(doc,'h3','','Состояние MSFS'),
       elt(doc,'p','sky-kicker','Никакие данные не отправляются в интернет.')
@@ -126,9 +130,9 @@
     const layout=elt(doc,'section','sky-diagnostic-history');
     const history=elt(doc,'ol','sky-diagnostic-entries');
     const empty=elt(doc,'p','sky-kicker','В этом сеансе ещё не было операций.');
-    layout.append(elt(doc,'h3','','Последние действия'),empty,history);
-    card.append(intro,healthy,foot,layout);
-    panel.prepend(card);
+    domAppend(layout,elt(doc,'h3','','Последние действия'),empty,history);
+    domAppend(card,intro,healthy,foot,layout);
+    domPrepend(panel,card);
     let statusKey='';
     let lastEntryKey='';
 
@@ -142,14 +146,14 @@
         item.dataset.tone=row.tone;
         const term=elt(doc,'dt','',row.title);
         const result=elt(doc,'dd','');
-        result.append(
+        domAppend(result,
           elt(doc,'strong','sky-diagnostic-value',row.value),
           elt(doc,'span','sky-kicker',row.explanation)
         );
-        item.append(term,result);
+        domAppend(item,term,result);
         return item;
       });
-      healthy.replaceChildren(...rows);
+      domReset(healthy,...rows);
       foot.textContent=summary.next;
     }
 
@@ -159,7 +163,7 @@
       if(key===lastEntryKey)return;
       lastEntryKey=key;
       empty.hidden=entries.length>0;
-      history.replaceChildren(...entries.map(e=>{
+      domReset(history,...entries.map(e=>{
         const item=elt(doc,'li','sky-diagnostic-entry');
         item.dataset.phase=e.phase;
         const name=elt(doc,'span','',channelTitle[e.channel]);
@@ -170,8 +174,8 @@
         if(Number.isFinite(date.getTime()))when=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
         const time=elt(doc,'time','sky-kicker',when);
         if(when!=='—')time.dateTime=date.toISOString();
-        item.append(name,label,time);
-        if(detail)item.append(detail);
+        domAppend(item,name,label,time);
+        if(detail)domAppend(item,detail);
         return item;
       }));
     }
@@ -188,7 +192,7 @@
     }
 
     function mark(channel,phase,detail){
-      trace.append(channel,phase,detail);
+      domAppend(trace,channel,phase,detail);
       drawHistory();
     }
 

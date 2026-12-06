@@ -14,6 +14,19 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     await page.setContent('<main id="tablet"></main>');
     await page.evaluate(()=>{
+      // Test actual app mounting with DOM conveniences unavailable.
+      const saved=[];
+      function drop(proto,key){
+        const descriptor=Object.getOwnPropertyDescriptor(proto,key);
+        if(descriptor){saved.push([proto,key,descriptor]);delete proto[key];}
+      }
+      for(const p of [Element.prototype,DocumentFragment.prototype,CharacterData.prototype]){
+        for(const name of ['append','prepend','replaceChildren','before','after','remove'])drop(p,name);
+      }
+      drop(Array.prototype,'flat');
+      drop(Object,'fromEntries');
+      drop(NodeList.prototype,Symbol.iterator);
+      window.restoreLegacy=()=>saved.forEach(([p,k,d])=>Object.defineProperty(p,k,d));
       window.testLatitude=52.1657;
       window.SimVar={GetSimVarValue(name){
         if(name==='PLANE LATITUDE')return window.testLatitude;
@@ -48,12 +61,12 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       const element=view.render();
       const mount=document.createElement(element.tag);
       element.props.ref.instance=mount;
-      document.querySelector('#tablet').append(mount);
-      view.onAfterRender();
+      document.querySelector('#tablet').appendChild(mount);
+      try { view.onAfterRender(); } finally { window.restoreLegacy(); }
       window.tabletView=view;
       return [app.internalName,app.getVersion(),typeof window.RegisterViewListener];
     });
-    assert.deepEqual(result,['SkyRouteApp','0.2.6-preview.1','undefined']);
+    assert.deepEqual(result,['SkyRouteApp','0.2.7','undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet canvas').waitFor({state:'visible'});
     await page.getByRole('button',{name:'Пример',exact:true}).click();

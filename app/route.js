@@ -173,7 +173,7 @@
       return ['    <ATCWaypoint id="'+id+'">','      <ATCWaypointType>User</ATCWaypointType>',
         '      <WorldPosition>'+coords+'</WorldPosition>',
         '      <ICAO><ICAOIdent>'+id+'</ICAOIdent></ICAO>','    </ATCWaypoint>'];
-    }).flat();
+    }).reduce((all, nodes) => all.concat(nodes), []);
     return ['<?xml version="1.0" encoding="UTF-8"?>','<SimBase.Document>','  <FlightPlan.FlightPlan>',
       '    <DepartureID>'+plan.from.code+'</DepartureID>','    <DestinationID>'+plan.to.code+'</DestinationID>',
       '    <Title>'+title+'</Title>','    <Descr>SkyRoute: '+title+'</Descr>','    <FPType>'+plan.rules+'</FPType>',

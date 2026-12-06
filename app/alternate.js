@@ -1,5 +1,7 @@
 (function(root){
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
   function snapshot(plan,R){
     const from=plan.to,to=plan.alternate;
     if(!from||!to||from.code===to.code)return null;
@@ -73,10 +75,10 @@
     input.type='text';
     input.autocomplete='off';
     input.placeholder='ICAO, IATA или название';
-    label.append(input);
+    domAppend(label,input);
     const choices=doc.createElement('div');
     choices.className='sky-options';
-    field.append(label,choices);
+    domAppend(field,label,choices);
     const message=doc.createElement('p');
     message.className='sky-kicker';
     message.setAttribute('role','status');
@@ -88,9 +90,9 @@
     const reveal=doc.createElement('button');
     reveal.type='button';
     reveal.textContent='Запасной на карте';
-    actions.append(clear,reveal);
-    panel.append(summary,field,message,actions);
-    host.append(panel);
+    domAppend(actions,clear,reveal);
+    domAppend(panel,summary,field,message,actions);
+    domAppend(host,panel);
     let search;
 
     function announce(text,error){

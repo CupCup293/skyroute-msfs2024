@@ -29,14 +29,14 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-shell .sky-send:hover:not(:disabled){background:#415967}
 .sky-transfer-hint{color:var(--muted);font-size:11px;padding:0 3px}
 .sky-shell [aria-pressed=true]{background:var(--select);border-color:#69859d}
-.sky-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,230px)}
+.sky-work{display:flex;display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,230px)}
 .sky-panel,.sky-map,.sky-table{min-width:0}
 .sky-panel{padding:10px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
 .sky-panel p{margin:0}
 .sky-panel-actions{margin-top:auto;padding-top:8px;display:grid;gap:6px}
 .sky-panel-actions button{text-align:left}
-.sky-map{position:relative;overflow:hidden}
-.sky-map canvas{display:block;width:100%;height:clamp(380px,calc(100vh - 185px),860px);touch-action:none;cursor:crosshair}
+.sky-map{position:relative;overflow:hidden;flex:1}
+.sky-map canvas{display:block;width:100%;height:58vh;min-height:320px;height:clamp(380px,calc(100vh - 185px),860px);touch-action:none;cursor:crosshair}
 .sky-toolbar{position:absolute;top:7px;left:8px;flex-wrap:nowrap}
 .sky-toolbar button{min-width:27px;padding:3px 6px}
 .sky-map-meta{
@@ -69,10 +69,10 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-status,.sky-attrib{font-size:11px;margin:0;color:var(--muted)}
 .sky-status[data-error="true"]{color:#f4ae9a}
 @media(max-width:620px){
-  .sky-work{grid-template-columns:1fr}
+  .sky-work{flex-direction:column;grid-template-columns:1fr}
   .sky-panel{border-left:0;border-top:1px solid var(--line)}
   .sky-panel-actions{margin-top:0;display:flex}
-  .sky-map canvas{height:clamp(240px,45vh,420px)}
+  .sky-map canvas{height:45vh;min-height:240px;height:clamp(240px,45vh,420px)}
   .sky-legs th,.sky-legs td{padding:2px 4px}
 }
 
@@ -93,9 +93,9 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-editor input{font-family:"Consolas",monospace}
 .sky-editor legend{padding:0 4px;color:var(--muted)}
 .sky-editor-error{color:#f4ae9a;font-size:11px}
-.sky-map canvas{height:clamp(380px,calc(100vh - 200px),860px)}
+.sky-map canvas{height:58vh;height:clamp(380px,calc(100vh - 200px),860px)}
 @media(max-width:620px){
-  .sky-map canvas{height:clamp(240px,45vh,420px)}
+  .sky-map canvas{height:45vh;min-height:240px;height:clamp(240px,45vh,420px)}
 }
 .sky-shell [hidden]{display:none}
 .sky-shell [aria-invalid=true]{border-color:#be7567}

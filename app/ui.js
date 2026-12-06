@@ -1,5 +1,12 @@
 (function (root) {
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domBefore(ref,node){ref.parentNode.insertBefore(node,ref);}
+  function domPrepend(parent,...nodes){const first=parent.firstChild;for(const node of nodes)parent.insertBefore(node,first);}
+  function domAfter(ref,node){ref.parentNode.insertBefore(node,ref.nextSibling);}
+  function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
+  function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
+  function domRemove(node){if(node.parentNode)node.parentNode.removeChild(node);}
   function mount(el, {world, bridge, readAircraft, onMapError} = {}) {
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
@@ -190,7 +197,7 @@
     const W=root.SkyWorkbench, Review=root.SkyRouteReview;
     const brief=q('.sky-brief');
     const routeBriefAnchor=document.createComment('route aircraft summary');
-    brief.before(routeBriefAnchor);
+    domBefore(brief,routeBriefAnchor);
     const workbench=W.mount(q('.sky-panel'),el,{
       parts:{
         aircraft:['[data-advanced]'],
@@ -199,16 +206,16 @@
       },
       onChange(id,previous){
         if(id==='aircraft'){
-          workbench.panel('aircraft').prepend(brief);
+          domPrepend(workbench.panel('aircraft'),brief);
         }else if(previous==='aircraft'){
-          routeBriefAnchor.after(brief);
+          domAfter(routeBriefAnchor,brief);
         }
         q('[data-act=go-aircraft]').hidden=id==='aircraft';
         schedule();
       }
     });
-    q('[data-field=to]').after(routeBriefAnchor);
-    routeBriefAnchor.after(brief);
+    domAfter(q('[data-field=to]'),routeBriefAnchor);
+    domAfter(routeBriefAnchor,brief);
     function revealPoint(point){
       zoomMotion=null;
       view.lon=R.wrapLon(point.lon);
@@ -234,7 +241,7 @@
     const aircraftTitle=document.createElement('p');
     aircraftTitle.className='sky-kicker sky-aircraft-note';
     aircraftTitle.textContent='Выбор модели сразу обновляет расчёт. Параметры ниже нужны только для уточнения.';
-    workbench.panel('aircraft').prepend(aircraftTitle);
+    domPrepend(workbench.panel('aircraft'),aircraftTitle);
     const on = (target, type, fn, options) => {
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
@@ -247,7 +254,7 @@
     }
     function setMode(next) {
       mode = next;
-      for (const b of el.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(b.dataset.mode === mode));
+      for (const b of Array.from(el.querySelectorAll('[data-mode]'))) b.setAttribute('aria-pressed',String(b.dataset.mode === mode));
       q('[data-out=hint]').textContent = mode === 'via' ? 'Клик по карте добавит точку между аэропортами.' :
         mode === 'from' ? 'Выбор аэропорта вылета на карте.' : 'Выбор аэропорта прилёта на карте.';
     }
@@ -264,14 +271,14 @@
       function group(label,choices){
         const g=document.createElement('optgroup');g.label=label;
         for(const [id,title] of choices){
-          const opt=document.createElement('option');opt.value=id;opt.textContent=title;g.append(opt);
+          const opt=document.createElement('option');opt.value=id;opt.textContent=title;domAppend(g,opt);
         }
         return g;
       }
-      field.replaceChildren(group('Встроенные расчётные профили',Object.entries(aircraftNames)));
+      domReset(field,group('Встроенные расчётные профили',Object.entries(aircraftNames)));
       let prefs=[];
       try{prefs=library.list('aircraft');}catch(_){}
-      if(prefs.length)field.append(group('Мои профили',prefs.map(p=>['saved:'+p.id,p.name])));
+      if(prefs.length)domAppend(field,group('Мои профили',prefs.map(p=>['saved:'+p.id,p.name])));
       if(performance.selectedId && prefs.some(p=>p.id===performance.selectedId)){
         field.value='saved:'+performance.selectedId;
       }else field.value=performance.profile;
@@ -283,7 +290,7 @@
     }
     function syncFuel() {
       syncAircraftChoices();
-      for(const field of el.querySelectorAll('[data-fuel]')){
+      for(const field of Array.from(el.querySelectorAll('[data-fuel]'))){
         const value=performance.settings[field.dataset.fuel];
         if(field.type==='checkbox') field.checked=value;
         else field.value=Number.isFinite(value)?value:'';
@@ -320,7 +327,7 @@
           'Масса к взлёту ≈ '+number(f.takeoff,0)+' кг',
           ...(f.overweight>0?['Перегруз: '+number(f.overweight,0)+' кг']:[])
         ];
-        out.replaceChildren(...lines.map(line=>{
+        domReset(out,...lines.map(line=>{
           const row=document.createElement('span');row.textContent=line;return row;
         }));
       }else out.textContent=error;
@@ -376,7 +383,7 @@
     function commitEditor() {
       if (!editingPoint) return;
       const {index,point}=editingPoint;
-      const coords=Object.fromEntries(['lat','lon'].map(axis=>[axis,q('[data-coord='+axis+']').value]));
+      const coords={lat:q('[data-coord=lat]').value,lon:q('[data-coord=lon]').value};
       try {
         if (point && plan.via[index]!==point) throw Error('Точка переместилась; выбери её снова.');
         plan.via=R.placeWaypoint(plan,point ? index : plan.via.length,coords);
@@ -390,7 +397,7 @@
       }
     }
     function textCell(row,value) {
-      const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      const cell = document.createElement('td'); cell.textContent = value; domAppend(row,cell);
     }
     function render() {
       const info=Review.summarize(R,plan);
@@ -430,8 +437,8 @@
         choose.setAttribute('aria-label','Показать детали '+leg.id);
         choose.setAttribute('aria-pressed',String(i===selected));
         choose.addEventListener('click',()=>selectPoint(leg));
-        pointInfo.append(choose);
-        row.append(pointInfo);
+        domAppend(pointInfo,choose);
+        domAppend(row,pointInfo);
         const viaIndex=plan.via.indexOf(p);
         textCell(row,p.lat.toFixed(3)+'° / '+p.lon.toFixed(3)+'°');
         textCell(row,leg.fromId?leg.legDistance.toFixed(1):'—');
@@ -450,13 +457,13 @@
             b.setAttribute('aria-label',description+' точку '+(viaIndex+1));
             b.disabled=!allowed;
             b.addEventListener('click',action);
-            cell.append(b);
+            domAppend(cell,b);
           }
         }
-        row.append(cell);
+        domAppend(row,cell);
         return row;
       });
-      tbody.replaceChildren(...rows);
+      domReset(tbody,...rows);
       if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
       q('[data-out=stats]').textContent=info.legs.length?
         info.legs.length+' тчк. · '+info.distance.toFixed(1)+' NM':'Нет точек';
@@ -678,7 +685,7 @@
       });
       airportSearches.set(kind,search);
     }
-    for (const b of el.querySelectorAll('[data-mode]')) on(b,'click',() => setMode(b.dataset.mode));
+    for (const b of Array.from(el.querySelectorAll('[data-mode]'))) on(b,'click',() => setMode(b.dataset.mode));
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
     action('map-fit',fit);
@@ -710,7 +717,7 @@
           const options=values.map(entry=>{
             const opt=document.createElement('option');opt.value=entry.id;opt.textContent=entry.name;return opt;
           });
-          sel.replaceChildren(placeholder,...options);
+          domReset(sel,placeholder,...options);
           if(values.some(entry=>entry.id===id))sel.value=id;
           enabled();
           if(kind==='aircraft')syncAircraftChoices();
@@ -788,7 +795,7 @@
       const url=URL.createObjectURL(new Blob([data],{type}));
       const link=document.createElement('a');
       link.href=url;link.download=filename;
-      el.append(link);link.click();link.remove();
+      domAppend(el,link);link.click();domRemove(link);
       setTimeout(()=>URL.revokeObjectURL(url),2000);
       return true;
     }
@@ -903,7 +910,7 @@
       }catch(error){syncAircraftChoices();reportFuel(error.message,true);}
     });
     action('profile-reset',()=>changePerformance(performance.profile));
-    for(const field of el.querySelectorAll('[data-fuel]')) {
+    for(const field of Array.from(el.querySelectorAll('[data-fuel]'))) {
       on(field,'input',()=>{
         const key=field.dataset.fuel;
         performance.settings[key]=field.type==='checkbox'?field.checked:field.valueAsNumber;

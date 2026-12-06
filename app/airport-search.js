@@ -1,5 +1,7 @@
 (function(root){
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
   let serial=0;
   function cleanQuery(value){
     return String(value||'').trim().replace(/\s+/gu,' ').slice(0,120);
@@ -79,7 +81,7 @@
 
     function hide(){
       expanded(false);
-      list.replaceChildren();
+      domReset(list);
       results=[];
       active=-1;
     }
@@ -113,7 +115,7 @@
         message.textContent='Не найдено. Попробуй код ICAO, IATA или часть названия.';
         buttons.push(message);
       }
-      list.replaceChildren(...buttons);
+      domReset(list,...buttons);
       expanded(buttons.length>0);
       if(query&&results.length===1)updateFocus(0);
       else updateFocus(-1);

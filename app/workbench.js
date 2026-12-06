@@ -1,5 +1,8 @@
 (function(root){
   'use strict';
+  // Use core DOM operations also available in simulator webviews.
+  function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
+  function domPrepend(parent,...nodes){const first=parent.firstChild;for(const node of nodes)parent.insertBefore(node,first);}
   const TABS = [
     {id:'route', title:'Маршрут', short:'План', description:'Аэропорты, контрольные точки и проверка готовности.'},
     {id:'aircraft', title:'Самолёт', short:'Борт', description:'Модель, время в пути, топливо и масса.'},
@@ -51,7 +54,7 @@
     const header=element(doc,'header','sky-workbench-title');
     const heading=element(doc,'h2','',TABS[0].title);
     const description=element(doc,'p','sky-kicker',TABS[0].description);
-    header.append(heading,description);
+    domAppend(header,heading,description);
     for(const tab of TABS){
       const panel=element(doc,'section','sky-workbench-panel');
       panel.id=prefix+'-panel-'+tab.id;
@@ -72,20 +75,20 @@
       const indicator=element(doc,'span','sky-workbench-indicator');
       indicator.hidden=true;
       indicator.setAttribute('aria-hidden','true');
-      button.append(label,indicator);
+      domAppend(button,label,indicator);
       buttons.set(tab.id,button);
       panels.set(tab.id,panel);
       indicators.set(tab.id,indicator);
-      tablist.append(button);
-      sections.append(panel);
+      domAppend(tablist,button);
+      domAppend(sections,panel);
     }
     const original=Array.from(aside.children);
-    aside.prepend(tablist,header,sections);
+    domPrepend(aside,tablist,header,sections);
     const moved=new Set();
     function locate(selectors){
       const result=[];
       for(const selector of selectors||[]){
-        for(const node of host.querySelectorAll(selector)){
+        for(const node of Array.from(host.querySelectorAll(selector))){
           if(!moved.has(node)){
             result.push(node);
             moved.add(node);
@@ -96,11 +99,11 @@
     }
     if(options.parts){
       for(const tab of TABS){
-        if(tab.id!=='route') panels.get(tab.id).append(...locate(options.parts[tab.id]));
+        if(tab.id!=='route') domAppend(panels.get(tab.id),...locate(options.parts[tab.id]));
       }
-      panels.get('route').append(...original.filter(node=>!moved.has(node)));
+      domAppend(panels.get('route'),...original.filter(node=>!moved.has(node)));
     }else{
-      panels.get('route').append(...original);
+      domAppend(panels.get('route'),...original);
     }
     function listen(target,name,handler,settings){
       target.addEventListener(name,handler,settings);
@@ -166,8 +169,8 @@
       show(TABS[Number(match[0])-1].id,{focus:true});
     });
     const quick=element(doc,'div','sky-workbench-shortcuts');
-    quick.append(element(doc,'span','sky-kicker','Alt + 1–4 · разделы'));
-    aside.append(quick);
+    domAppend(quick,element(doc,'span','sky-kicker','Alt + 1–4 · разделы'));
+    domAppend(aside,quick);
     show('route',{emit:false});
     return {
       show,
