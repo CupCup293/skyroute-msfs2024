@@ -14,6 +14,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TARGET: 63054eb75fb39def617a02085c1858073efa4068
+      RELEASE_COMMIT: ${{ github.sha }}
       TAG: v0.2.7
       EFB: SkyRoute-2024-0.2.7-MSFS-EFB.zip
     steps:
@@ -42,9 +43,11 @@ jobs:
           else
             [[ "$published_digest" == "sha256:$efb_sha" ]]
           fi
-          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$TARGET" -F draft=false -F prerelease=false -f make_latest=false |
+          gh api "repos/$GH_REPO/compare/$TARGET...$RELEASE_COMMIT" |
+            jq -e '.status == "ahead" and ([.files[].filename] == [".github/workflows/release-0.2.7-efb.yml"])'
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$RELEASE_COMMIT" -F draft=false -F prerelease=false -f make_latest=false |
             jq -e 'select(.draft == false and .prerelease == false) | .html_url'
           gh api "repos/$GH_REPO/releases/tags/$TAG" |
             jq -e --arg name "$EFB" 'select(.draft == false and .prerelease == false) | .assets[] | select(.state == "uploaded" and .name == $name) | [.browser_download_url,.digest]'
           gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
-            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
+            jq -e --arg sha "$RELEASE_COMMIT" '.object.type == "commit" and .object.sha == $sha'
