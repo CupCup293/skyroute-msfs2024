@@ -116,15 +116,40 @@ const version = __SKYROUTE_EFB_VERSION__;
     };
   }
 
+  // The host may schedule installation asynchronously. A successful use()
+  // call means accepted, not installed or visible.
+  function checkPublished(efb, attempt) {
+    try {
+      const inventory = typeof efb.apps === 'function' ? efb.apps() : null;
+      const apps = Array.isArray(inventory) ? inventory : inventory?.getArray?.();
+      if (Array.isArray(apps) && apps.some(app => app?.internalName === internalName && app.isReady)) {
+        state.phase = 'visible';
+        return;
+      }
+    } catch (error) {
+      state.phase = 'inventory-unavailable';
+      report('Cannot read the EFB app list', error);
+      return;
+    }
+    if (attempt === 150) {
+      state.phase = 'visibility-unconfirmed';
+      report('EFB accepted the app but did not confirm it in its launcher list', new Error('EFB launcher visibility timeout'));
+      return;
+    }
+    host.setTimeout(() => checkPublished(efb, attempt + 1), 100);
+  }
+
   function register(attempt) {
     const efb = host.EFB_API;
     const sdk = typeof msfssdk === 'undefined' ? host.msfssdk : msfssdk;
     if (typeof efb?.use === 'function' && typeof sdk?.DisplayComponent === 'function' &&
-        typeof sdk.FSComponent?.createRef === 'function' && typeof sdk.Subject?.create === 'function') {
+        typeof sdk.FSComponent?.createRef === 'function' && typeof sdk.Subject?.create === 'function' &&
+        (!('bus' in efb) || Boolean(efb.bus))) {
       try {
         AppClass = AppClass || createApp(sdk, efb);
         efb.use(AppClass);
-        state.phase = 'registered';
+        state.phase = 'submitted';
+        checkPublished(efb, 1);
         return;
       } catch (error) {
         if (!/bus has not been initialized/i.test(String(error))) {

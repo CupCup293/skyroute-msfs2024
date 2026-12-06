@@ -14,7 +14,7 @@ async function build() {
   await esbuild.build({
     absWorkingDir:project, entryPoints:['efb/bootstrap.cjs'],
     outfile:path.join(folder,'SkyRouteApp.js'), format:'iife', bundle:true,
-    target:'chrome69', define:{globalThis:'window', __SKYROUTE_EFB_VERSION__:JSON.stringify(version)},
+    target:'es2017', keepNames:true, define:{globalThis:'window', __SKYROUTE_EFB_VERSION__:JSON.stringify(version)},
     legalComments:'linked'
   });
   await fs.copyFile(path.join(project,'app/style.css'),path.join(folder,'skyroute.css'));

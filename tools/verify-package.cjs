@@ -36,6 +36,7 @@ async function verifyEfbBoot() {
   let registrationAttempts = 0;
   let installed;
   const css = [];
+  const inventory = [];
   const sdkEvents = [];
   const vm = require('node:vm');
   const host = {
@@ -59,18 +60,23 @@ async function verifyEfbBoot() {
     }
   };
   host.EFB_API = {
+    bus: undefined,
+    apps: () => ({ getArray: () => inventory }),
     loadCss: requested => css.push(requested),
     use(AppClass) {
-      if (++registrationAttempts === 1) throw Error('Bus has not been initialized yet.');
+      assert.ok(this.bus, 'use before bus readiness would remove the script');
+      registrationAttempts++;
       installed = new AppClass();
     }
   };
   queued.shift()();
-  assert.equal(queued.length, 1, errors.map(e=>String(e[1]?.stack || e[1])).join('; '));
+  assert.equal(queued.length, 1);
+  assert.equal(registrationAttempts, 0);
+  host.EFB_API.bus = {};
   queued.shift()();
-  assert.equal(queued.length, 0);
-  assert.equal(host.__skyrouteEfbBoot.phase, 'registered', errors.map(e=>String(e[1]?.stack || e[1])).join('; '));
-  assert.equal(registrationAttempts, 2);
+  assert.equal(queued.length, 1);
+  assert.equal(host.__skyrouteEfbBoot.phase, 'submitted');
+  assert.equal(registrationAttempts, 1);
   assert.equal(installed.internalName, 'SkyRouteApp');
   assert.equal(installed.name, 'SkyRoute 2024');
   assert.equal(installed.compatibleAircraftModels, undefined);
@@ -82,6 +88,13 @@ async function verifyEfbBoot() {
   assert.equal(installed.icon, 'coui://' + contentRoot + 'icon.svg');
   await installed._install({ bus: {} });
   assert.equal(installed.isReady, true);
+  queued.shift()();
+  assert.equal(host.__skyrouteEfbBoot.phase, 'submitted', 'install alone is not visibility');
+  inventory.push(installed);
+  queued.shift()();
+  assert.equal(host.__skyrouteEfbBoot.phase, 'visible');
+  assert.equal(queued.length, 0);
+  assert.equal(registrationAttempts, 1);
   assert.deepEqual(css, ['coui://' + contentRoot + 'skyroute.css']);
   assert.deepEqual(sdkEvents, [['EFB_APP_INSTALLED', 'SkyRoute 2024', 'SkyRouteApp']]);
   assert.deepEqual(errors, []);

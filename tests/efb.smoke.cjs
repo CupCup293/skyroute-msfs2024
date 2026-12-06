@@ -19,10 +19,13 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
         Subject:{create:value=>({get:()=>value})},
         FSComponent:{createRef:()=>({instance:null}),buildComponent:(tag,props)=>({tag,props})}
       };
+      const apps=[];
       window.EFB_API={
+        bus:{},
+        apps:()=>({getArray:()=>apps}),
         use(Type){
           const app=new Type();
-          window.efbInstalled=app._install({bus:{}}).then(()=>app);
+          window.efbInstalled=app._install({bus:{}}).then(()=>{apps.push(app);return app;});
         },
         loadCss(){return Promise.resolve();}
       };
@@ -43,7 +46,8 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       window.tabletView=view;
       return [app.internalName,app.getVersion(),typeof window.RegisterViewListener];
     });
-    assert.deepEqual(result,['SkyRouteApp','0.2.4','undefined']);
+    assert.deepEqual(result,['SkyRouteApp','0.2.5-preview.1','undefined']);
+    await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet canvas').waitFor({state:'visible'});
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
