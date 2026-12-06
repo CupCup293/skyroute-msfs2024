@@ -1,49 +1,76 @@
-.sky-shell{color:#eef2f5;background:#0a0b0d;font:14px/1.35 system-ui,sans-serif;min-height:100%;padding:10px;box-sizing:border-box}
-body:has(#skyroute){margin:0;background:#0a0b0d}
+.sky-shell {
+  --frame:#101112; --panel:#191b1d; --line:#36393c; --soft-line:#2b2e31;
+  --text:#e1e4e6; --muted:#a4a9ae; --accent:#b4cbe0; --select:#2a3845;
+  color:var(--text); background:var(--frame); color-scheme:dark;
+  font:13px/1.35 "Segoe UI", Tahoma, sans-serif;
+  min-height:100%; padding:0; box-sizing:border-box;
+}
+body:has(#skyroute){margin:0;background:#101112}
 .sky-shell *{box-sizing:border-box}
-.sky-header,.sky-footer,.sky-toolbar,.sky-fields,.sky-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.sky-header{justify-content:space-between;margin-bottom:8px;min-height:34px}
-.sky-shell h1{font-size:15px;margin:0;letter-spacing:.04em}
-.sky-shell h1 small,.sky-kicker{color:#a7bac8;font-size:11px}
-.sky-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,220px);gap:8px}
-.sky-panel,.sky-map,.sky-table{background:#121416;border:1px solid #343b41;border-radius:8px;min-width:0}
-.sky-panel{padding:10px;display:flex;flex-direction:column;gap:9px}
-.sky-panel p{margin:0}
-.sky-panel [data-act=clear]{margin-top:auto}
-.sky-map{position:relative;overflow:hidden}
-.sky-map canvas{display:block;width:100%;height:clamp(380px,calc(100vh - 190px),760px);touch-action:none;cursor:crosshair}
-.sky-toolbar{position:absolute;top:7px;left:8px}
-.sky-toolbar button{min-width:32px}
-.sky-map-hint{position:absolute;bottom:7px;left:9px;background:#102234e8;padding:3px 6px;border-radius:5px;pointer-events:none}
-.sky-shell input,.sky-shell select,.sky-shell button{font:inherit;color:inherit;background:#20272b;border:1px solid #46545b;border-radius:5px;padding:5px 7px;min-height:32px}
-.sky-shell input:focus,.sky-shell select:focus,.sky-shell button:focus-visible{outline:2px solid #79e7ff;outline-offset:1px}
+.sky-header,.sky-footer,.sky-toolbar,.sky-fields,.sky-actions,.sky-map-switch {
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap
+}
+.sky-header,.sky-footer{justify-content:space-between}
+.sky-header{min-height:40px;padding:4px 8px;border-bottom:1px solid var(--line);background:#212325}
+.sky-shell h1{font-size:13px;font-weight:600;margin:0}
+.sky-shell h1 small,.sky-kicker{color:var(--muted);font-size:11px;font-weight:400}
+.sky-shell button,.sky-shell input,.sky-shell select{
+  font:inherit;color:inherit;background:#26292c;border:1px solid #44494d;
+  border-radius:2px;padding:4px 7px;min-height:27px
+}
+.sky-shell input{background:#121416}
+.sky-shell input:focus,.sky-shell select:focus,.sky-shell button:focus-visible{
+  outline:1px solid #a6c8e5;outline-offset:1px
+}
 .sky-shell button:not(:disabled){cursor:pointer}
-.sky-shell button:disabled{opacity:.48}
-.sky-shell button:hover:not(:disabled){background:#265277}
-.sky-shell .sky-send{background:#88edff;color:#092332;font-weight:700}
-.sky-shell .sky-send:hover:not(:disabled){background:#b4f7ff}
-.sky-shell [aria-pressed=true]{border-color:#63dfff;background:#143443}
+.sky-shell button:disabled{opacity:.48;cursor:default}
+.sky-shell button:hover:not(:disabled){background:#353b41}
+.sky-shell .sky-send{background:#334653;border-color:#587181;font-weight:600}
+.sky-shell .sky-send:hover:not(:disabled){background:#415967}
+.sky-shell [aria-pressed=true]{background:var(--select);border-color:#69859d}
+.sky-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,230px)}
+.sky-panel,.sky-map,.sky-table{min-width:0}
+.sky-panel{padding:10px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.sky-panel p{margin:0}
+.sky-panel-actions{margin-top:auto;padding-top:8px;display:grid;gap:6px}
+.sky-panel-actions button{text-align:left}
+.sky-map{position:relative;overflow:hidden}
+.sky-map canvas{display:block;width:100%;height:clamp(380px,calc(100vh - 185px),860px);touch-action:none;cursor:crosshair}
+.sky-toolbar{position:absolute;top:7px;left:8px;flex-wrap:nowrap}
+.sky-toolbar button{min-width:27px;padding:3px 6px}
+.sky-map-meta{
+  position:absolute;bottom:7px;left:8px;right:8px;display:flex;
+  align-items:end;justify-content:space-between;pointer-events:none;
+  font:11px "Consolas",monospace;color:#c4cbd0
+}
+.sky-map-scale{border:1px solid #aab4be;border-top:0;text-align:center;min-height:13px;white-space:nowrap}
+.sky-map-coords{padding:2px 3px;background:#1a1f23}
 .sky-input{position:relative}
-.sky-input input{width:100%;display:block}
-.sky-options{display:grid;position:absolute;z-index:5;left:0;right:0;background:#101f30;box-shadow:0 6px 20px #0008}
+.sky-input input,.sky-fields :is(input,select){width:100%;display:block}
+.sky-input input{font-family:"Consolas","Cascadia Mono",monospace}
+.sky-options{display:grid;position:absolute;z-index:5;left:0;right:0;background:#232629;border:1px solid #52575b}
 .sky-options:empty{display:none}
-.sky-options button{text-align:left}
-.sky-input label,.sky-fields label{font-size:12px;color:#b9c9de}
+.sky-options button{border:0;border-bottom:1px solid var(--soft-line);border-radius:0;text-align:left}
+.sky-input label,.sky-fields label{font-size:12px;color:#c2c6c9}
 .sky-fields label{flex:1}
-.sky-fields :is(input,select){display:block;width:100%;min-width:64px}
-.sky-table{margin-top:7px;overflow:hidden}
-.sky-table-head{display:flex;justify-content:flex-end;padding:3px 8px;font-size:12px;color:#9edce5}
-.sky-legs{max-height:105px;overflow:auto}
+.sky-fields :is(input,select){min-width:64px}
+.sky-map-switch button{flex:1}
+.sky-table{border-block:1px solid var(--line);background:var(--panel)}
+.sky-table-head{display:flex;justify-content:space-between;padding:3px 8px;font-size:12px;color:var(--muted)}
+.sky-legs{max-height:101px;overflow:auto}
 .sky-legs table{border-collapse:collapse;width:100%;text-align:left;font-size:12px;font-variant-numeric:tabular-nums}
-.sky-legs th,.sky-legs td{padding:2px 8px;border-top:1px solid #343b41}
-.sky-legs th{position:sticky;top:0;background:#1a2226}
-.sky-legs td button{padding:0 4px;min-height:22px}
-.sky-footer{margin-top:5px;justify-content:space-between}
-.sky-status{font-size:11px;margin:0;color:#a8bed9}
-.sky-status[data-error="true"]{color:#ffb69e}
-.sky-attrib{font-size:10px;color:#8da2b6}
+.sky-legs th,.sky-legs td{padding:3px 8px;border-top:1px solid var(--soft-line)}
+.sky-legs th{position:sticky;top:0;background:#242628;font-weight:500;white-space:nowrap}
+.sky-legs td:nth-child(2){font-family:"Consolas",monospace}
+.sky-legs tbody tr:nth-child(even){background:#1e2022}
+.sky-legs td button{padding:0 5px;min-height:21px}
+.sky-footer{min-height:23px;padding:2px 8px;background:#1e2022}
+.sky-status,.sky-attrib{font-size:11px;margin:0;color:var(--muted)}
+.sky-status[data-error="true"]{color:#f4ae9a}
 @media(max-width:620px){
   .sky-work{grid-template-columns:1fr}
-  .sky-map canvas{height:clamp(230px,48vh,420px)}
+  .sky-panel{border-left:0;border-top:1px solid var(--line)}
+  .sky-panel-actions{margin-top:0;display:flex}
+  .sky-map canvas{height:clamp(240px,45vh,420px)}
   .sky-legs th,.sky-legs td{padding:2px 4px}
 }

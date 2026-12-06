@@ -3,8 +3,15 @@
   function mount(el, {world, bridge} = {}) {
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
-    const plan = {from:null,to:null,via:[],alt:6500,rules:'VFR'};
-    const view = {lat:51,lon:16,zoom:1.75};
+    const airportByCode = new Map(airports.map(a => [a.code, a]));
+    let storage;
+    try { storage = root.localStorage; } catch (_) {}
+    const {plan,view} = R.readDraft(storage,airportByCode);
+    let lastAltitude = plan.alt;
+    function save() {
+      if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
+      R.writeDraft(storage,plan,view,lastAltitude);
+    }
     let frame = 0, drag, pending = false, disposed = false, markers = [];
     const cleanups = [];
     el.classList.add('sky-shell');
@@ -17,21 +24,21 @@
         <section class="sky-map" aria-label="Карта планирования">
           <canvas aria-label="Карта. Аэропорты также можно выбрать через поля поиска."></canvas>
           <div class="sky-toolbar"><button data-act="plus" aria-label="Приблизить">+</button><button data-act="minus" aria-label="Отдалить">−</button></div>
-          <span class="sky-map-hint sky-kicker">Перетаскивание: панорама · Колесо: масштаб</span>
+          <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
         </section>
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
-          <div class="sky-fields"><label>Правила<select data-field="rules"><option>VFR</option><option>IFR</option></select></label>
-          <label>Высота, ft<input type="number" min="100" max="60000" step="100" value="6500" data-field="alt"></label></div>
-          <div class="sky-actions"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
+          <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
+          <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label></div>
+          <div class="sky-map-switch" aria-label="Действие на карте"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
           <p class="sky-kicker" data-out="hint"></p>
-          <button data-act="clear">Очистить маршрут</button>
+          <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
       <section class="sky-table" aria-label="Точки маршрута">
-        <div class="sky-table-head"><output data-out="stats"></output></div>
-        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Курс T</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
+        <div class="sky-table-head"><span>План полёта</span><output data-out="stats"></output></div>
+        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
       </section>
       <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
@@ -40,7 +47,7 @@
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
     };
-    let mode = 'from';
+    let mode = 'from', cursor, editingAirport = null;
     function status(message,error = false) {
       const out = q('.sky-status');
       out.textContent = message;
@@ -50,18 +57,24 @@
       mode = next;
       for (const b of el.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(b.dataset.mode === mode));
       q('[data-out=hint]').textContent = mode === 'via' ? 'Клик по карте добавит точку между аэропортами.' :
-        mode === 'from' ? 'Кликни по аэропорту вылета.' : 'Кликни по аэропорту прилёта.';
+        mode === 'from' ? 'Выбор аэропорта вылета на карте.' : 'Выбор аэропорта прилёта на карте.';
     }
     function elements() { return [plan.from,...plan.via,plan.to].filter(Boolean); }
+    function airportLabel(a) { return a ? a.code + ' · ' + a.name : ''; }
+    function syncAirports() {
+      for (const kind of ['from','to']) {
+        q('[data-field='+kind+'] input').value = airportLabel(plan[kind]);
+        q('[data-field='+kind+'] .sky-options').replaceChildren();
+      }
+    }
+    function nextMapMode() { setMode(!plan.from ? 'from' : !plan.to ? 'to' : 'via'); }
     function setAirport(kind, a, move) {
       plan[kind] = a;
-      q('[data-field='+kind+'] input').value = a.code + ' · ' + a.name;
-      q('[data-field='+kind+'] .sky-options').replaceChildren();
+      editingAirport = null;
+      syncAirports();
       if (move) { view.lon = a.lon; view.lat = a.lat; view.zoom = Math.max(4,view.zoom); }
-      if (!plan.from) setMode('from');
-      else if (!plan.to) setMode('to');
-      else setMode('via');
-      render();
+      nextMapMode();
+      save(); render();
     }
     function textCell(row,value) {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
@@ -83,7 +96,7 @@
           for (const [label,action,allowed] of [
             ['↑',() => swap(viaIndex,-1),viaIndex > 0],
             ['↓',() => swap(viaIndex,1),viaIndex < plan.via.length - 1],
-            ['×',() => {plan.via.splice(viaIndex,1); render();},true]]) {
+            ['×',() => {plan.via.splice(viaIndex,1); save(); render();},true]]) {
             const b = document.createElement('button');
             b.textContent = label;
             b.setAttribute('aria-label',(label === '×' ? 'Убрать' : label === '↑' ? 'Поднять' : 'Опустить') + ' точку ' + (viaIndex+1));
@@ -96,14 +109,17 @@
       });
       tbody.replaceChildren(...rows);
       q('[data-out=stats]').textContent = nodes.length ? nodes.length + ' ' + (nodes.length % 100 >= 11 && nodes.length % 100 <= 14 ? 'точек' : nodes.length % 10 === 1 ? 'точка' : [2,3,4].includes(nodes.length % 10) ? 'точки' : 'точек') + ' · ' + total.toFixed(1) + ' NM' : 'Нет точек';
-      let valid = false;
-      try { R.validate(plan); valid = true; } catch (_) {}
-      q('[data-act=send]').disabled = pending || !bridge || !valid;
+      let problem = '';
+      try { R.validate(plan); } catch (e) { problem = e.message; }
+      const send = q('[data-act=send]');
+      send.disabled = pending || !bridge || Boolean(problem) || Boolean(editingAirport);
+      send.title = !bridge ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
+      q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
       schedule();
     }
     function swap(index,delta) {
       [plan.via[index],plan.via[index+delta]] = [plan.via[index+delta],plan.via[index]];
-      render();
+      save(); render();
     }
     const size = () => ({w:canvas.clientWidth,h:canvas.clientHeight});
     const scale = w => w / 360 * view.zoom;
@@ -130,7 +146,7 @@
       view.lon = R.wrapLon(start + (360-gap)/2);
       view.lat = (min+max)/2;
       view.zoom = Math.max(1,Math.min(28,255/Math.max(1,360-gap),255*h/w/Math.max(1,max-min)));
-      schedule();
+      save(); schedule();
     }
     function paint() {
       frame = 0;
@@ -141,7 +157,7 @@
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       ctx.setTransform(dpi,0,0,dpi,0,0);
-      ctx.fillStyle = '#090f15'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
       for (const offset of [-360,0,360]) {
         ctx.beginPath();
@@ -153,7 +169,7 @@
           }
           ctx.closePath();
         }
-        ctx.fillStyle='#192025'; ctx.fill('evenodd'); ctx.strokeStyle='#36464d'; ctx.lineWidth=1; ctx.stroke();
+        ctx.fillStyle='#272c2e'; ctx.fill('evenodd'); ctx.strokeStyle='#464e53'; ctx.lineWidth=1; ctx.stroke();
       }
       const step = view.zoom > 15 ? 2 : view.zoom > 4 ? 10 : 30;
       ctx.beginPath();
@@ -175,7 +191,7 @@
         occupied.add(key); markers.push({a,x,y});
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
         ctx.strokeStyle = a.priority===3 ? '#8bb6ce' : '#688692'; ctx.stroke();
-        if (view.zoom>=10 && a.priority===3) {
+        if (view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
           ctx.fillStyle='#a9c5d5'; ctx.font='10px sans-serif'; ctx.fillText(a.code,x+5,y-3);
         }
       }
@@ -190,13 +206,22 @@
           last = point;
         }
       }
-      ctx.strokeStyle='#54daff'; ctx.lineWidth=2; ctx.stroke();
+      ctx.strokeStyle='#9dc4df'; ctx.lineWidth=2; ctx.stroke();
       nodes.forEach(p => {
         const [x,y] = project(p.lat,p.lon,w,h);
         ctx.beginPath(); ctx.arc(x,y,5,0,2*Math.PI);
-        ctx.fillStyle=p===plan.from?'#7aefb3':p===plan.to?'#ffbf74':'#58deff'; ctx.fill();
+        ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3'; ctx.fill();
         ctx.font='bold 11px sans-serif'; ctx.fillText(p.code || 'WP'+(plan.via.indexOf(p)+1),x+8,y-7);
       });
+      const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
+      const lengths=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
+      const nm=lengths.reduce((best,n)=>n<=100*nmPerPixel?n:best,0.1);
+      const bar=q('[data-out=scale]');
+      bar.style.width=Math.round(nm/nmPerPixel)+'px';
+      bar.textContent=nm+' NM';
+      const p=cursor || view;
+      q('[data-out=coords]').textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
+        (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
     }
     function schedule() { if (!frame && !disposed) frame = requestAnimationFrame(paint); }
     function local(e) { const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]; }
@@ -206,14 +231,14 @@
       view.zoom=Math.min(120,Math.max(1,view.zoom*factor));
       view.lon=R.wrapLon(anchor.lon-(x-w/2)/scale(w));
       view.lat=Math.min(88,Math.max(-88,anchor.lat+(y-h/2)/scale(w)));
-      schedule();
+      save(); schedule();
     }
     const sortedAirports = airports.slice().sort((a,b) => b.priority-a.priority || a.code.localeCompare(b.code));
     for (const kind of ['from','to']) {
       const input = q('[data-field='+kind+'] input'), options = q('[data-field='+kind+'] .sky-options');
       let matches = [];
       on(input,'input', () => {
-        plan[kind] = null;
+        editingAirport = kind;
         matches = R.findAirports(airports,input.value);
         options.replaceChildren(...matches.map(match => {
           const b = document.createElement('button');
@@ -224,7 +249,9 @@
       });
       on(input,'keydown', e => {
         if (e.key === 'Enter' && matches.length) { e.preventDefault(); setAirport(kind,matches[0],true); matches=[]; }
-        if (e.key === 'Escape') { options.replaceChildren(); matches=[]; }
+        if (e.key === 'Escape') {
+          editingAirport=null; input.value=airportLabel(plan[kind]); options.replaceChildren(); matches=[]; render();
+        }
         if (e.key === 'ArrowDown' && options.firstElementChild) { e.preventDefault(); options.firstElementChild.focus(); }
       });
       const field = q('[data-field='+kind+']');
@@ -235,6 +262,8 @@
         queueMicrotask(() => {
           if (!disposed && !field.contains(document.activeElement)) {
             options.replaceChildren(); matches=[];
+            input.value=airportLabel(plan[kind]);
+            if (editingAirport===kind) { editingAirport=null; render(); }
           }
         });
       });
@@ -243,15 +272,18 @@
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
     action('clear',() => {
-      plan.via=[]; plan.from=plan.to=null;
-      for (const kind of ['from','to']) q('[data-field='+kind+'] input').value='';
-      setMode('from'); status(bridge?'Выбери аэропорты и отправь маршрут в MSFS.':'Предпросмотр карты. Отправка доступна внутри MSFS.');
-      render();
+      plan.via=[]; plan.from=plan.to=null; editingAirport=null;
+      syncAirports(); nextMapMode(); status(bridge?'Маршрут очищен.':'Предпросмотр · офлайн');
+      save(); render();
     });
     action('demo',() => {
       const from=airports.find(a=>a.code==='EPWA'),to=airports.find(a=>a.code==='EPKK');
       if (!from || !to) return;
       plan.via=[{lat:51.38,lon:20.60}]; setAirport('from',from); setAirport('to',to); fit();
+    });
+    action('reverse',() => {
+      if (!plan.from || !plan.to || editingAirport) return;
+      Object.assign(plan,R.reverse(plan)); syncAirports(); nextMapMode(); save(); render();
     });
     action('send',async () => {
       if (!bridge || pending) return;
@@ -263,8 +295,8 @@
       } catch (e) { status(e.message || String(e),true); }
       finally { pending=false; if (!disposed) render(); }
     });
-    on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; render(); });
-    on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; render(); });
+    on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(); render(); });
+    on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; save(); render(); });
     on(canvas,'wheel',e => {e.preventDefault();zoom(e.deltaY<0?1.22:1/1.22,local(e));},{passive:false});
     on(canvas,'pointerdown',e => {
       if (e.button!==0 || drag) return;
@@ -272,6 +304,8 @@
       canvas.setPointerCapture?.(e.pointerId);
     });
     on(canvas,'pointermove',e => {
+      const {w,h}=size();
+      if (w && h) { cursor=unproject(...local(e),w,h); schedule(); }
       if (!drag || drag.id!==e.pointerId) return;
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if (!drag.moved && Math.hypot(dx,dy)<5) return;
@@ -279,15 +313,16 @@
       drag.moved=true; view.lon=R.wrapLon(drag.lon-dx/s);
       view.lat=Math.min(88,Math.max(-88,drag.lat+dy/s)); schedule();
     });
-    on(canvas,'pointercancel',() => {drag=null;});
+    on(canvas,'pointerleave',() => {cursor=null; schedule();});
+    on(canvas,'pointercancel',() => {drag=null;cursor=null;save();schedule();});
     on(canvas,'pointerup',e => {
       if (!drag || drag.id!==e.pointerId) return;
       const moved=drag.moved; drag=null;
-      if (moved) return;
+      if (moved) { save(); return; }
       const [x,y]=local(e),{w,h}=size();
       if (mode==='via') {
         if (plan.via.length>=R.MAX_WAYPOINTS) { status('Достигнут предел промежуточных точек.',true); return; }
-        plan.via.push(unproject(x,y,w,h)); render(); return;
+        plan.via.push(unproject(x,y,w,h)); save(); render(); return;
       }
       let hit, best=17;
       for (const marker of markers) {
@@ -301,8 +336,10 @@
       const observer=new ResizeObserver(schedule); observer.observe(canvas);
       cleanups.push(()=>observer.disconnect());
     } else on(root,'resize',schedule);
-    setMode('from');
-    status(bridge?'Выбери аэропорты и отправь маршрут в MSFS.':'Предпросмотр карты. Отправка доступна внутри MSFS.');
+    syncAirports(); nextMapMode();
+    q('[data-field=alt]').value=plan.alt;
+    q('[data-field=rules]').value=plan.rules;
+    status(bridge?'MSFS 2024 · локальный режим':'Предпросмотр · офлайн');
     render();
     return () => {disposed=true; if(frame) cancelAnimationFrame(frame); cleanups.forEach(fn=>fn());};
   }

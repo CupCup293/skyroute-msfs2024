@@ -79,3 +79,42 @@ test('no cockpit confirmation is distinct from full success',async()=>{
 test('no synthetic success outside an MSFS runtime',async()=>{
   await assert.rejects(createBridge({}).send(plan),/открой SkyRoute/);
 });
+
+test('draft restores offline using only airport IDs and preserves ordered points',()=>{
+  let saved;
+  const store={getItem:()=>saved,setItem:(_,s)=>{saved=s;}};
+  const book=new Map([[from.code,from],[to.code,to]]);
+  const view={lat:52,lon:20,zoom:15};
+  assert.equal(R.writeDraft(store,{...plan,alt:NaN},view,8900),true);
+  assert.equal(JSON.parse(saved).from,'EPWA');
+  assert.deepEqual(R.readDraft(store,book),{plan:{...plan,alt:8900},view});
+  assert.equal(R.readDraft(store,new Map()).plan.from,null);
+});
+test('bad draft or blocked storage cannot crash planning',()=>{
+  const book=new Map([[from.code,from]]);
+  const blocked={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+  assert.deepEqual(R.readDraft(blocked,book).plan.via,[]);
+  assert.equal(R.writeDraft(blocked,plan,{}),false);
+  const old=R.readDraft({getItem:()=>JSON.stringify({version:2,from:'EPWA'})},book);
+  assert.equal(old.plan.from,null);
+  const state=R.readDraft({getItem:()=>JSON.stringify({
+    version:1,from:'EPWA',to:'X',alt:0,rules:'??',via:[null,{lat:99,lon:0},{lat:0,lon:180}],
+    view:{lat:90,lon:-180,zoom:9999}
+  })},book);
+  assert.equal(state.plan.from,from);
+  assert.equal(state.plan.to,null);
+  assert.equal(state.plan.alt,6500);
+  assert.equal(state.plan.rules,'VFR');
+  assert.deepEqual(state.plan.via,[{lat:0,lon:-180}]);
+  assert.deepEqual(state.view,{lat:88,lon:-180,zoom:120});
+});
+test('relocating airports for a return leg reverses points without mutating outgoing plan',()=>{
+  const p={...plan,via:[...plan.via,{lat:51,lon:21}]};
+  const back=R.reverse(p);
+  assert.equal(back.from,to);
+  assert.equal(back.to,from);
+  assert.notEqual(back.via,p.via);
+  assert.deepEqual(back.via,[p.via[1],p.via[0]]);
+  assert.notEqual(p.via[0].lat,51);
+  assert.deepEqual(R.reverse(back),p);
+});

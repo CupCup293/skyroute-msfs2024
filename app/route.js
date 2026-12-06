@@ -2,7 +2,7 @@
   'use strict';
   const radians = n => n * Math.PI / 180;
   const degrees = n => n * 180 / Math.PI;
-  const wrapLon = n => ((n + 180) % 360 + 360) % 360 - 180;
+  const wrapLon = n => n >= -180 && n < 180 ? n : ((n + 180) % 360 + 360) % 360 - 180;
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
   const MAX_WAYPOINTS = 60;
   const airportCode = /^[A-Z0-9]{3,8}$/;
@@ -85,7 +85,51 @@
       }))
     };
   }
-  const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute, MAX_WAYPOINTS};
+  const DRAFT_KEY = 'skyroute.route.v1';
+  const DEFAULT_VIEW = {lat:51, lon:16, zoom:1.75};
+  const DEFAULT_ALT = 6500;
+  const validAltitude = value => Number.isInteger(value) && value >= 100 && value <= 60000;
+  function normalizeView(view) {
+    return location(view) && Number.isFinite(view.zoom) ?
+      {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,120)} : {...DEFAULT_VIEW};
+  }
+  function cleanPoints(points) {
+    return Array.isArray(points) ? points.slice(0,MAX_WAYPOINTS).filter(location)
+      .map(({lat,lon}) => ({lat, lon:wrapLon(lon)})) : [];
+  }
+  function cleanCode(code) { return typeof code === 'string' && airportCode.test(code) ? code : null; }
+  function readDraft(storage, airportByCode) {
+    let saved;
+    try { saved = JSON.parse(storage?.getItem(DRAFT_KEY) || 'null'); } catch (_) {}
+    if (saved?.version !== 1) saved = {};
+    return {
+      plan:{
+        from:airportByCode.get(cleanCode(saved.from)) || null,
+        to:airportByCode.get(cleanCode(saved.to)) || null,
+        via:cleanPoints(saved.via),
+        alt:validAltitude(saved.alt) ? saved.alt : DEFAULT_ALT,
+        rules:saved.rules === 'IFR' ? 'IFR' : 'VFR'
+      },
+      view:normalizeView(saved.view)
+    };
+  }
+  function writeDraft(storage, plan, view, lastAltitude = DEFAULT_ALT) {
+    try {
+      if (!storage) return false;
+      storage.setItem(DRAFT_KEY, JSON.stringify({
+        version:1, from:cleanCode(plan.from?.code), to:cleanCode(plan.to?.code),
+        via:cleanPoints(plan.via), alt:validAltitude(plan.alt) ? plan.alt :
+          validAltitude(lastAltitude) ? lastAltitude : DEFAULT_ALT,
+        rules:plan.rules === 'IFR' ? 'IFR' : 'VFR', view:normalizeView(view)
+      }));
+      return true;
+    } catch (_) { return false; }
+  }
+  function reverse(plan) {
+    return {...plan, from:plan.to, to:plan.from, via:plan.via.slice().reverse()};
+  }
+  const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
 })(globalThis);
