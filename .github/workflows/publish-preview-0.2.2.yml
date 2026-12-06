@@ -30,25 +30,21 @@ jobs:
           unzip -p verified.zip "$EXE" > "$EXE"
           printf '%s  %s\n' "$EXE_SHA" "$EXE" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-      - name: Upload to a draft, check the exact binary, and publish
+      - name: Verify the existing draft and publish
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to replace it."
-            exit 1
-          fi
-          cat > release-notes.md <<'NOTES'
-          Portable Windows x64 preview. Download and run the EXE; no installation required. This preview is unsigned. The executable is the exact binary verified in [Windows CI](https://github.com/CupCup293/skyroute-msfs2024/actions/runs/47703128677).
-
-          - Offline route planning, with native Windows open/save dialogs.
-          - Alternate airport on the map, with automatic diversion fuel estimate.
-
-          This is the standalone planner. Direct in-simulator route transfer requires the separate MSFS add-on and has not been verified in MSFS.
-          NOTES
-          gh release create "$TAG" "$EXE" SHA256SUMS.txt --draft --prerelease --latest=false --target "$TARGET" --title "SkyRoute 2024 0.2.2 Preview 1 for Windows" --notes-file release-notes.md
-          gh api "repos/$GH_REPO/releases" --paginate | jq --arg tag "$TAG" '.[] | select(.tag_name == $tag)' |
-            jq -e --arg exe "$EXE" --arg digest "sha256:$EXE_SHA" '.isDraft and .isPrerelease and ([.assets[] | select(.name == $exe and .digest == $digest and .state == "uploaded")] | length == 1)'
-          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          draft=$(gh api "repos/$GH_REPO/releases" --paginate |
+            jq -ces --arg tag "$TAG" --arg sha "$TARGET" --arg exe "$EXE" --arg digest "sha256:$EXE_SHA" '
+              [ .[][] | select(.tag_name == $tag) ] |
+              select(length == 1) | .[0] |
+              select(.draft and .prerelease and .target_commitish == $sha) |
+              select(([.assets[] | select(.name == $exe and .digest == $digest and .state == "uploaded")] | length) == 1) |
+              select(([.assets[] | select(.name == "SHA256SUMS.txt" and .state == "uploaded")] | length) == 1)')
+          id=$(jq -er '.id' <<< "$draft")
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$TARGET" -F draft=false -F prerelease=true -f make_latest=false |
+            jq -e 'select(.draft == false and .prerelease == true) | .html_url'
           gh api "repos/$GH_REPO/releases/tags/$TAG" |
             jq -e --arg exe "$EXE" --arg digest "sha256:$EXE_SHA" 'select(.draft == false and .prerelease == true) | .assets[] | select(.name == $exe and .digest == $digest and .state == "uploaded") | .browser_download_url'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
