@@ -17,7 +17,7 @@ import '../app/desktop-ui.js';
 import '../app/alternate.js';
 import '../app/ui.js';
 
-const assetRoot = 'coui://html_ui/efb_ui/efb_apps/skyroute';
+const assetRoot = 'coui://html_ui/efb_ui/efb_apps/SkyRouteApp';
 const page = 'SkyRouteMap';
 
 class RouteScreen extends DisplayComponent<Record<string, never>> {
@@ -48,16 +48,18 @@ class SkyRouteView extends AppView {
   }
 }
 
-class SkyRouteApp extends App {
+export class SkyRouteApp extends App {
+  get internalName() { return 'SkyRouteApp'; }
   get name() { return 'SkyRoute 2024'; }
   get icon() { return assetRoot + '/icon.svg'; }
   get compatibleAircraftModels() { return undefined; }
   BootMode = AppBootMode.COLD;
   SuspendMode = AppSuspendMode.SLEEP;
   async install() {
-    Efb.loadCss(assetRoot + '/skyroute.css');
+    // Register the tile even if styling fails; report the error in the sim console.
+    void Promise.resolve(Efb.loadCss(assetRoot + '/skyroute.css')).catch(error => {
+      console.error('[SkyRouteApp] Cannot load styles', error);
+    });
   }
   render() { return <SkyRouteView bus={this.bus} />; }
 }
-
-Efb.use(SkyRouteApp);

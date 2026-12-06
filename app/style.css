@@ -27,6 +27,7 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-shell button:hover:not(:disabled){background:#353b41}
 .sky-shell .sky-send{background:#334653;border-color:#587181;font-weight:600}
 .sky-shell .sky-send:hover:not(:disabled){background:#415967}
+.sky-transfer-hint{color:var(--muted);font-size:11px;padding:0 3px}
 .sky-shell [aria-pressed=true]{background:var(--select);border-color:#69859d}
 .sky-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,230px)}
 .sky-panel,.sky-map,.sky-table{min-width:0}

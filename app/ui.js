@@ -62,7 +62,8 @@
         <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
         <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
         <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
-        <button class="sky-send" data-act="send" disabled>Отправить в MSFS</button></div></header>
+        <button class="sky-send" data-act="send" ${bridge?'':'hidden'} disabled>Отправить в MSFS</button>
+        ${bridge?'':'<span class="sky-transfer-hint">Отправка из планшета MSFS</span>'}</div></header>
       <div class="sky-import sky-actions" data-pln-stage hidden role="group" aria-label="Подтверждение открытия PLN">
         <span data-pln-summary></span><button data-act="pln-apply">Открыть маршрут</button><button data-act="pln-cancel">Отмена</button>
       </div>

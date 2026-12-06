@@ -1,0 +1,130 @@
+name: SkyRoute 0.2.3 release
+on:
+  push:
+    branches: ['release/0.2.3']
+permissions:
+  contents: read
+concurrency: skyroute-release-0.2.3
+jobs:
+  efb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+      - run: npm run build && npm run verify:package
+      - run: npx playwright install --with-deps chromium && npm run test:ui
+      - name: Archive the installable Community folder
+        working-directory: dist
+        run: |
+          zip -qr SkyRoute-2024-0.2.3-MSFS-EFB.zip skyroute-msfs2024
+          unzip -t SkyRoute-2024-0.2.3-MSFS-EFB.zip
+          sha256sum SkyRoute-2024-0.2.3-MSFS-EFB.zip > EFB-SHA256.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release-efb
+          path: |
+            dist/SkyRoute-2024-0.2.3-MSFS-EFB.zip
+            dist/EFB-SHA256.txt
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+      - run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: node --test tests/desktop.smoke.cjs
+      - shell: pwsh
+        run: ./tools/Test-PortableWindows.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release-windows
+          path: |
+            dist/windows/SkyRoute-2024-0.2.3-windows-x64.exe
+            dist/windows/SHA256SUMS.txt
+          if-no-files-found: error
+  publish:
+    needs: [efb, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      TARGET: ${{ github.sha }}
+      TAG: v0.2.3
+      EXE: SkyRoute-2024-0.2.3-windows-x64.exe
+      EFB: SkyRoute-2024-0.2.3-MSFS-EFB.zip
+    steps:
+      - name: Publish only the verified build outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -n release-windows -D windows
+          gh run download "$RUN_ID" -n release-efb -D efb
+          (cd windows && tr -d '\r' < SHA256SUMS.txt | sha256sum --check)
+          (cd efb && sha256sum --check EFB-SHA256.txt)
+          mv "windows/$EXE" "efb/$EFB" .
+          sha256sum "$EXE" "$EFB" > SHA256SUMS.txt
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to replace the release."
+            exit 1
+          fi
+          existing=$(gh api "repos/$GH_REPO/releases" --paginate | jq -cs --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')
+          if [[ $(jq length <<< "$existing") != 0 ]]; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          ## Windows x64
+          Download the portable EXE and run it without installing. This build is unsigned.
+          The EXE plans routes offline and exports .PLN; it does not connect directly to MSFS.
+          The old disabled send button is now replaced by an in-app hint.
+
+          ## MSFS 2024 EFB add-on
+          Close MSFS. Move the old skyroute-msfs2024 folder out of Community, then extract the new folder from the EFB ZIP into Community. Do not copy over the old folder. Open SkyRoute 2024 from the EFB app launcher on the next flight.
+
+          This build aligns the EFB folder, entry script, and internal app name; startup waits for the simulator API. CI verifies the packaged registration with a simulated host. Launching the add-on and sending to aircraft avionics in the live simulator still need verification.
+          NOTES
+          gh release create "$TAG" "$EXE" "$EFB" SHA256SUMS.txt --draft --target "$TARGET" --title "SkyRoute 2024 0.2.3 for Windows and MSFS 2024" --notes-file notes.md
+          exe_sha=$(sha256sum "$EXE" | cut -d' ' -f1)
+          efb_sha=$(sha256sum "$EFB" | cut -d' ' -f1)
+          draft=$(gh api "repos/$GH_REPO/releases" --paginate |
+            jq -ces --arg tag "$TAG" --arg sha "$TARGET" --arg exe "$EXE" --arg efb "$EFB" --arg exe_digest "sha256:$exe_sha" --arg efb_digest "sha256:$efb_sha" '
+              [ .[][] | select(.tag_name == $tag) ] |
+              select(length == 1) | .[0] |
+              select(.draft and (.prerelease | not) and .target_commitish == $sha) |
+              select(([.assets[] | select(.name == $exe and .digest == $exe_digest and .state == "uploaded")] | length) == 1) |
+              select(([.assets[] | select(.name == $efb and .digest == $efb_digest and .state == "uploaded")] | length) == 1) |
+              select(([.assets[] | select(.name == "SHA256SUMS.txt" and .state == "uploaded")] | length) == 1)')
+          id=$(jq -er '.id' <<< "$draft")
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$TARGET" -F draft=false -F prerelease=false -f make_latest=true |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == false) | .assets[] | select(.state == "uploaded") | [.browser_download_url,.digest]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'

@@ -4,18 +4,20 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const project = path.resolve(__dirname,'..');
 const output = path.join(project,'dist','skyroute-msfs2024');
-const contentRoot = 'html_ui/efb_ui/efb_apps/skyroute';
+const contentRoot = 'html_ui/efb_ui/efb_apps/SkyRouteApp';
 async function build() {
   const folder=path.join(output,contentRoot);
+  // The retired lower-case entry must not survive incremental rebuilds.
+  await fs.rm(path.join(output, 'html_ui/efb_ui/efb_apps/skyroute'), {recursive:true,force:true});
   await fs.mkdir(folder,{recursive:true});
   await esbuild.build({
-    absWorkingDir:project, entryPoints:['efb/SkyRoute.tsx'],
-    outfile:path.join(folder,'skyroute.js'), format:'iife', bundle:true,
+    absWorkingDir:project, entryPoints:['efb/bootstrap.cjs'],
+    outfile:path.join(folder,'SkyRouteApp.js'), format:'iife', bundle:true,
     target:'chrome100', jsxFactory:'FSComponent.buildComponent', jsxFragment:'FSComponent.Fragment',
     legalComments:'linked',
     plugins:[{name:'sim-sdk-global',setup(b) {
       b.onResolve({filter:/^@microsoft\/msfs-sdk$/},() => ({path:'sdk',namespace:'sim-runtime'}));
-      b.onLoad({filter:/.*/,namespace:'sim-runtime'},() => ({contents:'module.exports = msfssdk;',loader:'js'}));
+      b.onLoad({filter:/.*/,namespace:'sim-runtime'},() => ({contents:'module.exports = typeof msfssdk === "undefined" ? window.msfssdk : msfssdk;',loader:'js'}));
     }}]
   });
   await fs.copyFile(path.join(project,'app/style.css'),path.join(folder,'skyroute.css'));
