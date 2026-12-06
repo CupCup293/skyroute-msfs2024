@@ -1,0 +1,202 @@
+(function(root){
+  'use strict';
+  const channelTitle={
+    route:'Маршрут',
+    fuel:'Дозаправка',
+    file:'Файлы'
+  };
+  const phases={
+    idle:'Нет операций',
+    busy:'Выполняется',
+    ok:'Подтверждено',
+    partial:'Частично',
+    blocked:'Не выполнено',
+    local:'Локально'
+  };
+  const baseEntries={
+    tablet:'План принят планшетом',
+    avionics:'Подтверждена рассылка в авионику',
+    unknown:'Нет подтверждения MSFS',
+    fuelEnough:'Топлива уже достаточно',
+    fuelAdded:'Количество топлива сверено',
+    fileRead:'Файл прочитан',
+    invalidFile:'Файл не принят',
+    backup:'Резервная копия обработана'
+  };
+  const maxEntries=12;
+
+  function journal(clock=Date.now){
+    let sequence=0;
+    const active=new Map();
+    const records=[];
+    function append(channel,phase,detail){
+      if(!Object.hasOwn(channelTitle,channel)||!Object.hasOwn(phases,phase))return;
+      records.unshift({
+        channel,
+        phase,
+        detail:Object.hasOwn(baseEntries,detail)?detail:null,
+        at:clock()
+      });
+      if(records.length>maxEntries)records.length=maxEntries;
+    }
+    function begin(channel){
+      if(!Object.hasOwn(channelTitle,channel))return null;
+      const key=++sequence;
+      active.set(channel,key);
+      append(channel,'busy');
+      return {channel,key};
+    }
+    function finish(token,phase,detail){
+      if(!token||active.get(token.channel)!==token.key||phase==='busy')return false;
+      active.delete(token.channel);
+      append(token.channel,phase,detail);
+      return true;
+    }
+    function recent(){
+      return records.map(entry=>({...entry}));
+    }
+    return {begin,finish,append,recent};
+  }
+
+  function review(state){
+    const connected=Boolean(state.connected);
+    const routeProblem=Boolean(state.routeProblem);
+    const fuelEstimate=Boolean(state.fuelEstimate);
+    const busy=Boolean(state.busy);
+    const health=[
+      {
+        title:'Режим работы',
+        value:connected?'Планшет MSFS 2024':'Автономный просмотр',
+        tone:connected?'good':'muted',
+        explanation:connected
+          ?'Команды отправляются через интерфейс запущенного симулятора.'
+          :'Карта, маршруты и расчёт работают без игры и без сети.'
+      },
+      {
+        title:'Текущий план',
+        value:routeProblem?'Требует проверки':'Готов к отправке',
+        tone:routeProblem?'warn':'good',
+        explanation:routeProblem
+          ?'Дополни вылет, прилёт или исправь точки во вкладке «Маршрут».'
+          :'Проверены аэропорты, точки, правила полёта и высота.'
+      },
+      {
+        title:'Импорт в авионику',
+        value:connected?(routeProblem?'Нет готового маршрута':'Доступна команда'):'Только внутри MSFS',
+        tone:connected&&!routeProblem?'good':'muted',
+        explanation:'Даже после рассылки проверь список точек в FMS. Кнопка не включает автопилот.'
+      },
+      {
+        title:'Дозаправка',
+        value:!connected?'Только внутри MSFS':
+          state.overweight?'Перегруз':fuelEstimate?'Есть расчёт':'Нет расчёта',
+        tone:state.overweight?'warn':'muted',
+        explanation:'Проверка стоянки, массы и двигателей выполняется до команды. Повтор при отсутствии ответа задерживается.'
+      }
+    ];
+    const next=busy
+      ?'Не запускай новую команду до окончания проверки.'
+      :!connected
+      ?'Для проверки в самолёте открой SkyRoute на планшете MSFS.'
+      :routeProblem
+      ?'Открой «Маршрут» и проверь план.'
+      :'Отправь маршрут, затем сверь точки в EFB и FMS.';
+    return {health,next};
+  }
+
+  function elt(doc,tag,klass,value){
+    const item=doc.createElement(tag);
+    if(klass)item.className=klass;
+    if(value!==undefined)item.textContent=value;
+    return item;
+  }
+
+  function mount(panel,options={}){
+    const doc=panel.ownerDocument;
+    const trace=journal(options.clock);
+    const card=elt(doc,'section','sky-diagnostics');
+    const intro=elt(doc,'div','sky-diagnostics-head');
+    intro.append(
+      elt(doc,'p','sky-status-eyebrow','Интеграция'),
+      elt(doc,'h3','','Состояние MSFS'),
+      elt(doc,'p','sky-kicker','Никакие данные не отправляются в интернет.')
+    );
+    const healthy=elt(doc,'dl','sky-diagnostic-checks');
+    const foot=elt(doc,'p','sky-diagnostic-next');
+    const layout=elt(doc,'section','sky-diagnostic-history');
+    const history=elt(doc,'ol','sky-diagnostic-entries');
+    const empty=elt(doc,'p','sky-kicker','В этом сеансе ещё не было операций.');
+    layout.append(elt(doc,'h3','','Последние действия'),empty,history);
+    card.append(intro,healthy,foot,layout);
+    panel.prepend(card);
+    let statusKey='';
+    let lastEntryKey='';
+
+    function drawHealth(state){
+      const summary=review(state);
+      const key=JSON.stringify(summary);
+      if(key===statusKey)return;
+      statusKey=key;
+      const rows=summary.health.map(row=>{
+        const item=elt(doc,'div','sky-diagnostic-item');
+        item.dataset.tone=row.tone;
+        const term=elt(doc,'dt','',row.title);
+        const result=elt(doc,'dd','');
+        result.append(
+          elt(doc,'strong','sky-diagnostic-value',row.value),
+          elt(doc,'span','sky-kicker',row.explanation)
+        );
+        item.append(term,result);
+        return item;
+      });
+      healthy.replaceChildren(...rows);
+      foot.textContent=summary.next;
+    }
+
+    function drawHistory(){
+      const entries=trace.recent();
+      const key=JSON.stringify(entries);
+      if(key===lastEntryKey)return;
+      lastEntryKey=key;
+      empty.hidden=entries.length>0;
+      history.replaceChildren(...entries.map(e=>{
+        const item=elt(doc,'li','sky-diagnostic-entry');
+        item.dataset.phase=e.phase;
+        const name=elt(doc,'span','',channelTitle[e.channel]);
+        const label=elt(doc,'strong','',phases[e.phase]);
+        const detail=e.detail?elt(doc,'span','sky-kicker',baseEntries[e.detail]):null;
+        let when='—';
+        const date=new Date(e.at);
+        if(Number.isFinite(date.getTime()))when=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        const time=elt(doc,'time','sky-kicker',when);
+        if(when!=='—')time.dateTime=date.toISOString();
+        item.append(name,label,time);
+        if(detail)item.append(detail);
+        return item;
+      }));
+    }
+
+    function start(channel){
+      const token=trace.begin(channel);
+      drawHistory();
+      return token;
+    }
+
+    function finish(token,phase,detail){
+      trace.finish(token,phase,detail);
+      drawHistory();
+    }
+
+    function mark(channel,phase,detail){
+      trace.append(channel,phase,detail);
+      drawHistory();
+    }
+
+    drawHistory();
+    return {render:drawHealth,start,finish,mark};
+  }
+
+  const api={mount,journal,review};
+  root.SkyDiagnostics=api;
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(globalThis);

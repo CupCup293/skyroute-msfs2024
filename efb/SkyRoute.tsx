@@ -6,6 +6,11 @@ import '../app/pln.js';
 import '../app/fuel.js';
 import '../app/catalog.js';
 import '../app/sim.js';
+import '../app/workbench.js';
+import '../app/map-input.js';
+import '../app/diagnostics.js';
+import '../app/route-review.js';
+import '../app/airport-search.js';
 import '../app/ui.js';
 
 const assetRoot = 'coui://html_ui/efb_ui/efb_apps/skyroute';

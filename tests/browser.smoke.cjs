@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {test}=require('node:test');
+const fs=require('node:fs/promises');
 const {chromium}=require('playwright');
 
 test('offline planner: route, aircraft, local storage, export and narrow layout',{timeout:60000},async()=>{
@@ -19,6 +20,19 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     page.setDefaultTimeout(7500);
     const url=pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href;
     await page.goto(url);
+    const tabs=page.getByRole('tablist',{name:'Разделы SkyRoute'});
+    const tab=name=>tabs.getByRole('tab',{name,exact:true});
+    const capture=async (name,file)=>{
+      const folder=process.env.SKYROUTE_SCREENSHOTS_DIR;
+      if(!folder)return;
+      await fs.mkdir(folder,{recursive:true});
+      await tab(name).click();
+      await page.evaluate(()=>{
+        document.querySelector('.sky-panel').scrollTop=0;
+        window.scrollTo(0,0);
+      });
+      await page.screenshot({path:path.join(folder,file),animations:'disabled',scale:'css',fullPage:true});
+    };
     const canvas=page.locator('canvas');
     await page.waitForFunction(()=>document.querySelector('canvas').width>1000);
     const dpr=await canvas.evaluate(c=>c.width/c.getBoundingClientRect().width);
@@ -27,6 +41,40 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     const selector=page.getByRole('combobox',{name:'Самолёт',exact:true});
+    await page.getByRole('button',{name:'Показать детали WP01',exact:true}).click();
+    assert.match(await page.locator('.sky-leg-inspector-title').textContent(),/EPWA → WP01/);
+    await page.getByRole('button',{name:'На карте',exact:true}).click();
+    const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('skyroute.route.v1')).view);
+    const beforePan=(await snapshot()).lon;
+    await canvas.press('ArrowRight');
+    assert.notEqual((await snapshot()).lon,beforePan);
+    await canvas.press('Home');
+    await tab('Маршрут').focus();
+    await tab('Маршрут').press('ArrowRight');
+    assert.equal(await tab('Самолёт').getAttribute('aria-selected'),'true');
+    assert.equal(await selector.count(),1);
+    await tab('Самолёт').press('Home');
+    assert.equal(await tab('Маршрут').getAttribute('aria-selected'),'true');
+    const routeInput=page.getByLabel('Вылет',{exact:true});
+    await routeInput.fill('EPW');
+    await routeInput.press('ArrowDown');
+    assert.match(await routeInput.getAttribute('aria-activedescendant'),/option/);
+    await routeInput.press('Enter');
+    assert.match(await routeInput.inputValue(),/^EPWA/);
+    assert.equal(await routeInput.getAttribute('aria-expanded'),'false');
+    const beforePinch=(await snapshot()).zoom;
+    const pointsBefore=await page.locator('tbody tr').count();
+    await canvas.evaluate(c=>{
+      const r=c.getBoundingClientRect();
+      const p=(name,id,x,y)=>c.dispatchEvent(new PointerEvent(name,{
+        pointerId:id,pointerType:'touch',clientX:r.left+x,clientY:r.top+y,bubbles:true,button:0
+      }));
+      p('pointerdown',31,250,250);p('pointerdown',32,350,250);
+      p('pointermove',32,395,250);p('pointerup',32,395,250);p('pointerup',31,250,250);
+    });
+    assert.ok((await snapshot()).zoom>beforePinch);
+    assert.equal(await page.locator('tbody tr').count(),pointsBefore);
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
     const regular=await page.locator('[data-brief=fuel]').textContent();
     await selector.selectOption('jet');
     assert.notEqual(await page.locator('[data-brief=fuel]').textContent(),regular);
@@ -37,16 +85,17 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     assert.equal(await lat.getAttribute('aria-invalid'),'true');
     await lat.fill('50,82');await lon.press('Enter');
     assert.equal(await page.locator('tbody tr').count(),4);
-    await page.getByText('Сохранённые маршруты',{exact:true}).click();
+    await tab('Библиотека').click();
     const library=page.locator('[data-library=routes]');
     await library.getByLabel('Название маршрута').fill('Контрольный маршрут');
     await library.getByRole('button',{name:'Сохранить новый'}).click();
     const id=await library.getByLabel('Список маршрутов').inputValue();
     assert.ok(id);
+    await tab('Маршрут').click();
     await page.getByRole('button',{name:'Очистить маршрут'}).click();
     await page.reload();
     assert.equal(await selector.inputValue(),'jet');
-    await page.getByText('Сохранённые маршруты',{exact:true}).click();
+    await tab('Библиотека').click();
     await library.getByLabel('Список маршрутов').selectOption(id);
     await library.getByRole('button',{name:'Открыть',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),4);
@@ -60,12 +109,14 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await choosePln(withProcedure);
     await page.locator('.sky-status').filter({hasText:'SID'}).waitFor();
     assert.equal(await page.locator('tbody tr').count(),4);
+    await tab('Маршрут').click();
     await page.getByRole('button',{name:'Очистить маршрут'}).click();
     await choosePln(original);
     await page.locator('[data-pln-stage]').waitFor();
     assert.equal(await page.locator('tbody tr').count(),0);
     await page.getByRole('button',{name:'Открыть маршрут',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),4);
+    await tab('Библиотека').click();
     await page.getByText('Резервная копия',{exact:true}).click();
     const backupWait=page.waitForEvent('download');
     await page.getByRole('button',{name:'Скачать копию',exact:true}).click();
@@ -75,6 +126,21 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.locator('[data-file=backup]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:backupBytes});
     await page.getByRole('button',{name:'Добавить в библиотеку',exact:true}).click();
     await page.locator('[data-backup-status]').filter({hasText:'Уже было в библиотеке: 1'}).waitFor();
+    if(process.env.SKYROUTE_SCREENSHOTS_DIR)await page.setViewportSize({width:1440,height:1040});
+    await capture('Библиотека','03-library.png');
+    await tab('Самолёт').click();
+    await selector.selectOption('piston');
+    await page.getByText('Дополнительно',{exact:true}).click();
+    await capture('Самолёт','02-aircraft.png');
+    if(process.env.SKYROUTE_SCREENSHOTS_DIR){
+      await tab('Маршрут').click();
+      await page.getByRole('button',{name:'Показать детали WP01',exact:true}).click();
+      await capture('Маршрут','01-route.png');
+    }
+    await tab('MSFS').click();
+    assert.match(await page.locator('.sky-diagnostics').textContent(),/Автономный просмотр/);
+    assert.equal(await page.getByRole('button',{name:'Дозаправить по плану'}).isVisible(),false);
+    await capture('MSFS','04-msfs.png');
     await page.setViewportSize({width:540,height:900});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),540);
     assert.deepEqual(errors,[]);

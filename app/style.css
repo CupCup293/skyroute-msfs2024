@@ -135,3 +135,257 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-file-status{color:var(--muted);font-size:11px}
 .sky-file-status[data-error=true]{color:#f4ae9a}
 .sky-file-status:empty{display:none}
+
+/* Workbench: each task has a panel; the geographical workspace stays visible. */
+.sky-work {
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 360px);
+}
+.sky-panel {
+  padding: 0;
+  gap: 0;
+}
+.sky-workbench-tabs {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  background: #23282b;
+  z-index: 3;
+}
+.sky-shell .sky-workbench-tab {
+  position: relative;
+  min-height: 36px;
+  min-width: 0;
+  padding: 4px 3px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #b6c1ca;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sky-shell .sky-workbench-tab[aria-selected=true] {
+  background: #30404b;
+  color: #edf4fa;
+  border-bottom-color: #9dc4df;
+}
+.sky-shell .sky-workbench-tab:focus-visible {
+  outline-offset: -2px;
+}
+.sky-workbench-indicator {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: #bbc9d3;
+}
+.sky-workbench-indicator[data-tone=good] { background: #9bc0a7; }
+.sky-workbench-indicator[data-tone=warn] { background: #efb389; }
+.sky-workbench-indicator[data-tone=busy] { background: #8fbfef; }
+.sky-workbench-title {
+  padding: 10px 11px 8px;
+  border-bottom: 1px solid var(--soft-line);
+}
+.sky-workbench-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sky-workbench-title p {
+  margin: 3px 0 0;
+}
+.sky-workbench-panels {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+}
+.sky-workbench-panel {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.sky-workbench-panel:focus {
+  outline: 0;
+}
+.sky-workbench-panel:focus-visible {
+  outline: 1px solid #7998af;
+  outline-offset: 3px;
+}
+.sky-workbench-shortcuts {
+  padding: 5px 10px;
+  border-top: 1px solid var(--soft-line);
+  background: #1b2023;
+}
+.sky-map canvas:focus {
+  outline: 2px solid #9db4c5;
+  outline-offset: -3px;
+}
+.sky-map canvas[data-gesture=pan] { cursor: grabbing; }
+.sky-map canvas[data-gesture=pinch] { cursor: zoom-in; }
+.sky-map-hover {
+  position: absolute;
+  left: 10px;
+  bottom: 28px;
+  display: flex;
+  gap: 6px;
+  max-width: min(94%, 360px);
+  padding: 4px 7px;
+  border: 1px solid #52636f;
+  border-radius: 4px;
+  pointer-events: none;
+  background: #182b36;
+  color: #e4ecf1;
+  font-size: 11px;
+}
+.sky-map-hover span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sky-route-check,
+.sky-leg-inspector,
+.sky-diagnostics,
+.sky-sim-actions {
+  border: 1px solid #3c4850;
+  border-radius: 6px;
+  background: #1a2328;
+  padding: 8px;
+}
+.sky-route-check-head,
+.sky-leg-inspector-title {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.sky-route-check[data-tone=good] strong { color: #bdd9c5; }
+.sky-route-check[data-tone=warn] strong { color: #f1b48b; }
+.sky-route-airports,
+.sky-route-amount {
+  color: #c9d6df;
+  font-variant-numeric: tabular-nums;
+}
+.sky-route-check > p { margin: 3px 0 0; }
+.sky-route-warnings {
+  padding-left: 15px;
+  margin: 4px 0 0;
+  color: #d3b49b;
+}
+.sky-airport-empty {
+  padding: 6px 7px;
+  color: #bfcbd2;
+  font-size: 11px;
+}
+.sky-options [aria-selected=true] {
+  background: #304d60;
+  color: #edf7ff;
+}
+.sky-shell .sky-point-info {
+  border-color: transparent;
+  background: transparent;
+  color: #bed6e8;
+}
+.sky-shell .sky-point-info[aria-pressed=true],
+.sky-legs tr[data-selected=true] {
+  background: #263d4a;
+}
+.sky-leg-inspector {
+  margin: 4px 7px 7px;
+}
+.sky-leg-inspector-title button {
+  min-height: 24px;
+  padding-block: 1px;
+}
+.sky-leg-fields {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 5px;
+  margin: 4px 0 0;
+}
+.sky-route-field { min-width: 0; }
+.sky-route-field dt { color: #a7bac5; font-size: 11px; }
+.sky-route-field dd { margin: 0; overflow-wrap: anywhere; }
+.sky-diagnostics-head h3,
+.sky-diagnostic-history h3 {
+  font-size: 13px;
+  margin: 3px 0;
+}
+.sky-status-eyebrow {
+  color: #99b5c8;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.sky-diagnostic-checks {
+  margin: 6px 0;
+}
+.sky-diagnostic-item {
+  display: grid;
+  gap: 2px;
+  border-top: 1px solid #36464e;
+  padding: 5px 0;
+}
+.sky-diagnostic-item dt {
+  font-size: 11px;
+  font-weight: 500;
+  color: #a5b5bf;
+}
+.sky-diagnostic-item dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+.sky-diagnostic-value {
+  color: #d6e0e6;
+  font-size: 12px;
+}
+.sky-diagnostic-item[data-tone=good] .sky-diagnostic-value { color: #bdd9c5; }
+.sky-diagnostic-item[data-tone=warn] .sky-diagnostic-value { color: #f1b48b; }
+.sky-diagnostic-next {
+  padding: 5px 6px;
+  background: #26343e;
+  border-radius: 4px;
+  color: #c9d9e3;
+  font-size: 11px;
+}
+.sky-diagnostic-history {
+  margin-top: 8px;
+}
+.sky-diagnostic-entries {
+  list-style: none;
+  margin: 3px 0 0;
+  padding: 0;
+  max-height: 143px;
+  overflow-y: auto;
+}
+.sky-diagnostic-entry {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  gap: 4px;
+  padding: 3px 0;
+  border-top: 1px solid #36464e;
+  font-size: 11px;
+}
+.sky-diagnostic-entry span:last-child:not(:first-child) {
+  grid-column: 1 / -1;
+}
+.sky-diagnostic-entry[data-phase=blocked] strong { color: #f1b48b; }
+.sky-diagnostic-entry[data-phase=ok] strong { color: #bdd9c5; }
+.sky-sim-actions .sky-actions + .sky-actions { margin-top: 5px; }
+.sky-sim-actions .sky-fuel-status:not(:empty) { margin-top: 5px; }
+.sky-sim-actions:has(> [hidden] + [hidden] + .sky-fuel-status:empty) { display:none; }
+@media(max-width: 1000px){
+  .sky-work { grid-template-columns: minmax(0,1fr) minmax(265px,305px); }
+}
+@media(max-width: 680px){
+  .sky-work { grid-template-columns: 1fr; }
+  .sky-panel { max-height: none; overflow: visible; }
+  .sky-leg-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

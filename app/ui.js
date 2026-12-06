@@ -40,7 +40,9 @@
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
       R.writeDraft(storage,plan,view,lastAltitude);
     }
-    let frame = 0, drag, zoomMotion, pending = false, disposed = false, markers = [];
+    let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
+    let selectedPoint=null;
+    const airportSearches=new Map();
     let trackCache;
     const reducedMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
     const cleanups = [];
@@ -58,9 +60,16 @@
       </div>
       <div class="sky-work">
         <section class="sky-map" aria-label="Карта планирования">
-          <canvas aria-label="Карта. Аэропорты также можно выбрать через поля поиска."></canvas>
-          <div class="sky-toolbar"><button data-act="plus" aria-label="Приблизить">+</button><button data-act="minus" aria-label="Отдалить">−</button></div>
+          <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
+          <div class="sky-toolbar">
+            <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
+            <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
+            <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)">⌂</button>
+          </div>
           <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
+          <div class="sky-map-hover" data-map-hover hidden>
+            <strong data-map-code></strong><span data-map-airport></span>
+          </div>
         </section>
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
@@ -73,8 +82,7 @@
               <div><span>На взлёте</span><strong data-brief="weight">· · ·</strong></div>
             </div>
             <p class="sky-kicker" data-out="brief-note"></p>
-            <button data-act="refuel" ${fuelService?'':'hidden'} disabled>Дозаправить по плану</button>
-            <p class="sky-fuel-status" role="status" aria-live="polite"></p>
+            <button data-act="go-aircraft">Детали расчёта</button>
           </section>
           <div class="sky-map-switch" aria-label="Действие на карте"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
           <p class="sky-kicker" data-out="hint"></p>
@@ -88,11 +96,11 @@
             <p class="sky-editor-error" role="status"></p>
             <div class="sky-actions"><button data-act="commit-coordinate">Готово</button><button data-act="cancel-coordinate">Отмена</button></div>
           </fieldset>
-          <details class="sky-performance sky-library">
+          <details class="sky-performance sky-library" data-route-library open>
             <summary>Сохранённые маршруты</summary>
             ${libraryPanel('routes','Список маршрутов','Название маршрута','Например: Варшава — Краков')}
           </details>
-          <details class="sky-performance sky-library" ${bridge?'hidden':''}>
+          <details class="sky-performance sky-library" data-backup-pane ${bridge?'hidden':''}>
             <summary>Резервная копия</summary>
             <div class="sky-actions"><button data-act="backup-export">Скачать копию</button><button data-act="backup-picker">Открыть копию</button></div>
             <input type="file" data-file="backup" accept=".json,application/json" hidden>
@@ -101,9 +109,7 @@
           </details>
           <details class="sky-performance" data-advanced>
             <summary>Дополнительно</summary>
-          <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
-          <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label></div>
-            <details class="sky-performance sky-library">
+            <details class="sky-performance sky-library" data-aircraft-library>
               <summary>Профили самолётов</summary>
               ${libraryPanel('aircraft','Список профилей','Название профиля','Например: C172 · клубный')}
             </details>
@@ -114,10 +120,23 @@
             <div class="sky-fuel-results">
               <output data-out="fuel"></output>
             </div>
-            <div class="sky-actions" ${fuelService?'':'hidden'}>
-              <button data-act="aircraft-info">Взять массу из MSFS</button>
+          </details>
+          <details class="sky-performance" data-route-settings>
+            <summary>Правила и высота</summary>
+            <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
+              <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label>
             </div>
           </details>
+          <section class="sky-sim-actions" data-sim-actions>
+            <div class="sky-actions" ${bridge?'':'hidden'}>
+              <button class="sky-send" data-act="send-from-pane" disabled>Передать маршрут</button>
+            </div>
+            <div class="sky-actions" ${fuelService?'':'hidden'}>
+              <button data-act="aircraft-info">Взять массу из MSFS</button>
+              <button data-act="refuel" disabled>Дозаправить по плану</button>
+            </div>
+            <p class="sky-fuel-status" role="status" aria-live="polite"></p>
+          </section>
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
@@ -128,6 +147,43 @@
       <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
     const canvas = q('canvas'), ctx = canvas.getContext('2d');
+    const W=root.SkyWorkbench, Review=root.SkyRouteReview;
+    const brief=q('.sky-brief');
+    const routeBriefAnchor=document.createComment('route aircraft summary');
+    brief.before(routeBriefAnchor);
+    const workbench=W.mount(q('.sky-panel'),el,{
+      parts:{
+        aircraft:['[data-advanced]'],
+        library:['[data-route-library]','[data-aircraft-library]','[data-backup-pane]'],
+        simulator:['[data-sim-actions]']
+      },
+      onChange(id,previous){
+        if(id==='aircraft'){
+          workbench.panel('aircraft').prepend(brief);
+        }else if(previous==='aircraft'){
+          routeBriefAnchor.after(brief);
+        }
+        q('[data-act=go-aircraft]').hidden=id==='aircraft';
+        schedule();
+      }
+    });
+    q('[data-field=to]').after(routeBriefAnchor);
+    routeBriefAnchor.after(brief);
+    const routeReview=Review.mount(workbench.panel('route'),q('.sky-table'),{
+      onReveal(point){
+        zoomMotion=null;
+        view.lon=R.wrapLon(point.lon);
+        view.lat=Math.max(-88,Math.min(88,point.lat));
+        view.zoom=Math.max(view.zoom,14);
+        save();schedule();
+        canvas.focus({preventScroll:true});
+      }
+    });
+    const diagnostic=root.SkyDiagnostics.mount(workbench.panel('simulator'));
+    const aircraftTitle=document.createElement('p');
+    aircraftTitle.className='sky-kicker sky-aircraft-note';
+    aircraftTitle.textContent='Выбор модели сразу обновляет расчёт. Параметры ниже нужны только для уточнения.';
+    workbench.panel('aircraft').prepend(aircraftTitle);
     const on = (target, type, fn, options) => {
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
@@ -223,8 +279,9 @@
     function airportLabel(a) { return a ? a.code + ' · ' + a.name : ''; }
     function syncAirports() {
       for (const kind of ['from','to']) {
-        q('[data-field='+kind+'] input').value = airportLabel(plan[kind]);
-        q('[data-field='+kind+'] .sky-options').replaceChildren();
+        const search=airportSearches.get(kind);
+        if(search)search.sync();
+        else q('[data-field='+kind+'] input').value=airportLabel(plan[kind]);
       }
     }
     function nextMapMode() { setMode(!plan.from ? 'from' : !plan.to ? 'to' : 'via'); }
@@ -237,6 +294,7 @@
       save(); render();
     }
     function openEditor(index, opener) {
+      workbench.show('route');
       editingPoint={index, point:plan.via[index], opener};
       const editor=q('.sky-editor');
       editor.hidden=false;
@@ -276,45 +334,81 @@
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
     function render() {
-      const nodes = elements(), tbody = q('tbody');
-      let total = 0;
-      const rows = nodes.map((p,i) => {
-        const d = i ? R.distance(nodes[i-1],p) : null;
-        total += d || 0;
-        const row = document.createElement('tr');
-        const viaIndex = plan.via.indexOf(p);
-        textCell(row,p.code || 'WP' + String(viaIndex + 1).padStart(2,'0'));
-        textCell(row,p.lat.toFixed(3) + '°, ' + p.lon.toFixed(3) + '°');
-        textCell(row,d === null ? '—' : d.toFixed(1));
-        textCell(row,i ? String(Math.round(R.bearing(nodes[i-1],p)) % 360).padStart(3,'0') + '°' : '—');
-        const cell = document.createElement('td');
-        if (viaIndex >= 0) {
-          for (const [label,description,action,allowed] of [
-            ['✎','Изменить',e => openEditor(viaIndex,e.currentTarget),true],
-            ['↑','Поднять',() => swap(viaIndex,-1),viaIndex > 0],
-            ['↓','Опустить',() => swap(viaIndex,1),viaIndex < plan.via.length - 1],
-            ['×','Убрать',() => {closeEditor(false);plan.via.splice(viaIndex,1);save();render();},true]]) {
-            const b = document.createElement('button');
-            b.textContent = label;
+      const info=Review.summarize(R,plan);
+      const tbody=q('tbody');
+      const focused=document.activeElement?.dataset?.pointIndex;
+      renderFuel(info.distance,info.issue);
+      routeReview.render(info,fuelResult?.gs);
+      const selected=info.legs.findIndex(leg=>leg.point===selectedPoint);
+      if(selected>=0)routeReview.select(selected);
+      else routeReview.clear();
+      function selectPoint(leg){
+        selectedPoint=leg.point;
+        routeReview.select(leg.index);
+        for(const row of tbody.rows){
+          const current=Number(row.dataset.index)===leg.index;
+          row.dataset.selected=String(current);
+          row.querySelector('[data-point-index]')?.setAttribute('aria-pressed',String(current));
+        }
+        schedule();
+      }
+      const rows=info.legs.map(leg=>{
+        const {point:p,index:i}=leg;
+        const row=document.createElement('tr');
+        row.dataset.index=String(i);
+        row.dataset.selected=String(i===selected);
+        const pointInfo=document.createElement('td');
+        const choose=document.createElement('button');
+        choose.type='button';
+        choose.dataset.pointIndex=String(i);
+        choose.className='sky-point-info';
+        choose.textContent=leg.id;
+        choose.setAttribute('aria-label','Показать детали '+leg.id);
+        choose.setAttribute('aria-pressed',String(i===selected));
+        choose.addEventListener('click',()=>selectPoint(leg));
+        pointInfo.append(choose);
+        row.append(pointInfo);
+        const viaIndex=plan.via.indexOf(p);
+        textCell(row,p.lat.toFixed(3)+'° / '+p.lon.toFixed(3)+'°');
+        textCell(row,leg.fromId?leg.legDistance.toFixed(1):'—');
+        textCell(row,leg.trueCourse===null?'—':String(leg.trueCourse).padStart(3,'0')+'°');
+        const cell=document.createElement('td');
+        if(viaIndex>=0){
+          for(const [label,description,action,allowed] of [
+            ['✎','Изменить',e=>openEditor(viaIndex,e.currentTarget),true],
+            ['↑','Поднять',()=>swap(viaIndex,-1),viaIndex>0],
+            ['↓','Опустить',()=>swap(viaIndex,1),viaIndex<plan.via.length-1],
+            ['×','Убрать',()=>{closeEditor(false);plan.via.splice(viaIndex,1);save();render();},true]
+          ]){
+            const b=document.createElement('button');
+            b.type='button';
+            b.textContent=label;
             b.setAttribute('aria-label',description+' точку '+(viaIndex+1));
-            b.disabled = !allowed;
+            b.disabled=!allowed;
             b.addEventListener('click',action);
             cell.append(b);
           }
         }
-        row.append(cell); return row;
+        row.append(cell);
+        return row;
       });
       tbody.replaceChildren(...rows);
-      q('[data-out=stats]').textContent = nodes.length ? nodes.length + ' ' + (nodes.length % 100 >= 11 && nodes.length % 100 <= 14 ? 'точек' : nodes.length % 10 === 1 ? 'точка' : [2,3,4].includes(nodes.length % 10) ? 'точки' : 'точек') + ' · ' + total.toFixed(1) + ' NM' : 'Нет точек';
-      let problem = '';
-      try { R.validate(plan); } catch (e) { problem = e.message; }
+      if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
+      q('[data-out=stats]').textContent=info.legs.length?
+        info.legs.length+' тчк. · '+info.distance.toFixed(1)+' NM':'Нет точек';
+      const problem=info.issue;
       const send = q('[data-act=send]');
       send.disabled = pending || !bridge || Boolean(problem) || Boolean(editingAirport);
       send.title = !bridge ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
       q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
       q('[data-act=export]').disabled = Boolean(problem || editingAirport);
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
-      renderFuel(total,problem);
+      q('[data-act=send-from-pane]').disabled=send.disabled;
+      diagnostic.render({connected:Boolean(bridge),routeProblem:problem,fuelEstimate:fuelResult,
+        overweight:fuelResult?.overweight>0,busy:pending||fueling});
+      workbench.highlight('route',problem?'warn':'good',problem||'План проверен');
+      workbench.highlight('aircraft',fuelResult?.overweight>0?'warn':null,fuelResult?.overweight>0?'Проверь массу':'');
+      workbench.highlight('simulator',pending||fueling?'busy':null,pending||fueling?'Операция в процессе':'');
       schedule();
     }
     function swap(index,delta) {
@@ -441,6 +535,10 @@
       ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
       ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
       for(const {p,x,y,label} of nodeLabels) {
+        if(p===selectedPoint){
+          ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);
+          ctx.strokeStyle='#e6ae78';ctx.lineWidth=1.5;ctx.stroke();
+        }
         ctx.beginPath();ctx.arc(x,y,4.3,0,2*Math.PI);
         ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3';ctx.fill();
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
@@ -458,12 +556,11 @@
       if (zoomMotion) schedule();
     }
     function schedule() { if (!frame && !disposed) frame = requestAnimationFrame(paint); }
-    function local(e) { const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]; }
     function applyZoom(level,motion,w,h) {
       Object.assign(view,R.centerForZoom(motion.anchor,motion.x*w,motion.y*h,w,h,level),{zoom:level});
     }
     function zoom(factor, point) {
-      const {w,h}=size(); if (!w || !h || factor===1 || drag) return;
+      const {w,h}=size(); if (!w || !h || factor===1 || mapInput?.busy()) return;
       const [x,y]=point || [w/2,h/2];
       const motion={x:x/w,y:y/h,anchor:unproject(x,y,w,h),
         target:Math.min(120,Math.max(1,(zoomMotion?.target || view.zoom)*factor))};
@@ -473,43 +570,26 @@
       schedule();
     }
     const sortedAirports = airports.slice().sort((a,b) => b.priority-a.priority || a.code.localeCompare(b.code));
-    for (const kind of ['from','to']) {
-      const input = q('[data-field='+kind+'] input'), options = q('[data-field='+kind+'] .sky-options');
-      let matches = [];
-      on(input,'input', () => {
-        editingAirport = kind;
-        matches = R.findAirports(airports,input.value);
-        options.replaceChildren(...matches.map(match => {
-          const b = document.createElement('button');
-          b.textContent = match.code + ' · ' + match.name;
-          b.addEventListener('click',() => setAirport(kind,match,true)); return b;
-        }));
-        render();
-      });
-      on(input,'keydown', e => {
-        if (e.key === 'Enter' && matches.length) { e.preventDefault(); setAirport(kind,matches[0],true); matches=[]; }
-        if (e.key === 'Escape') {
-          editingAirport=null; input.value=airportLabel(plan[kind]); options.replaceChildren(); matches=[]; render();
+    for(const kind of ['from','to']){
+      const search=root.SkyAirportSearch.mount(q('[data-field='+kind+']'),{
+        label:kind==='from'?'Аэропорты вылета':'Аэропорты прилёта',
+        search:query=>R.findAirports(airports,query),
+        read:()=>plan[kind],
+        onPick:airport=>setAirport(kind,airport,true),
+        onEditing(editing){
+          if(editing)editingAirport=kind;
+          else if(editingAirport===kind)editingAirport=null;
+          render();
         }
-        if (e.key === 'ArrowDown' && options.firstElementChild) { e.preventDefault(); options.firstElementChild.focus(); }
       });
-      const field = q('[data-field='+kind+']');
-      on(field,'focusout', e => {
-        if (field.contains(e.relatedTarget)) return;
-        // A selected option can lose focus while being removed. Do not mutate
-        // the same option list recursively during that DOM operation.
-        queueMicrotask(() => {
-          if (!disposed && !field.contains(document.activeElement)) {
-            options.replaceChildren(); matches=[];
-            input.value=airportLabel(plan[kind]);
-            if (editingAirport===kind) { editingAirport=null; render(); }
-          }
-        });
-      });
+      airportSearches.set(kind,search);
     }
     for (const b of el.querySelectorAll('[data-mode]')) on(b,'click',() => setMode(b.dataset.mode));
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
-    action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
+    action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
+    action('map-fit',fit);
+    action('go-aircraft',()=>workbench.show('aircraft',{focus:true}));
+    action('send-from-pane',()=>q('[data-act=send]').click());
     const libraryRefresh=[];
     function initLibrary(kind) {
       const panel=q('[data-library='+kind+']');
@@ -637,7 +717,12 @@
           ' промежуточных. Заменить текущий план?';
         q('[data-pln-stage]').hidden=false;
         q('[data-act=pln-apply]').focus();
-      }catch(error){if(!disposed&&request===plnRead)status(error.message,true);}
+      }catch(error){
+        if(!disposed&&request===plnRead){
+          diagnostic.mark('file','blocked','invalidFile');
+          status(error.message,true);
+        }
+      }
     });
     action('pln-apply',()=>{
       if(!plnCandidate||pending||fueling||bridge)return;
@@ -676,6 +761,7 @@
       if(!backupCandidate||bridge)return;
       try{
         const result=library.mergeBackup(backupCandidate);
+        diagnostic.mark('file','local','backup');
         clearBackup();libraryRefresh.forEach(fn=>fn());
         backupStatus('Добавлено: '+result.added+'. Переименовано: '+result.renamed+
           '. Уже было в библиотеке: '+result.skipped+'.');
@@ -720,6 +806,7 @@
     action('refuel',async()=>{
       if(!fuelService||fueling||!fuelResult||fuelResult.overweight>0)return;
       const target=fuelResult.block;
+      const trace=diagnostic.start('fuel');
       fueling=true;render();reportFuel('Проверяю стоянку, баки и массу самолёта…');
       try{
         const r=await fuelService.add(target);
@@ -731,8 +818,13 @@
           overshoot:'Самолёт принял больше расчёта. Проверь баки. Сейчас: ',
           unconfirmed:'Заправка не подтверждена. Проверь баки перед повтором. Сейчас: '
         };
-        reportFuel(messages[r.state]+number(r.kg)+' кг.',!['filled','enough'].includes(r.state));
-      }catch(e){if(!disposed)reportFuel(e.message,true);}
+        const ok=['filled','enough'].includes(r.state);
+        diagnostic.finish(trace,ok?'ok':r.state==='partial'?'partial':'blocked',
+          r.state==='filled'?'fuelAdded':r.state==='enough'?'fuelEnough':'unknown');
+        reportFuel(messages[r.state]+number(r.kg)+' кг.',!ok);
+      }catch(e){
+        if(!disposed){diagnostic.finish(trace,'blocked','unknown');reportFuel(e.message,true);}
+      }
       finally{fueling=false;if(!disposed)render();}
     });
     action('clear',() => {
@@ -763,65 +855,82 @@
       try {
         const xml=R.toEfbPln(plan);
         download(xml,plan.from.code+'-'+plan.to.code+'-MSFS2024.pln','application/xml;charset=utf-8');
+        diagnostic.mark('file','local','fileRead');
         status('Файл .PLN сохранён для планшета MSFS.');
       } catch (e) { status(e.message,true); }
     });
     action('send',async () => {
       if (!bridge || pending) return;
-      pending=true; render();
+      workbench.show('simulator');
+      const trace=diagnostic.start('route');
+      pending=true;render();
       const snapshot={...plan,via:plan.via.slice()};
       try {
         const result=await bridge.send(snapshot,message=>{if(!disposed)status(message);});
-        if(!disposed)status(result.message,result.state!=='broadcast');
-      } catch (e) { if(!disposed)status(e.message || String(e),true); }
+        if(!disposed){
+          const ok=result.state==='broadcast';
+          diagnostic.finish(trace,ok?'ok':'partial',ok?'avionics':'tablet');
+          status(result.message,!ok);
+        }
+      } catch (e) {
+        if(!disposed){diagnostic.finish(trace,'blocked','unknown');status(e.message||String(e),true);}
+      }
       finally { pending=false; if (!disposed) render(); }
     });
     on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(); render(); });
     on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; save(); render(); });
-    on(canvas,'wheel',e => {
-      if (!e.deltaY || e.ctrlKey || e.metaKey) return;
-      e.preventDefault(); zoom(R.wheelZoom(e.deltaY,e.deltaMode,size().h),local(e));
-    },{passive:false});
-    if (reducedMotion?.addEventListener) on(reducedMotion,'change',schedule);
-    on(canvas,'pointerdown',e => {
-      if (e.button!==0 || drag) return;
-      if (zoomMotion) {zoomMotion=null;save();}
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,lat:view.lat,lon:view.lon,moved:false};
-      canvas.setPointerCapture?.(e.pointerId);
-    });
-    on(canvas,'pointermove',e => {
-      const {w,h}=size();
-      if (w && h) { cursor=unproject(...local(e),w,h); schedule(); }
-      if (!drag || drag.id!==e.pointerId) return;
-      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-      if (!drag.moved && Math.hypot(dx,dy)<5) return;
-      const s=scale(size().w); if (!s) return;
-      drag.moved=true; view.lon=R.wrapLon(drag.lon-dx/s);
-      view.lat=Math.min(88,Math.max(-88,drag.lat+dy/s)); schedule();
-    });
-    on(canvas,'pointerleave',() => {cursor=null; schedule();});
-    on(canvas,'pointercancel',() => {drag=null;cursor=null;save();schedule();});
-    on(canvas,'pointerup',e => {
-      if (!drag || drag.id!==e.pointerId) return;
-      const moved=drag.moved; drag=null;
-      if (moved) { save(); return; }
-      const [x,y]=local(e),{w,h}=size();
-      if (mode==='via') {
-        try {
-          const point=unproject(x,y,w,h);
-          plan.via=R.placeWaypoint(plan,plan.via.length,{lat:point.lat.toFixed(7),lon:point.lon.toFixed(7)});
-          save(); render();
-        } catch (e) { status(e.message,true); }
+    function nearestAirport(x,y,radius){
+      let airport=null,best=radius;
+      for(const marker of markers){
+        const d=Math.hypot(x-marker.x,y-marker.y);
+        if(d<best){best=d;airport=marker.a;}
+      }
+      return airport;
+    }
+    function mapHover(item){
+      cursor=item?.world||null;
+      const a=item?nearestAirport(item.point.x,item.point.y,12):null;
+      const tag=q('[data-map-hover]');
+      const code=q('[data-map-code]');
+      const name=q('[data-map-airport]');
+      if(a){
+        if(code.textContent!==a.code)code.textContent=a.code;
+        if(name.textContent!==a.name)name.textContent=a.name;
+      }
+      tag.hidden=!a;
+      schedule();
+    }
+    function mapTap(hit){
+      const {x,y,w,h}=hit;
+      if(mode==='via'){
+        try{
+          const position=unproject(x,y,w,h);
+          plan.via=R.placeWaypoint(plan,plan.via.length,{
+            lat:position.lat.toFixed(7),lon:position.lon.toFixed(7)
+          });
+          workbench.show('route');save();render();
+        }catch(error){status(error.message,true);}
         return;
       }
-      let hit, best=17;
-      for (const marker of markers) {
-        const d=Math.hypot(x-marker.x,y-marker.y);
-        if (d<best) { best=d; hit=marker.a; }
-      }
-      if (hit) setAirport(mode,hit);
+      const a=nearestAirport(x,y,17);
+      if(a){workbench.show('route');setAirport(mode,a);}
       else status('Приблизь карту и нажми на значок аэропорта или используй поиск.');
+    }
+    mapInput=root.SkyMapInput.mount(canvas,{
+      toWorld:unproject,
+      centerOn:R.centerForZoom,
+      wrapLongitude:R.wrapLon,
+      wheelZoom:R.wheelZoom
+    },{
+      readView:()=>({...view}),
+      applyView(next){Object.assign(view,next);schedule();},
+      commitView:save,
+      interruptZoom(){
+        if(zoomMotion){zoomMotion=null;save();}
+      },
+      hover:mapHover,tap:mapTap,zoom,fit
     });
+    if(reducedMotion?.addEventListener)on(reducedMotion,'change',schedule);
     if (typeof ResizeObserver==='function') {
       const observer=new ResizeObserver(schedule); observer.observe(canvas);
       cleanups.push(()=>observer.disconnect());
@@ -833,6 +942,8 @@
     render();
     return () => {
       disposed=true;bridge?.dispose?.();fuelService?.dispose?.();
+      mapInput?.dispose();workbench.dispose();routeReview.dispose();
+      for(const search of airportSearches.values())search.dispose();
       if(frame)cancelAnimationFrame(frame);cleanups.forEach(fn=>fn());
     };
   }
