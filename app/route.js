@@ -128,8 +128,54 @@
   function reverse(plan) {
     return {...plan, from:plan.to, to:plan.from, via:plan.via.slice().reverse()};
   }
+  function parseCoordinate(value, limit) {
+    const raw = String(value).trim();
+    if (!/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(raw)) return NaN;
+    const number = Number(raw.replace(',','.'));
+    return Math.abs(number) <= limit ? number : NaN;
+  }
+  function placeWaypoint(plan, index, input) {
+    const lat = parseCoordinate(input.lat,90), lon = parseCoordinate(input.lon,180);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon))
+      throw Error('Координаты: широта от −90 до 90, долгота от −180 до 180.');
+    const via=plan.via.slice();
+    const adding = index === via.length;
+    if (!Number.isInteger(index) || index < 0 || index > via.length)
+      throw Error('Этой точки больше нет.');
+    if (adding && via.length >= MAX_WAYPOINTS) throw Error('Не больше 60 промежуточных точек.');
+    const point={lat,lon:wrapLon(lon)};
+    const before=index ? via[index-1] : plan.from;
+    const after=via[index+1] || plan.to;
+    if ([before,after].some(p=>p && distance(p,point)<0.05))
+      throw Error('Точка слишком близко к соседней.');
+    via[index]=point;
+    return via;
+  }
+  function dms(value, positive, negative) {
+    const units=Math.round(Math.abs(value)*360000);
+    const degrees=Math.floor(units/360000);
+    const minutes=Math.floor((units%360000)/6000);
+    const seconds=((units%6000)/100).toFixed(2).padStart(5,'0');
+    return (value<0?negative:positive)+degrees+'° '+String(minutes).padStart(2,'0')+"' "+seconds+'"';
+  }
+  function toEfbPln(plan) {
+    validate(plan);
+    const title=plan.from.code+' - '+plan.to.code;
+    const waypoints=plan.via.map((p,i)=>{
+      const id='WP'+String(i+1).padStart(3,'0');
+      const coords=dms(p.lat,'N','S')+', '+dms(p.lon,'E','W');
+      return ['    <ATCWaypoint id="'+id+'">','      <ATCWaypointType>User</ATCWaypointType>',
+        '      <WorldPosition>'+coords+'</WorldPosition>',
+        '      <ICAO><ICAOIdent>'+id+'</ICAOIdent></ICAO>','    </ATCWaypoint>'];
+    }).flat();
+    return ['<?xml version="1.0" encoding="UTF-8"?>','<SimBase.Document>','  <FlightPlan.FlightPlan>',
+      '    <DepartureID>'+plan.from.code+'</DepartureID>','    <DestinationID>'+plan.to.code+'</DestinationID>',
+      '    <Title>'+title+'</Title>','    <Descr>SkyRoute: '+title+'</Descr>','    <FPType>'+plan.rules+'</FPType>',
+      '    <CruisingAlt>'+plan.alt+'</CruisingAlt>','    <AppVersion><AppVersionMajor>12</AppVersionMajor></AppVersion>',
+      ...waypoints,'  </FlightPlan.FlightPlan>','</SimBase.Document>',''].join('\r\n');
+  }
   const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
-    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse};
+    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, toEfbPln};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
 })(globalThis);

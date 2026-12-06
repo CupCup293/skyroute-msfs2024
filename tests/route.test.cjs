@@ -118,3 +118,33 @@ test('relocating airports for a return leg reverses points without mutating outg
   assert.notEqual(p.via[0].lat,51);
   assert.deepEqual(R.reverse(back),p);
 });
+
+test('coordinates accept decimal commas, reject invalid tokens and enforce bounds',()=>{
+  assert.equal(R.parseCoordinate(' -52,1657 ',90),-52.1657);
+  assert.equal(R.parseCoordinate('+.5',90),.5);
+  assert.equal(R.parseCoordinate('180',180),180);
+  for(const s of ['','24north','8,2.4','1e1','Infinity','90.1'])
+    assert.ok(Number.isNaN(R.parseCoordinate(s,90)),s);
+});
+test('editing coordinates preserves neighbors and blocks duplicates and invalid indices',()=>{
+  const edited=R.placeWaypoint(plan,0,{lat:'51,3911',lon:'20.62'});
+  assert.deepEqual(edited,[{lat:51.3911,lon:20.62}]);
+  assert.equal(plan.via[0].lat,51.38);
+  assert.throws(()=>R.placeWaypoint(plan,0,from),/соседней/);
+  assert.throws(()=>R.placeWaypoint(plan,3,{lat:'50',lon:'21'}),/нет/);
+  const added=R.placeWaypoint(plan,1,{lat:'-49',lon:'180'});
+  assert.deepEqual(added,[plan.via[0],{lat:-49,lon:-180}]);
+});
+test('EFB PLN includes endpoints, tuning, and ordered user positions with DMS carry',()=>{
+  const xml=R.toEfbPln({...plan,rules:'IFR',alt:8700,via:[{lat:-12.999999,lon:179.9999999},{lat:10,lon:-75.5}]});
+  assert.match(xml,/<SimBase\.Document>/);
+  assert.match(xml,/<DepartureID>EPWA<\/DepartureID>/);
+  assert.match(xml,/<DestinationID>EPKK<\/DestinationID>/);
+  assert.match(xml,/<AppVersionMajor>12<\/AppVersionMajor>/);
+  assert.match(xml,/<FPType>IFR<\/FPType>/);
+  assert.match(xml,/<CruisingAlt>8700<\/CruisingAlt>/);
+  assert.ok(xml.indexOf('id="WP001"') < xml.indexOf('id="WP002"'));
+  assert.ok(xml.includes("S13° 00' 00.00\", E180° 00' 00.00\""));
+  assert.ok(xml.includes("N10° 00' 00.00\", W75° 30' 00.00\""));
+  assert.throws(()=>R.toEfbPln({...plan,alt:null}));
+});

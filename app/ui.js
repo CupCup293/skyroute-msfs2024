@@ -19,6 +19,7 @@
       <header class="sky-header"><h1>SkyRoute <small>2024</small></h1>
         <div class="sky-actions"><button data-act="demo">Пример</button>
         <button data-act="fit">Показать маршрут</button>
+        <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
         <button class="sky-send" data-act="send" disabled>Отправить в MSFS</button></div></header>
       <div class="sky-work">
         <section class="sky-map" aria-label="Карта планирования">
@@ -33,6 +34,16 @@
           <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label></div>
           <div class="sky-map-switch" aria-label="Действие на карте"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
           <p class="sky-kicker" data-out="hint"></p>
+          <button data-act="coordinate">Ввести координаты…</button>
+          <fieldset class="sky-editor" hidden>
+            <legend>Координаты точки</legend>
+            <div class="sky-fields">
+              <label>Широта<input data-coord="lat" inputmode="decimal" placeholder="51.3800" autocomplete="off"></label>
+              <label>Долгота<input data-coord="lon" inputmode="decimal" placeholder="20.6000" autocomplete="off"></label>
+            </div>
+            <p class="sky-editor-error" role="status"></p>
+            <div class="sky-actions"><button data-act="commit-coordinate">Готово</button><button data-act="cancel-coordinate">Отмена</button></div>
+          </fieldset>
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
@@ -47,7 +58,7 @@
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
     };
-    let mode = 'from', cursor, editingAirport = null;
+    let mode = 'from', cursor, editingAirport = null, editingPoint = null;
     function status(message,error = false) {
       const out = q('.sky-status');
       out.textContent = message;
@@ -76,6 +87,42 @@
       nextMapMode();
       save(); render();
     }
+    function openEditor(index, opener) {
+      editingPoint={index, point:plan.via[index], opener};
+      const editor=q('.sky-editor');
+      editor.hidden=false;
+      editor.querySelector('legend').textContent=index===plan.via.length?'Новая точка':'Правка WP'+String(index+1).padStart(2,'0');
+      for (const axis of ['lat','lon']) {
+        const input=q('[data-coord='+axis+']');
+        input.value=plan.via[index] ? String(Number(plan.via[index][axis].toFixed(7))) : '';
+        input.removeAttribute('aria-invalid');
+      }
+      q('.sky-editor-error').textContent='';
+      q('[data-coord=lat]').focus();
+    }
+    function closeEditor(restoreFocus=true) {
+      if (!editingPoint) return;
+      const opener=editingPoint.opener;
+      editingPoint=null;
+      q('.sky-editor').hidden=true;
+      if (restoreFocus) (opener?.isConnected ? opener : q('[data-act=coordinate]')).focus();
+    }
+    function commitEditor() {
+      if (!editingPoint) return;
+      const {index,point}=editingPoint;
+      const coords=Object.fromEntries(['lat','lon'].map(axis=>[axis,q('[data-coord='+axis+']').value]));
+      try {
+        if (point && plan.via[index]!==point) throw Error('Точка переместилась; выбери её снова.');
+        plan.via=R.placeWaypoint(plan,point ? index : plan.via.length,coords);
+        closeEditor();
+        setMode('via'); status('Координаты сохранены.'); save(); render();
+      } catch (e) {
+        q('.sky-editor-error').textContent=e.message;
+        for (const [axis,limit] of [['lat',90],['lon',180]]) {
+          q('[data-coord='+axis+']').setAttribute('aria-invalid',String(!Number.isFinite(R.parseCoordinate(coords[axis],limit))));
+        }
+      }
+    }
     function textCell(row,value) {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
@@ -93,13 +140,14 @@
         textCell(row,i ? String(Math.round(R.bearing(nodes[i-1],p)) % 360).padStart(3,'0') + '°' : '—');
         const cell = document.createElement('td');
         if (viaIndex >= 0) {
-          for (const [label,action,allowed] of [
-            ['↑',() => swap(viaIndex,-1),viaIndex > 0],
-            ['↓',() => swap(viaIndex,1),viaIndex < plan.via.length - 1],
-            ['×',() => {plan.via.splice(viaIndex,1); save(); render();},true]]) {
+          for (const [label,description,action,allowed] of [
+            ['✎','Изменить',e => openEditor(viaIndex,e.currentTarget),true],
+            ['↑','Поднять',() => swap(viaIndex,-1),viaIndex > 0],
+            ['↓','Опустить',() => swap(viaIndex,1),viaIndex < plan.via.length - 1],
+            ['×','Убрать',() => {closeEditor(false);plan.via.splice(viaIndex,1);save();render();},true]]) {
             const b = document.createElement('button');
             b.textContent = label;
-            b.setAttribute('aria-label',(label === '×' ? 'Убрать' : label === '↑' ? 'Поднять' : 'Опустить') + ' точку ' + (viaIndex+1));
+            b.setAttribute('aria-label',description+' точку '+(viaIndex+1));
             b.disabled = !allowed;
             b.addEventListener('click',action);
             cell.append(b);
@@ -115,9 +163,12 @@
       send.disabled = pending || !bridge || Boolean(problem) || Boolean(editingAirport);
       send.title = !bridge ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
       q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
+      q('[data-act=export]').disabled = Boolean(problem || editingAirport);
+      q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
       schedule();
     }
     function swap(index,delta) {
+      closeEditor(false);
       [plan.via[index],plan.via[index+delta]] = [plan.via[index+delta],plan.via[index]];
       save(); render();
     }
@@ -272,6 +323,7 @@
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
     action('clear',() => {
+      closeEditor(false);
       plan.via=[]; plan.from=plan.to=null; editingAirport=null;
       syncAirports(); nextMapMode(); status(bridge?'Маршрут очищен.':'Предпросмотр · офлайн');
       save(); render();
@@ -279,11 +331,31 @@
     action('demo',() => {
       const from=airports.find(a=>a.code==='EPWA'),to=airports.find(a=>a.code==='EPKK');
       if (!from || !to) return;
+      closeEditor(false);
       plan.via=[{lat:51.38,lon:20.60}]; setAirport('from',from); setAirport('to',to); fit();
     });
     action('reverse',() => {
       if (!plan.from || !plan.to || editingAirport) return;
+      closeEditor(false);
       Object.assign(plan,R.reverse(plan)); syncAirports(); nextMapMode(); save(); render();
+    });
+    action('coordinate', e => openEditor(plan.via.length,e.currentTarget));
+    action('commit-coordinate',commitEditor);
+    action('cancel-coordinate',() => closeEditor());
+    on(q('.sky-editor'),'keydown',e => {
+      if (e.key==='Escape') { e.preventDefault(); closeEditor(); }
+      if (e.key==='Enter' && e.target.matches('[data-coord]')) {e.preventDefault();commitEditor();}
+    });
+    action('export',() => {
+      try {
+        const xml=R.toEfbPln(plan);
+        const url=URL.createObjectURL(new Blob([xml],{type:'application/xml;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url; link.download=plan.from.code+'-'+plan.to.code+'-MSFS2024.pln';
+        el.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url),2000);
+        status('Файл .PLN сохранён для планшета MSFS.');
+      } catch (e) { status(e.message,true); }
     });
     action('send',async () => {
       if (!bridge || pending) return;
@@ -321,8 +393,12 @@
       if (moved) { save(); return; }
       const [x,y]=local(e),{w,h}=size();
       if (mode==='via') {
-        if (plan.via.length>=R.MAX_WAYPOINTS) { status('Достигнут предел промежуточных точек.',true); return; }
-        plan.via.push(unproject(x,y,w,h)); save(); render(); return;
+        try {
+          const point=unproject(x,y,w,h);
+          plan.via=R.placeWaypoint(plan,plan.via.length,{lat:point.lat.toFixed(7),lon:point.lon.toFixed(7)});
+          save(); render();
+        } catch (e) { status(e.message,true); }
+        return;
       }
       let hit, best=17;
       for (const marker of markers) {

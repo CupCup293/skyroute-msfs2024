@@ -74,3 +74,27 @@ body:has(#skyroute){margin:0;background:#101112}
   .sky-map canvas{height:clamp(240px,45vh,420px)}
   .sky-legs th,.sky-legs td{padding:2px 4px}
 }
+
+/* Rounded controls and panel frames; the subdued desktop palette is unchanged. */
+.sky-header{border-radius:8px 8px 0 0}
+.sky-shell button,.sky-shell input,.sky-shell select{border-radius:5px}
+.sky-work{gap:7px;padding:7px}
+.sky-panel,.sky-map,.sky-table{border:1px solid var(--line);border-radius:8px}
+.sky-table{margin:0 7px 5px}
+.sky-footer{border-radius:0 0 8px 8px}
+.sky-options{border-radius:5px;max-height:210px;overflow:auto}
+.sky-options button{border-radius:0}
+.sky-editor{
+  border:1px solid var(--soft-line);border-radius:5px;margin:0;padding:7px;min-width:0;
+  display:flex;flex-direction:column;gap:6px
+}
+.sky-editor[hidden]{display:none}
+.sky-editor input{font-family:"Consolas",monospace}
+.sky-editor legend{padding:0 4px;color:var(--muted)}
+.sky-editor-error{color:#f4ae9a;font-size:11px}
+.sky-map canvas{height:clamp(380px,calc(100vh - 200px),860px)}
+@media(max-width:620px){
+  .sky-map canvas{height:clamp(240px,45vh,420px)}
+}
+.sky-shell [hidden]{display:none}
+.sky-shell [aria-invalid=true]{border-color:#be7567}
