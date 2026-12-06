@@ -9,33 +9,31 @@
     const cleanups = [];
     el.classList.add('sky-shell');
     el.innerHTML = `
-      <header class="sky-header"><div><div class="sky-kicker">FLIGHT PLANNING / MSFS 2024</div><h1>SkyRoute 2024</h1></div>
-        <div class="sky-actions"><button data-act="demo">Пример EPWA → EPKK</button>
+      <header class="sky-header"><h1>SkyRoute <small>2024</small></h1>
+        <div class="sky-actions"><button data-act="demo">Пример</button>
         <button data-act="fit">Показать маршрут</button>
         <button class="sky-send" data-act="send" disabled>Отправить в MSFS</button></div></header>
       <div class="sky-work">
-        <aside class="sky-panel" aria-label="Аэропорты и параметры">
-          <h2>План полёта</h2>
-          <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
-          <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
-          <div class="sky-fields"><label>Правила<select data-field="rules"><option>VFR</option><option>IFR</option></select></label>
-          <label>Высота, ft<input type="number" min="100" max="60000" step="100" value="6500" data-field="alt"></label></div>
-          <h2>Клик по карте</h2>
-          <div class="sky-actions"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
-          <p class="sky-kicker" data-out="hint"></p>
-          <button data-act="clear">Очистить маршрут</button>
-        </aside>
         <section class="sky-map" aria-label="Карта планирования">
           <canvas aria-label="Карта. Аэропорты также можно выбрать через поля поиска."></canvas>
           <div class="sky-toolbar"><button data-act="plus" aria-label="Приблизить">+</button><button data-act="minus" aria-label="Отдалить">−</button></div>
           <span class="sky-map-hint sky-kicker">Перетаскивание: панорама · Колесо: масштаб</span>
         </section>
+        <aside class="sky-panel" aria-label="Аэропорты и параметры">
+          <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
+          <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
+          <div class="sky-fields"><label>Правила<select data-field="rules"><option>VFR</option><option>IFR</option></select></label>
+          <label>Высота, ft<input type="number" min="100" max="60000" step="100" value="6500" data-field="alt"></label></div>
+          <div class="sky-actions"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
+          <p class="sky-kicker" data-out="hint"></p>
+          <button data-act="clear">Очистить маршрут</button>
+        </aside>
       </div>
       <section class="sky-table" aria-label="Точки маршрута">
-        <div class="sky-table-head"><h2>Маршрут</h2><output data-out="stats"></output></div>
+        <div class="sky-table-head"><output data-out="stats"></output></div>
         <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Курс T</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib">OurAirports · Natural Earth · Только для симулятора</span></div>`;
+      <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
     const canvas = q('canvas'), ctx = canvas.getContext('2d');
     const on = (target, type, fn, options) => {
@@ -97,7 +95,7 @@
         row.append(cell); return row;
       });
       tbody.replaceChildren(...rows);
-      q('[data-out=stats]').textContent = nodes.length ? nodes.length + ' точек · ' + total.toFixed(1) + ' NM' : 'Нет точек';
+      q('[data-out=stats]').textContent = nodes.length ? nodes.length + ' ' + (nodes.length % 100 >= 11 && nodes.length % 100 <= 14 ? 'точек' : nodes.length % 10 === 1 ? 'точка' : [2,3,4].includes(nodes.length % 10) ? 'точки' : 'точек') + ' · ' + total.toFixed(1) + ' NM' : 'Нет точек';
       let valid = false;
       try { R.validate(plan); valid = true; } catch (_) {}
       q('[data-act=send]').disabled = pending || !bridge || !valid;
