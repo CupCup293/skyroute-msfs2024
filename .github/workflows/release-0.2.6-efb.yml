@@ -74,7 +74,7 @@ jobs:
           cat > notes.md <<'NOTES'
           EFB-only update for MSFS 2024. The portable Windows planner stays at 0.2.3.
 
-          The tablet shows the exact error text if the map cannot open or draw, and plots the aircraft when MSFS supplies valid coordinates. The aircraft button centers the map. This preview was tested against a simulated EFB host, not a live installation of MSFS.ntil the EFB event bus is ready before registering. It verifies the installed app appears in the host list before marking registration complete. The test reproduces delayed bus readiness and delayed insertion after install. This preview was tested against a simulated EFB host, not a live installation of MSFS.
+          The tablet shows the exact error text if the map cannot open or draw, and plots the aircraft when MSFS supplies valid coordinates. The aircraft button centers the map. This preview was tested against a simulated EFB host, not a live installation of MSFS.
 
           Close MSFS. Move the old skyroute-msfs2024 folder out of Community, then extract the new folder from the ZIP into Community. Do not copy over the old folder. Open SkyRoute 2024 from the EFB app launcher on the next flight.
           NOTES
