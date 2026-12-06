@@ -98,3 +98,19 @@ body:has(#skyroute){margin:0;background:#101112}
 }
 .sky-shell [hidden]{display:none}
 .sky-shell [aria-invalid=true]{border-color:#be7567}
+.sky-performance{border:1px solid var(--soft-line);border-radius:5px;padding:5px 7px;background:#1a1c1e}
+.sky-performance summary{cursor:pointer;font-weight:600;user-select:none}
+.sky-performance[open]>*:not(summary){margin-top:7px}
+.sky-profile-label{display:block;color:var(--muted)}
+.sky-profile-label select{display:block;width:100%;margin-top:2px}
+.sky-fuel-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.sky-fuel-inputs label{font-size:11px;color:#c2c6c9}
+.sky-fuel-inputs input{width:100%;margin-top:2px;padding:3px 4px;min-height:26px}
+.sky-fuel-passengers{display:flex;align-items:center;gap:5px;font-size:12px}
+.sky-fuel-passengers input{margin:0;min-height:0;accent-color:#7795ad}
+.sky-fuel-results{border-top:1px solid var(--line);padding-top:5px}
+.sky-fuel-results output{display:block;font:11px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.sky-fuel-results output span{display:block}
+.sky-fuel-results output[data-error=true],.sky-fuel-status[data-error=true]{color:#f4ae9a}
+.sky-fuel-status{font-size:11px}
+@media(min-width:621px){.sky-panel{max-height:clamp(380px,calc(100vh - 200px),860px);overflow-y:auto}}

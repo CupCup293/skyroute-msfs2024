@@ -4,9 +4,24 @@
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
+    const F = root.SkyFuel;
+    const fuelService = bridge && root.SimVar ? F.service(root.SimVar) : null;
+    const fuelFields = [
+      ['speed','Крейсерская, kt'], ['burn','Расход, кг/ч'], ['wind','Встречный ветер, kt'],
+      ['taxi','Руление, кг'], ['climb','Добавка на набор, кг'], ['reserve','Резерв, мин'],
+      ['alternate','До запасного, NM'], ['margin','Доп. запас, %'],
+      ['empty','Пустой, кг'], ['max','Макс. масса, кг'], ['cargo','Прочий груз, кг']
+    ];
+    const passengerFields=[['count','Пассажиров'],['pax','Один пассажир, кг'],['bags','Багаж на человека, кг']];
+    const fuelInputs=fields=>fields.map(([key,label])=>{
+      const [min,max]=F.bounds[key];
+      return '<label>'+label+'<input data-fuel="'+key+'" aria-label="'+label+'" type="number" step="'+
+        (key==='count'?'1':'any')+'" min="'+min+'" max="'+max+'"></label>';
+    }).join('');
     let storage;
     try { storage = root.localStorage; } catch (_) {}
     const {plan,view} = R.readDraft(storage,airportByCode);
+    let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
     function save() {
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
@@ -46,6 +61,24 @@
             <p class="sky-editor-error" role="status"></p>
             <div class="sky-actions"><button data-act="commit-coordinate">Готово</button><button data-act="cancel-coordinate">Отмена</button></div>
           </fieldset>
+          <details class="sky-performance">
+            <summary>Самолёт и топливо</summary>
+            <label class="sky-profile-label">Шаблон (пример)
+              <select data-fuel-profile aria-label="Шаблон самолёта"><option value="piston">Поршневой</option><option value="turboprop">Турбовинтовой</option><option value="jet">Реактивный</option></select>
+            </label>
+            <div class="sky-actions"><button data-act="profile-reset">Сбросить шаблон</button></div>
+            <div class="sky-fuel-inputs">${fuelInputs(fuelFields)}</div>
+            <label class="sky-fuel-passengers"><input type="checkbox" data-fuel="passengers"> Учитывать пассажиров и багаж</label>
+            <div class="sky-fuel-inputs" data-passengers hidden>${fuelInputs(passengerFields)}</div>
+            <div class="sky-fuel-results">
+              <output data-out="fuel"></output>
+              <span class="sky-kicker">Оценка для симулятора, не данные лётного руководства.</span>
+            </div>
+            <div class="sky-actions" ${fuelService?'':'hidden'}>
+              <button data-act="aircraft-info">Взять массу из MSFS</button><button data-act="refuel" disabled>Дозаправить по плану</button>
+            </div>
+            <p class="sky-fuel-status" role="status" aria-live="polite"></p>
+          </details>
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
@@ -73,6 +106,46 @@
         mode === 'from' ? 'Выбор аэропорта вылета на карте.' : 'Выбор аэропорта прилёта на карте.';
     }
     function elements() { return [plan.from,...plan.via,plan.to].filter(Boolean); }
+    const number=(n,decimals=1)=>n.toLocaleString('ru-RU',{maximumFractionDigits:decimals});
+    function reportFuel(message,error=false){
+      const el=q('.sky-fuel-status');el.textContent=message;el.dataset.error=String(error);
+    }
+    function syncFuel() {
+      q('[data-fuel-profile]').value=performance.profile;
+      for(const field of el.querySelectorAll('[data-fuel]')){
+        const value=performance.settings[field.dataset.fuel];
+        if(field.type==='checkbox') field.checked=value;
+        else field.value=Number.isFinite(value)?value:'';
+      }
+      q('[data-passengers]').hidden=!performance.settings.passengers;
+    }
+    function renderFuel(total,problem) {
+      fuelResult=null;
+      let error='';
+      if(problem || editingAirport) error='Выбери вылет и прилёт, чтобы рассчитать план.';
+      else {
+        try{fuelResult=F.estimate(total,performance.settings);}catch(e){error=e.message;}
+      }
+      const out=q('[data-out=fuel]');
+      const f=fuelResult;
+      if(f){
+        const minutes=Math.round(f.hours*60);
+        const lines=[
+          'Время в пути ≈ '+Math.floor(minutes/60)+' ч '+String(minutes%60).padStart(2,'0')+' мин',
+          'Топливо до запуска ≈ '+number(f.block)+' кг',
+          'На маршрут '+number(f.trip)+' · резерв '+number(f.reserve)+' кг',
+          'Запасной '+number(f.alternate)+' · доп. запас '+number(f.contingency)+' кг',
+          'Пассажиры, багаж и груз: '+number(f.payload)+' кг',
+          'Масса к взлёту ≈ '+number(f.takeoff,0)+' кг',
+          ...(f.overweight>0?['Перегруз: '+number(f.overweight,0)+' кг']:[])
+        ];
+        out.replaceChildren(...lines.map(line=>{
+          const row=document.createElement('span');row.textContent=line;return row;
+        }));
+      }else out.textContent=error;
+      out.dataset.error=String(Boolean(f?.overweight));
+      q('[data-act=refuel]').disabled=!fuelService||fueling||!f||f.overweight>0;
+    }
     function airportLabel(a) { return a ? a.code + ' · ' + a.name : ''; }
     function syncAirports() {
       for (const kind of ['from','to']) {
@@ -167,6 +240,7 @@
       q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
       q('[data-act=export]').disabled = Boolean(problem || editingAirport);
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
+      renderFuel(total,problem);
       schedule();
     }
     function swap(index,delta) {
@@ -362,6 +436,53 @@
     for (const b of el.querySelectorAll('[data-mode]')) on(b,'click',() => setMode(b.dataset.mode));
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
+    function changePerformance(profile) {
+      performance={profile,settings:F.preset(profile)};
+      F.save(storage,profile,performance.settings);
+      syncFuel();reportFuel('');render();
+    }
+    on(q('[data-fuel-profile]'),'change',e=>changePerformance(e.target.value));
+    action('profile-reset',()=>changePerformance(performance.profile));
+    for(const field of el.querySelectorAll('[data-fuel]')) {
+      on(field,'input',()=>{
+        const key=field.dataset.fuel;
+        performance.settings[key]=field.type==='checkbox'?field.checked:field.valueAsNumber;
+        q('[data-passengers]').hidden=!performance.settings.passengers;
+        F.save(storage,performance.profile,performance.settings);reportFuel('');render();
+      });
+    }
+    action('aircraft-info',()=>{
+      if(!fuelService)return;
+      try{
+        const a=fuelService.inspect();
+        if(!a.title || ![a.empty,a.max].every(n=>Number.isFinite(n)&&n>0) || a.max<a.empty)
+          throw Error('MSFS не сообщил допустимую массу самолёта.');
+        performance.settings.empty=Math.round(a.empty);
+        performance.settings.max=Math.round(a.max);
+        F.save(storage,performance.profile,performance.settings);syncFuel();render();
+        const usable=Math.max(0,a.current-a.unusable)*a.density;
+        reportFuel(a.title+(Number.isFinite(usable)?' · в баках ≈ '+number(usable)+' кг':'')+
+          '. Скорость и расход остаются из настроек.');
+      }catch(e){reportFuel(e.message,true);}
+    });
+    action('refuel',async()=>{
+      if(!fuelService||fueling||!fuelResult||fuelResult.overweight>0)return;
+      const target=fuelResult.block;
+      fueling=true;render();reportFuel('Проверяю стоянку, баки и массу самолёта…');
+      try{
+        const r=await fuelService.add(target);
+        if(disposed)return;
+        const messages={
+          filled:'MSFS подтвердил заправку. Топливо в баках: ',
+          enough:'Топлива уже достаточно; ничего не добавлено. В баках: ',
+          partial:'Добавлена только часть. Топливо в баках: ',
+          overshoot:'Самолёт принял больше расчёта. Проверь баки. Сейчас: ',
+          unconfirmed:'Заправка не подтверждена. Проверь баки перед повтором. Сейчас: '
+        };
+        reportFuel(messages[r.state]+number(r.kg)+' кг.',!['filled','enough'].includes(r.state));
+      }catch(e){if(!disposed)reportFuel(e.message,true);}
+      finally{fueling=false;if(!disposed)render();}
+    });
     action('clear',() => {
       closeEditor(false);
       plan.via=[]; plan.from=plan.to=null; editingAirport=null;
@@ -457,7 +578,7 @@
       const observer=new ResizeObserver(schedule); observer.observe(canvas);
       cleanups.push(()=>observer.disconnect());
     } else on(root,'resize',schedule);
-    syncAirports(); nextMapMode();
+    syncAirports(); nextMapMode(); syncFuel();
     q('[data-field=alt]').value=plan.alt;
     q('[data-field=rules]').value=plan.rules;
     status(bridge?'MSFS 2024 · локальный режим':'Предпросмотр · офлайн');

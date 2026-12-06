@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..');
 const get = p => fs.readFileSync(path.join(root,p),'utf8');
-const parts = ['data/world.js','app/route.js','app/sim.js','app/ui.js','app/preview.js'];
+const parts = ['data/world.js','app/route.js','app/fuel.js','app/sim.js','app/ui.js','app/preview.js'];
 const document = get('index.html')
   .replace('<link rel="stylesheet" href="app/style.css">','<style>'+get('app/style.css')+'</style>')
   .replace(/  <script defer.*\n/g,'')
