@@ -4,7 +4,18 @@
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
-    const F = root.SkyFuel;
+    const F = root.SkyFuel, C = root.SkyCatalog;
+    const libraryPanel=(kind,title,label,placeholder)=>`
+      <div class="sky-library-panel" data-library="${kind}">
+        <label>${title}<select data-library-choice aria-label="${title}"><option value="">Не выбрано</option></select></label>
+        <div class="sky-actions"><button data-library-action="open" disabled>Открыть</button><button data-library-action="remove" disabled>Удалить…</button></div>
+        <label>${label}<input data-library-name aria-label="${label}" placeholder="${placeholder}" maxlength="60" autocomplete="off"></label>
+        <div class="sky-actions"><button data-library-action="new">Сохранить новый</button><button data-library-action="update" disabled>Обновить</button></div>
+        <p data-library-status role="status" aria-live="polite"></p>
+        <div class="sky-actions" data-library-confirm hidden aria-label="Подтверждение удаления">
+          <button data-library-action="confirm">Удалить запись</button><button data-library-action="cancel">Отмена</button>
+        </div>
+      </div>`;
     const fuelService = bridge && root.SimVar ? F.service(root.SimVar) : null;
     const fuelFields = [
       ['speed','Крейсерская, kt'], ['burn','Расход, кг/ч'], ['wind','Встречный ветер, kt'],
@@ -20,6 +31,7 @@
     }).join('');
     let storage;
     try { storage = root.localStorage; } catch (_) {}
+    const library=C.catalog(storage);
     const {plan,view} = R.readDraft(storage,airportByCode);
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
@@ -61,8 +73,16 @@
             <p class="sky-editor-error" role="status"></p>
             <div class="sky-actions"><button data-act="commit-coordinate">Готово</button><button data-act="cancel-coordinate">Отмена</button></div>
           </fieldset>
+          <details class="sky-performance sky-library">
+            <summary>Сохранённые маршруты</summary>
+            ${libraryPanel('routes','Список маршрутов','Название маршрута','Например: Варшава — Краков')}
+          </details>
           <details class="sky-performance">
             <summary>Самолёт и топливо</summary>
+            <details class="sky-performance sky-library">
+              <summary>Профили самолётов</summary>
+              ${libraryPanel('aircraft','Список профилей','Название профиля','Например: C172 · клубный')}
+            </details>
             <label class="sky-profile-label">Шаблон (пример)
               <select data-fuel-profile aria-label="Шаблон самолёта"><option value="piston">Поршневой</option><option value="turboprop">Турбовинтовой</option><option value="jet">Реактивный</option></select>
             </label>
@@ -436,6 +456,90 @@
     for (const b of el.querySelectorAll('[data-mode]')) on(b,'click',() => setMode(b.dataset.mode));
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
+    function initLibrary(kind) {
+      const panel=q('[data-library='+kind+']');
+      const sel=panel.querySelector('[data-library-choice]');
+      const name=panel.querySelector('[data-library-name]');
+      const report=panel.querySelector('[data-library-status]');
+      const confirm=panel.querySelector('[data-library-confirm]');
+      let deleting=null;
+      function say(msg,error=false){report.textContent=msg;report.dataset.error=String(error);}
+      function buttons(action){return panel.querySelector('[data-library-action='+action+']');}
+      function enabled(available=true){
+        for(const a of ['open','remove','update'])buttons(a).disabled=!available||!sel.value;
+        buttons('new').disabled=!available;
+      }
+      function cancel(){
+        deleting=null;confirm.hidden=true;
+      }
+      function reload(id=sel.value) {
+        try{
+          const values=library.list(kind);
+          const placeholder=document.createElement('option');
+          placeholder.value='';placeholder.textContent=values.length?'Выбери запись':'Пока пусто';
+          const options=values.map(entry=>{
+            const opt=document.createElement('option');opt.value=entry.id;opt.textContent=entry.name;return opt;
+          });
+          sel.replaceChildren(placeholder,...options);
+          if(values.some(entry=>entry.id===id))sel.value=id;
+          enabled();
+        }catch(e){say(e.message,true);enabled(false);}
+      }
+      function write(id) {
+        cancel();
+        try{
+          const v=kind==='routes'?C.saveRoute(R,plan,view):C.saveAircraft(F,performance);
+          const label=name.value.trim() || (kind==='routes'?plan.from.code+' → '+plan.to.code:'');
+          const saved=library.put(kind,label,v,id);
+          reload(saved);
+          name.value=library.get(kind,saved).name;
+          say(id?'Запись обновлена.':'Сохранено на этом устройстве.');
+        }catch(e){say(e.message,true);}
+      }
+      on(sel,'change',()=>{
+        cancel();enabled();say('');
+        try{name.value=sel.value?library.get(kind,sel.value).name:'';}
+        catch(e){say(e.message,true);reload('');}
+      });
+      on(buttons('new'),'click',()=>write());
+      on(buttons('update'),'click',()=>{if(sel.value)write(sel.value);});
+      on(buttons('open'),'click',()=>{
+        cancel();
+        try{
+          const entry=library.get(kind,sel.value);
+          if(kind==='routes'){
+            if(pending||fueling)throw Error('Дождись завершения текущего действия.');
+            const restored=C.openRoute(R,entry.value,airportByCode);
+            closeEditor(false);editingAirport=null;zoomMotion=null;
+            Object.assign(plan,restored.plan);Object.assign(view,restored.view);
+            syncAirports();nextMapMode();
+            q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
+            save();
+          }else{
+            if(fueling)throw Error('Дождись завершения заправки.');
+            performance=C.openAircraft(F,entry.value);
+            F.save(storage,performance.profile,performance.settings);syncFuel();reportFuel('');
+          }
+          render();say('Открыто: '+entry.name);
+        }catch(e){say(e.message,true);}
+      });
+      on(buttons('remove'),'click',()=>{
+        try{
+          const entry=library.get(kind,sel.value);deleting=entry.id;
+          say('Удалить «'+entry.name+'» из списка?');confirm.hidden=false;buttons('confirm').focus();
+        }catch(e){say(e.message,true);}
+      });
+      on(buttons('cancel'),'click',()=>{cancel();say('Удаление отменено.');buttons('remove').focus();});
+      on(buttons('confirm'),'click',()=>{
+        const id=deleting;cancel();
+        if(!id)return;
+        try{library.remove(kind,id);reload('');name.value='';say('Запись удалена. Текущий план не изменён.');sel.focus();}
+        catch(e){say(e.message,true);}
+      });
+      on(root,'storage',e=>{if(e.key==='skyroute.catalog.v1'){cancel();reload();}});
+      reload();
+    }
+    initLibrary('routes');initLibrary('aircraft');
     function changePerformance(profile) {
       performance={profile,settings:F.preset(profile)};
       F.save(storage,profile,performance.settings);

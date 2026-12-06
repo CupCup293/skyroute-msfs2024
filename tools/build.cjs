@@ -39,9 +39,10 @@ async function build() {
     const s=await fs.stat(path.join(folder,name));
     content.push({path:contentRoot+'/'+name,size:s.size,date:Math.trunc(s.mtimeMs+11644473600000)*10000});
   }
+  const version=require('../package.json').version;
   const manifest={
-    dependencies:[],content_type:'MISC',title:'SkyRoute 2024',manufacturer:'',
-    creator:'SkyRoute',package_version:require('../package.json').version,
+    dependencies:[],content_type:'MISC',title:'SkyRoute 2024'+(version.includes('-preview')?' Preview':''),manufacturer:'',
+    creator:'SkyRoute',package_version:version.split('-')[0],
     minimum_game_version:'1.0.0',minimum_compatibility_version:'7.25.0.0',
     export_type:'Community',builder:'SkyRoute packager',package_order_hint:'MISC',
     release_notes:{neutral:{LastUpdate:'',OlderHistory:''}},

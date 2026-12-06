@@ -114,3 +114,10 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-fuel-results output[data-error=true],.sky-fuel-status[data-error=true]{color:#f4ae9a}
 .sky-fuel-status{font-size:11px}
 @media(min-width:621px){.sky-panel{max-height:clamp(380px,calc(100vh - 200px),860px);overflow-y:auto}}
+.sky-library-panel{display:grid;gap:6px}
+.sky-library-panel>label{display:grid;gap:2px;color:var(--muted);font-size:11px}
+.sky-library-panel :is(input,select){width:100%}
+.sky-library-panel [data-library-status]{color:var(--muted);font-size:11px}
+.sky-library-panel [data-library-status][data-error=true]{color:#f4ae9a}
+.sky-library-panel [data-library-status]:empty{display:none}
+.sky-library-panel [data-library-action=confirm]{border-color:#a56f63}
