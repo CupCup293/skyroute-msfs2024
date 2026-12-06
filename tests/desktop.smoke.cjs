@@ -31,7 +31,8 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(isolation.info.packaged,true);
     assert.equal(isolation.hasNode,false);
     assert.equal(isolation.rawIpc,false);
-    assert.equal(await page.getByRole('button',{name:'Отправить в MSFS'}).isEnabled(),false);
+    assert.equal(await page.locator('[data-act="send"]').isVisible(),false);
+    assert.equal(await page.getByText('Отправка из планшета MSFS',{exact:true}).isVisible(),true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     await application.evaluate(({dialog},p)=>{
