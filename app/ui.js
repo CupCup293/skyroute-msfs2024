@@ -4,7 +4,11 @@
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
-    const F = root.SkyFuel, C = root.SkyCatalog;
+    const F = root.SkyFuel, C = root.SkyCatalog, A=root.SkyAlternate;
+    const nativeBridge=root.SkyDesktop;
+    const nativeMode=root.SkyDesktopUI.isDesktop(nativeBridge);
+    let nativeFiles;
+    let alternatePanel;
     const aircraftNames={piston:'Cessna 172 Skyhawk',turboprop:'Daher TBM 930',jet:'Airbus A320neo'};
     const libraryPanel=(kind,title,label,placeholder)=>`
       <div class="sky-library-panel" data-library="${kind}">
@@ -52,7 +56,7 @@
     const cleanups = [];
     el.classList.add('sky-shell');
     el.innerHTML = `
-      <header class="sky-header"><h1>SkyRoute <small>2024</small></h1>
+      <header class="sky-header"><h1>SkyRoute <small>2024</small> <span class="sky-desktop-build" data-desktop-build hidden></span></h1>
         <div class="sky-actions"><button data-act="demo">Пример</button>
         <button data-act="fit">Показать маршрут</button>
         <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
@@ -202,14 +206,25 @@
     });
     q('[data-field=to]').after(routeBriefAnchor);
     routeBriefAnchor.after(brief);
-    const routeReview=Review.mount(workbench.panel('route'),q('.sky-table'),{
-      onReveal(point){
-        zoomMotion=null;
-        view.lon=R.wrapLon(point.lon);
-        view.lat=Math.max(-88,Math.min(88,point.lat));
-        view.zoom=Math.max(view.zoom,14);
-        save();schedule();
-        canvas.focus({preventScroll:true});
+    function revealPoint(point){
+      zoomMotion=null;
+      view.lon=R.wrapLon(point.lon);
+      view.lat=Math.max(-88,Math.min(88,point.lat));
+      view.zoom=Math.max(view.zoom,14);
+      save();schedule();
+      canvas.focus({preventScroll:true});
+    }
+    const routeReview=Review.mount(workbench.panel('route'),q('.sky-table'),{onReveal:revealPoint});
+    alternatePanel=A.mount(workbench.panel('route'),{
+      route:R,
+      plan:()=>plan,
+      search:query=>R.findAirports(airports,query),
+      reveal:revealPoint,
+      pick(airport){
+        if(airport)plan.alternate=airport;
+        else delete plan.alternate;
+        alternatePanel.sync();
+        save();render();
       }
     });
     const diagnostic=root.SkyDiagnostics.mount(workbench.panel('simulator'));
@@ -277,7 +292,7 @@
       let error='';
       if(problem || editingAirport) error='Выбери вылет и прилёт, чтобы рассчитать план.';
       else {
-        try{fuelResult=F.estimate(total,performance.settings);}catch(e){error=e.message;}
+        try{fuelResult=F.estimate(total,A.fuelSettings(plan,performance.settings,R));}catch(e){error=e.message;}
       }
       const out=q('[data-out=fuel]');
       const note=q('[data-out=brief-note]');
@@ -297,7 +312,7 @@
           'Время в пути ≈ '+Math.floor(minutes/60)+' ч '+String(minutes%60).padStart(2,'0')+' мин',
           'Топливо до запуска ≈ '+number(f.block)+' кг',
           'На маршрут '+number(f.trip)+' · резерв '+number(f.reserve)+' кг',
-          'Запасной '+number(f.alternate)+' · доп. запас '+number(f.contingency)+' кг',
+          'Запасной '+(plan.alternate?plan.alternate.code+' · ':'')+number(f.alternate)+' кг · доп. запас '+number(f.contingency)+' кг',
           'Пассажиры, багаж и груз: '+number(f.payload)+' кг',
           'Масса к взлёту ≈ '+number(f.takeoff,0)+' кг',
           ...(f.overweight>0?['Перегруз: '+number(f.overweight,0)+' кг']:[])
@@ -318,8 +333,16 @@
       }
     }
     function nextMapMode() { setMode(!plan.from ? 'from' : !plan.to ? 'to' : 'via'); }
+    function dropConflictingAlternate(){
+      if(plan.to?.code&&plan.to.code===plan.alternate?.code){
+        delete plan.alternate;
+        alternatePanel.sync();
+        status('Запасной сброшен, потому что выбран аэропорт прилёта с тем же кодом.');
+      }
+    }
     function setAirport(kind, a, move) {
       plan[kind] = a;
+      dropConflictingAlternate();
       editingAirport = null;
       syncAirports();
       if (move) { zoomMotion=null; view.lon = a.lon; view.lat = a.lat; view.zoom = Math.max(4,view.zoom); }
@@ -368,6 +391,11 @@
     }
     function render() {
       const info=Review.summarize(R,plan);
+      alternatePanel.render(plan);
+      const manual=q('[data-fuel=alternate]');
+      const automatic=A.snapshot(plan,R);
+      manual.disabled=Boolean(automatic);
+      manual.title=automatic?'Расстояние вычисляется по запасному аэродрому':'Расстояние вручную';
       const tbody=q('tbody');
       const focused=document.activeElement?.dataset?.pointIndex;
       renderFuel(info.distance,info.issue);
@@ -461,7 +489,9 @@
       return {lon:R.wrapLon(view.lon + (x-w/2)/s),lat:Math.min(90,Math.max(-90,view.lat-(y-h/2)/s))};
     }
     function fit() {
-      const next=L.fitRoute(elements(),{...size(),route:R});
+      const focused=elements();
+      if(A.snapshot(plan,R))focused.push(plan.alternate);
+      const next=L.fitRoute(focused,{...size(),route:R});
       if(!next)return;
       zoomMotion=null;
       Object.assign(view,next);
@@ -555,6 +585,7 @@
       }
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
       ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
+      A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
       ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
       for(const {p,x,y,label} of nodeLabels) {
         if(p===selectedPoint){
@@ -670,8 +701,9 @@
             if(pending||fueling)throw Error('Дождись завершения текущего действия.');
             const restored=C.openRoute(R,entry.value,airportByCode);
             closeEditor(false);editingAirport=null;zoomMotion=null;
+            delete plan.alternate;
             Object.assign(plan,restored.plan);Object.assign(view,restored.view);
-            syncAirports();nextMapMode();
+            alternatePanel.sync();syncAirports();nextMapMode();
             q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
             save();
           }else{
@@ -706,12 +738,17 @@
     }
     initLibrary('routes');initLibrary('aircraft');
     let plnCandidate=null,backupCandidate=null,plnRead=0,backupRead=0;
-    function download(data,filename,type){
+    async function download(data,filename,type){
+      if(nativeFiles){
+        const kind=filename.toLowerCase().endsWith('.pln')?'pln':'backup';
+        return nativeFiles.save(kind,data,filename);
+      }
       const url=URL.createObjectURL(new Blob([data],{type}));
       const link=document.createElement('a');
       link.href=url;link.download=filename;
       el.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),2000);
+      return true;
     }
     function clearPln(){
       plnRead++;plnCandidate=null;q('[data-pln-stage]').hidden=true;
@@ -722,10 +759,31 @@
     function backupStatus(message,error=false){
       const out=q('[data-backup-status]');out.textContent=message;out.dataset.error=String(error);
     }
-    action('pln-picker',()=>{if(!bridge)q('[data-file=pln]').click();});
-    action('pln-cancel',()=>{clearPln();status('Открытие PLN отменено.');});
-    on(q('[data-file=pln]'),'change',async e=>{
+    function stagePln(contents){
+      plnCandidate=root.SkyPln.read(contents,airportByCode);
+      const staged=plnCandidate.plan;
+      q('[data-pln-summary]').textContent=staged.from.code+' → '+staged.to.code+' · '+staged.via.length+
+        ' промежуточных. Заменить текущий план?';
+      q('[data-pln-stage]').hidden=false;
+      q('[data-act=pln-apply]').focus();
+    }
+    function stageBackup(contents){
+      workbench.show('library');
+      q('[data-backup-pane]').open=true;
+      backupCandidate=C.parseBackup(contents,R,F,airportByCode);
+      backupStatus('В копии: маршрутов '+backupCandidate.routes.length+', профилей '+backupCandidate.aircraft.length+
+        '. Текущие записи не заменяются.');
+      q('[data-backup-stage]').hidden=false;
+      q('[data-act=backup-apply]').focus();
+    }
+    action('pln-picker',()=>{
       if(bridge)return;
+      if(nativeFiles){clearPln();void nativeFiles.open('pln');}
+      else q('[data-file=pln]').click();
+    });
+    action('pln-cancel',()=>{clearPln();status('Открытие PLN отменено.');void nativeFiles?.drain();});
+    on(q('[data-file=pln]'),'change',async e=>{
+      if(bridge||nativeFiles)return;
       const file=e.target.files?.[0];e.target.value='';clearPln();
       if(!file)return;
       const request=plnRead;
@@ -733,12 +791,7 @@
         if(file.size>root.SkyPln.maxBytes)throw Error('Файл PLN больше 256 КиБ.');
         const contents=await file.text();
         if(disposed||request!==plnRead)return;
-        plnCandidate=root.SkyPln.read(contents,airportByCode);
-        const plan=plnCandidate.plan;
-        q('[data-pln-summary]').textContent=plan.from.code+' → '+plan.to.code+' · '+plan.via.length+
-          ' промежуточных. Заменить текущий план?';
-        q('[data-pln-stage]').hidden=false;
-        q('[data-act=pln-apply]').focus();
+        stagePln(contents);
       }catch(error){
         if(!disposed&&request===plnRead){
           diagnostic.mark('file','blocked','invalidFile');
@@ -750,22 +803,29 @@
       if(!plnCandidate||pending||fueling||bridge)return;
       const imported=plnCandidate;
       clearPln();closeEditor(false);editingAirport=null;zoomMotion=null;
+      delete plan.alternate;
       Object.assign(plan,imported.plan);
-      syncAirports();nextMapMode();
+      alternatePanel.sync();syncAirports();nextMapMode();
       q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
+      workbench.show('route');diagnostic.mark('file','local','fileRead');
       fit();save();render();status('Открыт PLN: '+imported.title);
+      void nativeFiles?.drain();
     });
-    action('backup-export',()=>{
+    action('backup-export',async()=>{
       if(bridge)return;
       try{
-        download(library.exportBackup(),'SkyRoute-backup-'+new Date().toISOString().slice(0,10)+'.json','application/json');
-        backupStatus('Копия сохранённых маршрутов и профилей скачана.');
+        const saved=await download(library.exportBackup(),'SkyRoute-backup-'+new Date().toISOString().slice(0,10)+'.json','application/json');
+        if(saved)backupStatus('Копия сохранённых маршрутов и профилей сохранена.');
       }catch(error){backupStatus(error.message,true);}
     });
-    action('backup-picker',()=>{if(!bridge)q('[data-file=backup]').click();});
-    action('backup-cancel',()=>{clearBackup();backupStatus('Импорт копии отменён.');});
-    on(q('[data-file=backup]'),'change',async e=>{
+    action('backup-picker',()=>{
       if(bridge)return;
+      if(nativeFiles){clearBackup();void nativeFiles.open('backup');}
+      else q('[data-file=backup]').click();
+    });
+    action('backup-cancel',()=>{clearBackup();backupStatus('Импорт копии отменён.');void nativeFiles?.drain();});
+    on(q('[data-file=backup]'),'change',async e=>{
+      if(bridge||nativeFiles)return;
       const file=e.target.files?.[0];e.target.value='';clearBackup();
       if(!file)return;
       const request=backupRead;
@@ -773,10 +833,7 @@
         if(file.size>C.backupBytes)throw Error('Копия больше 1 МиБ.');
         const contents=await file.text();
         if(disposed||request!==backupRead)return;
-        backupCandidate=C.parseBackup(contents,R,F,airportByCode);
-        backupStatus('В копии: маршрутов '+backupCandidate.routes.length+', профилей '+backupCandidate.aircraft.length+
-          '. Текущие записи не заменяются.');
-        q('[data-backup-stage]').hidden=false;q('[data-act=backup-apply]').focus();
+        stageBackup(contents);
       }catch(error){if(!disposed&&request===backupRead)backupStatus(error.message,true);}
     });
     action('backup-apply',()=>{
@@ -787,6 +844,7 @@
         clearBackup();libraryRefresh.forEach(fn=>fn());
         backupStatus('Добавлено: '+result.added+'. Переименовано: '+result.renamed+
           '. Уже было в библиотеке: '+result.skipped+'.');
+        void nativeFiles?.drain();
       }catch(error){backupStatus(error.message,true);}
     });
     function changePerformance(profile) {
@@ -851,20 +909,22 @@
     });
     action('clear',() => {
       closeEditor(false);
-      plan.via=[]; plan.from=plan.to=null; editingAirport=null;
-      syncAirports(); nextMapMode(); status(bridge?'Маршрут очищен.':'Предпросмотр · офлайн');
+      plan.via=[]; plan.from=plan.to=null; delete plan.alternate; editingAirport=null;
+      alternatePanel.sync();syncAirports(); nextMapMode(); status(bridge?'Маршрут очищен.':'Предпросмотр · офлайн');
       save(); render();
     });
     action('demo',() => {
       const from=airports.find(a=>a.code==='EPWA'),to=airports.find(a=>a.code==='EPKK');
       if (!from || !to) return;
       closeEditor(false);
+      delete plan.alternate;alternatePanel.sync();
       plan.via=[{lat:51.38,lon:20.60}]; setAirport('from',from); setAirport('to',to); fit();
     });
     action('reverse',() => {
       if (!plan.from || !plan.to || editingAirport) return;
       closeEditor(false);
-      Object.assign(plan,R.reverse(plan)); syncAirports(); nextMapMode(); save(); render();
+      Object.assign(plan,R.reverse(plan));dropConflictingAlternate();
+      syncAirports(); nextMapMode(); save(); render();
     });
     action('coordinate', e => openEditor(plan.via.length,e.currentTarget));
     action('commit-coordinate',commitEditor);
@@ -873,13 +933,15 @@
       if (e.key==='Escape') { e.preventDefault(); closeEditor(); }
       if (e.key==='Enter' && e.target.matches('[data-coord]')) {e.preventDefault();commitEditor();}
     });
-    action('export',() => {
-      try {
+    action('export',async() => {
+      try{
         const xml=R.toEfbPln(plan);
-        download(xml,plan.from.code+'-'+plan.to.code+'-MSFS2024.pln','application/xml;charset=utf-8');
+        const saved=await download(xml,plan.from.code+'-'+plan.to.code+'-MSFS2024.pln','application/xml;charset=utf-8');
+        if(!saved||disposed)return;
         diagnostic.mark('file','local','fileRead');
-        status('Файл .PLN сохранён для планшета MSFS.');
-      } catch (e) { status(e.message,true); }
+        status(plan.alternate?'Файл .PLN сохранён. Запасной аэродром остаётся только в плане SkyRoute.':
+          'Файл .PLN сохранён для планшета MSFS.');
+      }catch(e){if(!disposed)status(e.message,true);}
     });
     action('send',async () => {
       if (!bridge || pending) return;
@@ -962,11 +1024,28 @@
     syncAirports(); nextMapMode(); syncFuel();
     q('[data-field=alt]').value=plan.alt;
     q('[data-field=rules]').value=plan.rules;
-    status(bridge?'MSFS 2024 · локальный режим':'Предпросмотр · офлайн');
+    status(bridge?'MSFS 2024 · локальный режим':nativeMode?'SkyRoute для Windows · офлайн':'Предпросмотр · офлайн');
     render();
+    if(nativeMode){
+      nativeFiles=root.SkyDesktopUI.controller(nativeBridge,{
+        plan:stagePln,backup:stageBackup,notice:status,
+        openAction:kind=>q('[data-act='+(kind==='pln'?'pln-picker':'backup-picker')+']').click(),
+        exportAction:kind=>q('[data-act='+(kind==='pln'?'export':'backup-export')+']').click(),
+        state({busy}){el.dataset.fileBusy=String(busy);},
+        readyForIncoming:()=>!plnCandidate&&!backupCandidate,
+        fit,
+        info(item){
+          const badge=q('[data-desktop-build]');
+          badge.textContent=item.version;
+          badge.hidden=false;
+        }
+      });
+      nativeFiles.activate();
+    }
     return () => {
       disposed=true;bridge?.dispose?.();fuelService?.dispose?.();
       mapInput?.dispose();workbench.dispose();routeReview.dispose();layerPanel.dispose();
+      alternatePanel?.dispose();nativeFiles?.dispose();
       for(const search of airportSearches.values())search.dispose();
       if(frame)cancelAnimationFrame(frame);cleanups.forEach(fn=>fn());
     };

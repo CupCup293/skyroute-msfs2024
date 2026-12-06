@@ -1,0 +1,25 @@
+appId: io.skyroute.msfstrainer
+productName: SkyRoute 2024
+asar: true
+compression: normal
+directories:
+  output: dist/windows
+files:
+  - 'app/*.js'
+  - 'app/*.css'
+  - 'data/*.js'
+  - 'desktop/*.cjs'
+  - 'desktop/icon.ico'
+  - 'index.html'
+  - 'package.json'
+  - '!node_modules/**'
+win:
+  target:
+    - target: portable
+      arch: x64
+  executableName: SkyRoute
+  icon: desktop/icon.ico
+  signAndEditExecutable: false
+  artifactName: 'SkyRoute-2024-${version}-windows-x64.exe'
+portable:
+  requestExecutionLevel: user

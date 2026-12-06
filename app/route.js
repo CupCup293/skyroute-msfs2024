@@ -16,6 +16,9 @@
       throw Error('Выбери аэропорты вылета и прилёта.');
     if (!Array.isArray(plan.via) || plan.via.length > MAX_WAYPOINTS || !plan.via.every(location))
       throw Error('Слишком много точек или неверные координаты.');
+    if(plan.alternate&&(!location(plan.alternate)||!airportCode.test(plan.alternate.code||'')||
+      plan.alternate.code===plan.to.code))
+      throw Error('Проверь запасной аэродром: он должен отличаться от прилёта.');
     if (plan.from.code === plan.to.code && !plan.via.length)
       throw Error('Для возврата в тот же аэропорт нужна промежуточная точка.');
     if (!Number.isInteger(plan.alt) || plan.alt < 100 || plan.alt > 60000 ||
@@ -102,10 +105,12 @@
     let saved;
     try { saved = JSON.parse(storage?.getItem(DRAFT_KEY) || 'null'); } catch (_) {}
     if (saved?.version !== 1) saved = {};
+    const alternate=airportByCode.get(cleanCode(saved.alternate));
     return {
       plan:{
         from:airportByCode.get(cleanCode(saved.from)) || null,
         to:airportByCode.get(cleanCode(saved.to)) || null,
+        ...(alternate?{alternate}:{}),
         via:cleanPoints(saved.via),
         alt:validAltitude(saved.alt) ? saved.alt : DEFAULT_ALT,
         rules:saved.rules === 'IFR' ? 'IFR' : 'VFR'
@@ -118,6 +123,7 @@
       if (!storage) return false;
       storage.setItem(DRAFT_KEY, JSON.stringify({
         version:1, from:cleanCode(plan.from?.code), to:cleanCode(plan.to?.code),
+        ...(plan.alternate?{alternate:cleanCode(plan.alternate.code)}:{}),
         via:cleanPoints(plan.via), alt:validAltitude(plan.alt) ? plan.alt :
           validAltitude(lastAltitude) ? lastAltitude : DEFAULT_ALT,
         rules:plan.rules === 'IFR' ? 'IFR' : 'VFR', view:normalizeView(view)

@@ -40,6 +40,18 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     assert.equal(await page.getByRole('button',{name:'Отправить в MSFS'}).isEnabled(),false);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
+    const fuelBeforeAlternate=await page.locator('[data-brief=fuel]').textContent();
+    await page.getByText('Запасной аэродром',{exact:true}).click();
+    const alternate=page.getByLabel('Код или название',{exact:true});
+    await alternate.fill('EPKT');
+    await alternate.press('Enter');
+    await page.getByText('Запасной · EPKT',{exact:true}).waitFor();
+    assert.notEqual(await page.locator('[data-brief=fuel]').textContent(),fuelBeforeAlternate);
+    await page.reload();
+    await page.getByText('Запасной · EPKT',{exact:true}).waitFor();
+    await page.getByText('Запасной · EPKT',{exact:true}).click();
+    await page.getByRole('button',{name:'Убрать запасной',exact:true}).click();
+    assert.equal(await page.locator('[data-brief=fuel]').textContent(),fuelBeforeAlternate);
     const selector=page.getByRole('combobox',{name:'Самолёт',exact:true});
     await page.getByRole('button',{name:'Показать детали WP01',exact:true}).click();
     assert.match(await page.locator('.sky-leg-inspector-title').textContent(),/EPWA → WP01/);

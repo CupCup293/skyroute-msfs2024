@@ -1,0 +1,74 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const os=require('node:os');
+const fs=require('node:fs/promises');
+const {test}=require('node:test');
+const {_electron:electron}=require('playwright');
+
+const executable=path.resolve('dist/windows/win-unpacked/SkyRoute.exe');
+
+test('packaged desktop planner uses its secure origin and native file dialogs',{timeout:90000},async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'skyroute-desktop-test-'));
+  const savePath=path.join(temp,'EPWA-EPKK-MSFS2024.pln');
+  const backupPath=path.join(temp,'profile.json');
+  const restoredPath=path.join(temp,'restored.pln');
+  let application;
+  try{
+    await fs.access(executable);
+    application=await electron.launch({executablePath:executable,timeout:45000});
+    const page=await application.firstWindow();
+    page.setDefaultTimeout(7500);
+    await page.locator('[data-desktop-build]').waitFor();
+    assert.equal(page.url(),'skyroute://desktop/index.html');
+    const isolation=await page.evaluate(async()=>{
+      const info=await globalThis.SkyDesktop.info();
+      return {info,hasNode:typeof window.require!=='undefined',rawIpc:typeof window.ipcRenderer!=='undefined'};
+    });
+    assert.equal(isolation.info.status,'ok');
+    assert.equal(isolation.info.platform,'win32');
+    assert.equal(isolation.info.packaged,true);
+    assert.equal(isolation.hasNode,false);
+    assert.equal(isolation.rawIpc,false);
+    assert.equal(await page.getByRole('button',{name:'Отправить в MSFS'}).isEnabled(),false);
+    await page.getByRole('button',{name:'Пример',exact:true}).click();
+    assert.equal(await page.locator('tbody tr').count(),3);
+    await application.evaluate(({dialog},p)=>{
+      dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
+    },savePath);
+    await page.getByRole('button',{name:'Сохранить .PLN',exact:true}).click();
+    await page.locator('.sky-status').filter({hasText:'сохранён для планшета'}).waitFor();
+    const xml=await fs.readFile(savePath,'utf8');
+    assert.match(xml,/<DepartureID>EPWA<\/DepartureID>/);
+    assert.match(xml,/<DestinationID>EPKK<\/DestinationID>/);
+    await fs.writeFile(restoredPath,xml,'utf8');
+    await application.evaluate(({dialog},p)=>{
+      dialog.showOpenDialog=async()=>({canceled:false,filePaths:[p]});
+    },restoredPath);
+    await page.getByRole('button',{name:'Очистить маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Открыть .PLN',exact:true}).click();
+    await page.locator('[data-pln-stage]').waitFor();
+    assert.equal(await page.locator('tbody tr').count(),0);
+    await page.getByRole('button',{name:'Открыть маршрут',exact:true}).click();
+    assert.equal(await page.locator('tbody tr').count(),3);
+    await page.getByRole('tab',{name:'Библиотека',exact:true}).click();
+    const library=page.locator('[data-library=routes]');
+    await library.getByLabel('Название маршрута').fill('Windows smoke');
+    await library.getByRole('button',{name:'Сохранить новый'}).click();
+    await page.getByText('Резервная копия',{exact:true}).click();
+    await application.evaluate(({dialog},p)=>{
+      dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
+    },backupPath);
+    await page.getByRole('button',{name:'Скачать копию',exact:true}).click();
+    await page.locator('[data-backup-status]').filter({hasText:'сохранена'}).waitFor();
+    const backup=JSON.parse(await fs.readFile(backupPath,'utf8'));
+    assert.equal(backup.routes[0].name,'Windows smoke');
+    assert.equal(backup.routes[0].value.from,'EPWA');
+    await page.getByRole('tab',{name:'Маршрут',exact:true}).click();
+    await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
+  }finally{
+    if(application)await application.close();
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+});

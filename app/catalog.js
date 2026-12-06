@@ -147,6 +147,8 @@
   function openRoute(R,stored,airportByCode) {
     const restored=R.readDraft({getItem:()=>JSON.stringify(stored)},airportByCode);
     R.validate(restored.plan);
+    if(stored?.alternate&&restored.plan.alternate?.code!==stored.alternate)
+      throw Error('Запасной аэродром не найден в офлайн-базе.');
     if(!Array.isArray(stored?.via)||stored.via.length!==restored.plan.via.length)
       throw Error('Не удалось восстановить все точки.');
     return restored;

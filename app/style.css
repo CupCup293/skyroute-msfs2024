@@ -455,3 +455,18 @@ body:has(#skyroute){margin:0;background:#101112}
 @media(max-width: 440px) {
   .sky-layer-controls { left: auto; right: 0; min-width: 178px; }
 }
+
+.sky-desktop-build {
+  font-size: 10px;
+  font-weight: 400;
+  margin-left: 6px;
+  padding: 2px 4px;
+  color: #b7c8d3;
+  background: #2b3c48;
+  border-radius: 3px;
+}
+.sky-alternate .sky-kicker[data-error=true] { color:#f1b48b; }
+.sky-shell[data-file-busy=true] [data-act=pln-picker],
+.sky-shell[data-file-busy=true] [data-act=backup-picker] {
+  opacity: .58;
+}

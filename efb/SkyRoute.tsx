@@ -13,6 +13,8 @@ import '../app/map-layers.js';
 import '../app/diagnostics.js';
 import '../app/route-review.js';
 import '../app/airport-search.js';
+import '../app/desktop-ui.js';
+import '../app/alternate.js';
 import '../app/ui.js';
 
 const assetRoot = 'coui://html_ui/efb_ui/efb_apps/skyroute';

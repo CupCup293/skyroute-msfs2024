@@ -1,0 +1,262 @@
+'use strict';
+
+const {app,BrowserWindow,dialog,ipcMain,Menu,protocol,screen,session}=require('electron');
+const path=require('node:path');
+const fs=require('node:fs');
+const origin=require('./origin.cjs');
+const files=require('./files.cjs');
+const geometry=require('./window-state.cjs');
+
+const version=require('../package.json').version;
+const base=path.join(__dirname,'..');
+const appLabel='SkyRoute 2024';
+const channels=Object.freeze({
+  info:'skyroute:app-info',
+  open:'skyroute:open-document',
+  save:'skyroute:save-document',
+  next:'skyroute:next-document',
+  menu:'skyroute:menu'
+});
+let mainWindow=null;
+let creating=null;
+let ready=false;
+let dialogBusy=false;
+let closing=false;
+let forceClose=false;
+const inbox=[];
+
+app.setName(appLabel);
+const dataDirectory=path.join(app.getPath('appData'),'SkyRoute2024');
+fs.mkdirSync(dataDirectory,{recursive:true});
+app.setPath('userData',dataDirectory);
+app.setAppUserModelId('io.skyroute.msfstrainer');
+const state=geometry.makeStore(dataDirectory);
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme:origin.SCHEME,
+    privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}
+  }
+]);
+
+function hasWindow(){
+  return mainWindow&&!mainWindow.isDestroyed();
+}
+
+function emitMenu(command){
+  if(hasWindow()&&origin.isHome(mainWindow.webContents.getURL())){
+    mainWindow.webContents.send(channels.menu,command);
+  }
+}
+
+function absolutePlanPath(args,workingDirectory){
+  for(const entry of args.slice(1)){
+    if(typeof entry!=='string'||entry.startsWith('-')||!files.kindFromPath(entry))continue;
+    return path.resolve(workingDirectory,entry);
+  }
+  return null;
+}
+
+function handoff(filePath){
+  if(!filePath||inbox.length>=6)return;
+  // A second executable invocation may receive the same path while a dialog is open.
+  if(!inbox.includes(filePath))inbox.push(filePath);
+  emitMenu('pending-document');
+}
+
+function bringToFront(){
+  if(!hasWindow())return;
+  if(mainWindow.isMinimized())mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+async function nativeDialog(action){
+  if(dialogBusy)return {status:'error',message:'Другое окно выбора файла уже открыто.'};
+  if(!hasWindow())return {status:'error',message:'SkyRoute ещё не открыл окно.'};
+  dialogBusy=true;
+  const owner=mainWindow;
+  try{return await action(owner);}
+  catch(error){return {status:'error',message:files.humanError(error)};}
+  finally{dialogBusy=false;}
+}
+
+function setupIpc(){
+  function handle(channel,fn){
+    ipcMain.handle(channel,(event,value)=>{
+      if(!origin.isAllowedSender(mainWindow,event))return {status:'blocked'};
+      return fn(value);
+    });
+  }
+
+  handle(channels.info,()=>({
+    status:'ok',version,platform:process.platform,packaged:app.isPackaged
+  }));
+
+  handle(channels.open,kind=>nativeDialog(async owner=>{
+    const format=files.formatFor(kind);
+    const chosen=await dialog.showOpenDialog(owner,{
+      title:'Открыть файл в SkyRoute',
+      buttonLabel:'Открыть',
+      properties:['openFile','dontAddToRecent'],
+      filters:[{name:format.label,extensions:[format.extension.slice(1)]}]
+    });
+    if(chosen.canceled||!chosen.filePaths[0])return {status:'cancelled'};
+    const data=await files.readFile(chosen.filePaths[0],kind);
+    return {status:'ok',...data};
+  }));
+
+  handle(channels.save,payload=>nativeDialog(async owner=>{
+    const data=files.validateWrite(payload);
+    const format=files.formatFor(data.kind);
+    const target=await dialog.showSaveDialog(owner,{
+      title:'Сохранить из SkyRoute',
+      buttonLabel:'Сохранить',
+      defaultPath:data.name,
+      properties:['showOverwriteConfirmation','dontAddToRecent'],
+      filters:[{name:format.label,extensions:[format.extension.slice(1)]}]
+    });
+    if(target.canceled||!target.filePath)return {status:'cancelled'};
+    const name=await files.atomicSave(target.filePath,data.kind,data.text);
+    return {status:'ok',kind:data.kind,name};
+  }));
+
+  handle(channels.next,async()=>{
+    if(!inbox.length)return {status:'empty'};
+    const input=inbox.shift();
+    try{
+      const kind=files.kindFromPath(input);
+      if(!kind)return {status:'error',message:'Неизвестный тип файла.'};
+      return {status:'ok',...await files.readFile(input,kind)};
+    }catch(error){return {status:'error',message:files.humanError(error)};}
+  });
+}
+
+function installMenu(){
+  const item=(label,accelerator,command)=>({label,accelerator,click:()=>emitMenu(command)});
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {label:'Файл',submenu:[
+      item('Открыть PLN…','CmdOrCtrl+O','open-plan'),
+      item('Сохранить PLN…','CmdOrCtrl+Shift+S','save-plan'),
+      {type:'separator'},
+      item('Резервная копия…',undefined,'save-backup'),
+      item('Восстановить из копии…',undefined,'open-backup'),
+      {type:'separator'},
+      {role:'quit',label:'Выход'}
+    ]},
+    {label:'Правка',submenu:[
+      {role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}
+    ]},
+    {label:'Вид',submenu:[
+      item('Показать маршрут',undefined,'fit-map'),
+      {type:'separator'},
+      {role:'resetZoom',label:'Обычный размер текста'},
+      {role:'zoomIn',label:'Увеличить интерфейс'},
+      {role:'zoomOut',label:'Уменьшить интерфейс'},
+      {role:'togglefullscreen',label:'Полный экран'}
+    ]}
+  ]));
+}
+
+async function newWindow(){
+  if(hasWindow())return mainWindow;
+  if(creating)return creating;
+  creating=(async()=>{
+    const saved=await state.load();
+    const placement=geometry.resolveBounds(saved,screen.getAllDisplays(),screen.getPrimaryDisplay());
+    const window=new BrowserWindow({
+      ...placement.bounds,
+      minWidth:geometry.minWidth,
+      minHeight:geometry.minHeight,
+      backgroundColor:'#101112',
+      title:appLabel+' · '+version,
+      show:false,
+      ...(process.platform==='win32'?{icon:path.join(__dirname,'icon.ico')}:{}),
+      webPreferences:{
+        preload:path.join(__dirname,'preload.cjs'),
+        nodeIntegration:false,
+        contextIsolation:true,
+        sandbox:true,
+        webSecurity:true,
+        devTools:!app.isPackaged,
+        spellcheck:false,
+        navigateOnDragDrop:false
+      }
+    });
+    mainWindow=window;
+    closing=false;
+    forceClose=false;
+    origin.protectWindow(window.webContents);
+    for(const event of ['move','resize','maximize','unmaximize']){
+      window.on(event,()=>state.schedule(window));
+    }
+    window.once('ready-to-show',()=>{
+      if(window.isDestroyed())return;
+      if(placement.maximized)window.maximize();
+      window.show();
+    });
+    window.on('close',event=>{
+      if(forceClose)return;
+      event.preventDefault();
+      if(closing)return;
+      closing=true;
+      state.finish(window).finally(()=>{
+        if(window.isDestroyed())return;
+        forceClose=true;
+        window.close();
+      });
+    });
+    window.once('closed',()=>{
+      if(mainWindow===window)mainWindow=null;
+    });
+    window.webContents.on('did-fail-load',(_event,code,_description,target,mainFrame)=>{
+      if(!mainFrame||code===-3||!origin.isHome(target))return;
+      dialog.showErrorBox(appLabel,'Офлайн-интерфейс не загрузился. Перезапусти приложение или скачай свежую копию.');
+      if(!window.isDestroyed())window.show();
+    });
+    window.webContents.on('render-process-gone',(_event,details)=>{
+      if(details.reason==='clean-exit'||window.isDestroyed())return;
+      dialog.showErrorBox(appLabel,'Интерфейс закрылся неожиданно. Текущий план сохранён до последней записи.');
+    });
+    await window.loadURL(origin.HOME);
+    if(inbox.length)emitMenu('pending-document');
+    return window;
+  })();
+  try{return await creating;}
+  finally{creating=null;}
+}
+
+const locked=app.requestSingleInstanceLock();
+if(!locked){
+  app.quit();
+}else{
+  const first=absolutePlanPath(process.argv,process.cwd());
+  if(first)handoff(first);
+  app.on('second-instance',(_event,argv,workingDirectory)=>{
+    const candidate=absolutePlanPath(argv,workingDirectory);
+    if(candidate)handoff(candidate);
+    bringToFront();
+  });
+  app.on('open-file',(event,filePath)=>{
+    event.preventDefault();
+    if(files.kindFromPath(filePath))handoff(filePath);
+  });
+  app.on('window-all-closed',()=>{
+    if(process.platform!=='darwin')app.quit();
+  });
+  app.on('activate',()=>{
+    if(ready&&!hasWindow())newWindow().catch(()=>{});
+    else if(ready)bringToFront();
+  });
+  app.whenReady().then(async()=>{
+    protocol.handle(origin.SCHEME,origin.handler(base));
+    origin.protectSession(session.defaultSession);
+    setupIpc();
+    installMenu();
+    ready=true;
+    await newWindow();
+  }).catch(()=>{
+    dialog.showErrorBox(appLabel,'Не удалось запустить SkyRoute. Проверь, что файлы программы не повреждены.');
+    app.quit();
+  });
+}

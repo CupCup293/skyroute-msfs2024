@@ -1,0 +1,47 @@
+name: SkyRoute Windows executable
+
+on:
+  push:
+    branches: ['preview/0.2.2']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skyroute-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+      - run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Test the packaged interface
+        run: node --test tests/desktop.smoke.cjs
+      - name: Launch the exact portable executable
+        shell: pwsh
+        run: ./tools/Test-PortableWindows.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: skyroute-windows-x64
+          path: |
+            dist/windows/SkyRoute-2024-*-windows-x64.exe
+            dist/windows/SHA256SUMS.txt
+            dist/windows/windows-interface.png
+          if-no-files-found: error
+          retention-days: 14
