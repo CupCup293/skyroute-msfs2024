@@ -4,7 +4,9 @@ on:
     branches: ['release/0.2.5-efb']
 permissions:
   contents: read
-concurrency: skyroute-release-0.2.5
+concurrency:
+  group: skyroute-release-0.2.5
+  cancel-in-progress: true
 jobs:
   efb:
     runs-on: ubuntu-24.04

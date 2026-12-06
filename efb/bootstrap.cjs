@@ -144,7 +144,7 @@ const version = __SKYROUTE_EFB_VERSION__;
     const sdk = typeof msfssdk === 'undefined' ? host.msfssdk : msfssdk;
     if (typeof efb?.use === 'function' && typeof sdk?.DisplayComponent === 'function' &&
         typeof sdk.FSComponent?.createRef === 'function' && typeof sdk.Subject?.create === 'function' &&
-        (!('bus' in efb) || Boolean(efb.bus))) {
+        Boolean(efb.bus)) {
       try {
         AppClass = AppClass || createApp(sdk, efb);
         efb.use(AppClass);

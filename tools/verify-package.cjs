@@ -60,7 +60,6 @@ async function verifyEfbBoot() {
     }
   };
   host.EFB_API = {
-    bus: undefined,
     apps: () => ({ getArray: () => inventory }),
     loadCss: requested => css.push(requested),
     use(AppClass) {
