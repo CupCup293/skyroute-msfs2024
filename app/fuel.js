@@ -94,40 +94,49 @@
     if(value<1) return {state:'enough',target,tolerance,value:0};
     return {state:'add',target,tolerance,value};
   }
-  function service(sim,{sleep=ms=>new Promise(r=>setTimeout(r,ms)),tries=7}={}) {
-    let busy=false;
+  const refuelHosts=new WeakMap();
+  function service(sim,{sleep=ms=>new Promise(r=>setTimeout(r,ms)),tries=7,now=Date.now}={}) {
+    let disposed=false;
     const inspect=()=>readAircraft(sim);
+    function dispose(){disposed=true;}
     async function add(targetKg) {
-      if(busy) throw Error('Заправка уже проверяется.');
-      if(typeof sim?.SetSimVarValue!=='function') throw Error('Доступно внутри планшета MSFS.');
-      busy=true;
+      if(disposed)throw Error('Экран SkyRoute закрыт.');
+      if(typeof sim?.SetSimVarValue!=='function')throw Error('Доступно внутри планшета MSFS.');
+      const lock=refuelHosts.get(sim)||{busy:false,after:0};
+      if(lock.busy)throw Error('Заправка уже проверяется.');
+      if(now()<lock.after)throw Error('Предыдущая заправка не подтверждена. Проверь баки и подожди перед повтором.');
+      refuelHosts.set(sim,lock);lock.busy=true;
       try{
         const before=inspect(), req=fuelRequest(before,targetKg);
         if(req.state==='enough') return {state:'enough',kg:Math.max(0,before.current-before.unusable)*before.density};
         // One nonzero SDK key event only. Never retry automatically: some aircraft process it later.
         let timer;
+        // If a write may have been queued, don't send a duplicate after a timeout or closing the app.
+        lock.after=now()+12000;
         try{
           await Promise.race([
             Promise.resolve(sim.SetSimVarValue('K:ADD_FUEL_QUANTITY','number',req.value)),
             new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('MSFS не ответил на команду. Проверь баки перед повтором.')),3000);})
           ]);
         }finally{clearTimeout(timer);}
-        let now=before;
+        let observed=before;
         for(let i=0;i<tries;i++){
           await sleep(220);
-          now=inspect();
-          if(now.title!==before.title || !Number.isFinite(now.current)||now.density!==before.density)
+          if(disposed)throw Error('Экран закрыт; проверь баки, команда могла быть принята.');
+          observed=inspect();
+          if(observed.title!==before.title || !Number.isFinite(observed.current)||observed.density!==before.density)
             throw Error('Состояние самолёта изменилось. Проверь баки в MSFS.');
-          const kg=Math.max(0,now.current-before.unusable)*before.density;
-          if(now.current>req.target+req.tolerance) return {state:'overshoot',kg};
-          if(now.current>=req.target-req.tolerance && now.current>before.current)
-            return {state:'filled',kg};
+          const kg=Math.max(0,observed.current-before.unusable)*before.density;
+          if(observed.current>req.target+req.tolerance) return {state:'overshoot',kg};
+          if(observed.current>=req.target-req.tolerance && observed.current>before.current){
+            lock.after=0;return {state:'filled',kg};
+          }
         }
-        const kg=Math.max(0,now.current-before.unusable)*before.density;
-        return {state:now.current>before.current+req.tolerance?'partial':'unconfirmed',kg};
-      }finally{busy=false;}
+        const kg=Math.max(0,observed.current-before.unusable)*before.density;
+        return {state:observed.current>before.current+req.tolerance?'partial':'unconfirmed',kg};
+      }finally{lock.busy=false;}
     }
-    return {inspect,add};
+    return {inspect,add,dispose};
   }
   const api={bounds,preset,load,save,estimate,readAircraft,fuelRequest,service,LB_TO_KG};
   root.SkyFuel=api;

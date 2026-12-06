@@ -182,3 +182,44 @@ test('curved tracks retain endpoints and sampling stays bounded',()=>{
   assert.equal(fine[0],a);assert.equal(fine.at(-1),b);
   assert.ok(fine.length>coarse.length && fine.length<=301);
 });
+
+test('closing the tablet stops an in-flight transfer before any later avionics command',async()=>{
+  let efbStarted, release;
+  let unregistered=0;
+  const calls=[];
+  const began=new Promise(resolve=>{efbStarted=resolve;});
+  const host={
+    RegisterViewListener:(_name,ready)=>{
+      queueMicrotask(ready);
+      return {unregister(){unregistered++;}};
+    },
+    Coherent:{call(name){
+      calls.push(name);
+      efbStarted();
+      return new Promise(resolve=>{release=resolve;});
+    }}
+  };
+  const b=createBridge(host,{ms:500});
+  const transfer=b.send(plan);
+  await began;
+  b.dispose();
+  await assert.rejects(transfer,/закрыт/);
+  release(true);
+  await assert.rejects(b.send(plan),/закрыт/);
+  assert.deepEqual(calls,['SEND_ROUTE_TO_EFB']);
+  assert.equal(unregistered,1);
+});
+test('does not send to avionics if MSFS cannot subscribe to acknowledgments',async()=>{
+  const {host,calls}=fake();
+  const reg=host.RegisterViewListener;
+  host.RegisterViewListener=(...a)=>{const l=reg(...a);delete l.off;return l;};
+  const result=await createBridge(host).send(plan);
+  assert.equal(result.state,'tablet-only');
+  assert.deepEqual(calls,['SEND_ROUTE_TO_EFB','GET_EFB_ROUTE']);
+});
+test('confirmation checks cruise altitude type and numeric longitude',()=>{
+  const expected=R.toSimRoute(plan);
+  assert.notEqual(expected.enroute.length,0);
+  assert.equal(sameRoute(expected,{...expected,cruiseAltitude:{...expected.cruiseAltitude,isFlightLevel:true}}),false);
+  assert.equal(sameRoute(expected,{...expected,enroute:[{...expected.enroute[0],lon:String(expected.enroute[0].lon)}]}),false);
+});

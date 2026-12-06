@@ -683,9 +683,9 @@
       pending=true; render();
       const snapshot={...plan,via:plan.via.slice()};
       try {
-        const result=await bridge.send(snapshot,status);
-        status(result.message,result.state!=='broadcast');
-      } catch (e) { status(e.message || String(e),true); }
+        const result=await bridge.send(snapshot,message=>{if(!disposed)status(message);});
+        if(!disposed)status(result.message,result.state!=='broadcast');
+      } catch (e) { if(!disposed)status(e.message || String(e),true); }
       finally { pending=false; if (!disposed) render(); }
     });
     on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(); render(); });
@@ -743,7 +743,10 @@
     q('[data-field=rules]').value=plan.rules;
     status(bridge?'MSFS 2024 · локальный режим':'Предпросмотр · офлайн');
     render();
-    return () => {disposed=true; if(frame) cancelAnimationFrame(frame); cleanups.forEach(fn=>fn());};
+    return () => {
+      disposed=true;bridge?.dispose?.();fuelService?.dispose?.();
+      if(frame)cancelAnimationFrame(frame);cleanups.forEach(fn=>fn());
+    };
   }
   root.SkyUI = {mount};
 })(globalThis);

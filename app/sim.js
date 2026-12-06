@@ -1,10 +1,21 @@
 (function (root) {
   'use strict';
-  function deadline(task, label, ms = 5000) {
-    let timer;
-    return Promise.race([Promise.resolve(task), new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Error(label)), ms);
-    })]).finally(() => clearTimeout(timer));
+  function deadline(task, label, ms, signal) {
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const cancel=()=>rejectOnce(Error('Экран SkyRoute закрыт; отправка остановлена.'));
+      const timer=setTimeout(()=>rejectOnce(Error(label)),ms);
+      function done(fn,value){
+        if(settled)return;
+        settled=true;clearTimeout(timer);
+        signal.removeEventListener('abort',cancel);
+        fn(value);
+      }
+      function rejectOnce(error){done(reject,error);}
+      Promise.resolve(task).then(result=>done(resolve,result),rejectOnce);
+      if(signal.aborted)cancel();
+      else signal.addEventListener('abort',cancel,{once:true});
+    });
   }
   function sameRoute(expected, actual) {
     const near = (a,b) => Number.isFinite(b) && Math.abs(a-b) < 0.0001;
@@ -12,73 +23,107 @@
       expected.destinationAirport.ident === actual?.destinationAirport?.ident &&
       expected.isVfr === actual?.isVfr &&
       near(expected.cruiseAltitude.altitude, actual?.cruiseAltitude?.altitude) &&
-      expected.enroute.length === actual?.enroute?.length &&
+      expected.cruiseAltitude.isFlightLevel === actual?.cruiseAltitude?.isFlightLevel &&
+      Array.isArray(actual?.enroute) && expected.enroute.length === actual.enroute.length &&
       expected.enroute.every((leg,i) => {
         const a = actual.enroute[i];
-        return a?.hasLatLon === true && near(leg.lat,a.lat) &&
+        return a?.hasLatLon === true && near(leg.lat,a.lat) && Number.isFinite(a.lon) &&
           near(0,root.SkyRoute.wrapLon(leg.lon-a.lon));
       });
   }
   function createBridge(host, {ms = 5000} = {}) {
     let listener, ready, sending = false;
+    const lifecycle = new AbortController();
+    const signal=lifecycle.signal;
+    const closed=()=>Error('Экран SkyRoute закрыт; отправка остановлена.');
+    function active(){if(signal.aborted)throw closed();}
+    function resetConnection(){
+      const old=listener;
+      listener=undefined;ready=undefined;
+      try{old?.unregister?.();}catch(_){}
+    }
+    function dispose(){
+      lifecycle.abort();
+      resetConnection();
+    }
     function connect() {
-      if (!ready) {
-        ready = deadline(new Promise((resolve,reject) => {
-          try {
-            listener = host.RegisterViewListener('JS_LISTENER_PLANNEDROUTE', () => resolve());
-          } catch (e) { reject(e); }
-        }), 'MSFS не открыл интерфейс маршрутов.', ms);
-        ready.catch(() => { listener?.unregister?.(); listener = undefined; ready = undefined; });
+      active();
+      if(!ready){
+        const registration=new Promise((resolve,reject)=>{
+          try{
+            listener=host.RegisterViewListener('JS_LISTENER_PLANNEDROUTE',resolve);
+          }catch(e){reject(e);}
+        });
+        ready=deadline(registration,'MSFS не открыл интерфейс маршрутов.',ms,signal);
+        ready.catch(resetConnection);
       }
       return ready;
     }
     function call(name, ...args) {
-      return deadline(host.Coherent.call(name, ...args), 'MSFS не ответил: ' + name, ms);
+      active();
+      return deadline(host.Coherent.call(name,...args),'MSFS не ответил: '+name,ms,signal);
+    }
+    function subscribe(route){
+      let finish;
+      let timer,finished=false;
+      const source=listener;
+      const cb=r=>{if(sameRoute(route,r))finish(true);};
+      const abort=()=>finish(false);
+      const event=new Promise(resolve=>{
+        finish=matched=>{
+          if(finished)return;
+          finished=true;clearTimeout(timer);
+          signal.removeEventListener('abort',abort);
+          try{source?.off?.('AvionicsRouteSync',cb);}catch(_){resetConnection();}
+          resolve(matched);
+        };
+        timer=setTimeout(abort,ms);
+        signal.addEventListener('abort',abort,{once:true});
+      });
+      // With no event subscription we must not dispatch an unverifiable command.
+      try{
+        if(typeof source?.on!=='function'||typeof source?.off!=='function')
+          throw Error('MSFS не предоставил подтверждение передачи в авионику.');
+        source.on('AvionicsRouteSync',cb);
+      }catch(e){abort();throw e;}
+      return {event,cancel:abort};
     }
     async function send(plan, onStage = () => {}) {
-      if (sending) throw Error('Маршрут уже отправляется.');
-      if (typeof host.RegisterViewListener !== 'function' || typeof host.Coherent?.call !== 'function')
+      active();
+      if(sending)throw Error('Маршрут уже отправляется.');
+      if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')
         throw Error('Для отправки открой SkyRoute на планшете MSFS 2024.');
-      const route = root.SkyRoute.toSimRoute(plan);
-      sending = true;
-      try {
+      const route=root.SkyRoute.toSimRoute(plan);
+      sending=true;
+      try{
         onStage('Подключение к планировщику MSFS…');
-        await connect();
+        await connect();active();
         onStage('Загрузка маршрута в планшет…');
-        // The SDK marks the two SEND call pages as work-in-progress.
-        // Confirm the write by reading the route back; never treat undefined as proof.
-        if (await call('SEND_ROUTE_TO_EFB', route) === false)
-          throw Error('Планшет MSFS отклонил маршрут.');
-        let imported = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          if (sameRoute(route, await call('GET_EFB_ROUTE'))) { imported = true; break; }
-          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 150));
+        // SEND acknowledgments alone aren't proof that a plan was accepted.
+        if(await call('SEND_ROUTE_TO_EFB',route)===false)throw Error('Планшет MSFS отклонил маршрут.');
+        let imported=false;
+        for(let attempt=0;attempt<4;attempt++){
+          if(sameRoute(route,await call('GET_EFB_ROUTE'))){imported=true;break;}
+          if(attempt<3)await new Promise(resolve=>setTimeout(resolve,150));
         }
-        if (!imported) throw Error('MSFS не подтвердил, что в планшет загрузились все точки.');
+        active();
+        if(!imported)throw Error('MSFS не подтвердил, что в планшет загрузились все точки.');
         onStage('Передача маршрута в авионику…');
-        let callback;
-        try {
-          const broadcast = new Promise((resolve,reject) => {
-            try {
-              callback = r => { if (sameRoute(route, r)) resolve(); };
-              if (listener?.on) listener.on('AvionicsRouteSync', callback);
-              else reject(Error('Нет подтверждения рассылки авионике.'));
-            } catch (e) { reject(e); }
-          });
-          const confirmed = deadline(broadcast, 'Авионика не подтвердила рассылку.', ms);
-          confirmed.catch(() => {});
-          if (await call('SEND_ROUTE_TO_AVIONICS', route) === false)
-            return {state:'tablet-only', message:'Маршрут в планшете. MSFS отклонил передачу в авионику.'};
-          await confirmed;
-          return {state:'broadcast', message:'Маршрут загружен, MSFS разослал его в авионику. Сверь точки в FMS перед включением NAV.'};
-        } catch (e) {
-          return {state:'tablet-only', message:'Маршрут в планшете. Передача в авионику не подтверждена: ' + e.message};
-        } finally {
-          if (callback) listener?.off?.('AvionicsRouteSync', callback);
-        }
-      } finally { sending = false; }
+        let subscription;
+        const tabletOnly=why=>({state:'tablet-only',message:'Маршрут в планшете. '+why});
+        try{
+          subscription=subscribe(route);
+          if(await call('SEND_ROUTE_TO_AVIONICS',route)===false)return tabletOnly('MSFS отклонил передачу в авионику.');
+          const matched=await subscription.event;active();
+          if(!matched)return tabletOnly('MSFS не подтвердил рассылку в авионику.');
+          return {state:'broadcast',message:'Маршрут загружен, MSFS разослал его в авионику. Сверь точки в FMS перед включением NAV.'};
+        }catch(e){
+          active();
+          return tabletOnly('Передача в авионику не подтверждена: '+e.message);
+        }finally{subscription?.cancel();}
+      }finally{sending=false;}
     }
-    return {send};
+    return {send,dispose};
   }
   root.SkySim = {createBridge, sameRoute};
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SkySim;

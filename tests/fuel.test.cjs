@@ -82,3 +82,18 @@ test('active custom aircraft selection persists independently of its base profil
   F.save(store,'piston',F.preset('piston'),'invalid');
   assert.equal(F.load(store).selectedId,undefined);
 });
+
+test('an uncertain refuel blocks immediate duplicates even after reopening the panel',async()=>{
+  const f=fake('ignored');
+  let clock=100;
+  const settings={sleep:async()=>{},now:()=>clock,tries:1};
+  const first=F.service(f.api,settings);
+  assert.equal((await first.add(81)).state,'unconfirmed');
+  first.dispose();
+  const next=F.service(f.api,settings);
+  await assert.rejects(next.add(81),/подожди/);
+  assert.equal(f.events.length,1);
+  clock+=12001;
+  assert.equal((await next.add(81)).state,'unconfirmed');
+  assert.equal(f.events.length,2);
+});
