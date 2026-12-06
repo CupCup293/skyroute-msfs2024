@@ -121,3 +121,12 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-library-panel [data-library-status][data-error=true]{color:#f4ae9a}
 .sky-library-panel [data-library-status]:empty{display:none}
 .sky-library-panel [data-library-action=confirm]{border-color:#a56f63}
+.sky-brief{border:1px solid #48525a;border-radius:6px;padding:8px;background:#1a2024;display:grid;gap:7px}
+.sky-brief label{display:grid;gap:3px;font-size:12px;color:#c5cdd1}
+.sky-brief label select{width:100%;font-weight:600;background:#27333b}
+.sky-brief-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.sky-brief-summary div{border-top:1px solid #46535d;display:grid;gap:2px;min-width:0;padding:4px 1px}
+.sky-brief-summary span{color:#a7babf;font-size:10px}
+.sky-brief-summary strong{font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.sky-brief [data-error=true]{color:#f4ae9a}
+.sky-brief .sky-fuel-status:empty{display:none}

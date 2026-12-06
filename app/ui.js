@@ -5,6 +5,7 @@
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
     const F = root.SkyFuel, C = root.SkyCatalog;
+    const aircraftNames={piston:'Cessna 172 Skyhawk',turboprop:'Daher TBM 930',jet:'Airbus A320neo'};
     const libraryPanel=(kind,title,label,placeholder)=>`
       <div class="sky-library-panel" data-library="${kind}">
         <label>${title}<select data-library-choice aria-label="${title}"><option value="">Не выбрано</option></select></label>
@@ -59,8 +60,17 @@
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
-          <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
-          <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label></div>
+          <section class="sky-brief" aria-label="Самолёт и расчёт">
+            <label>Самолёт<select data-fuel-profile aria-label="Самолёт"></select></label>
+            <div class="sky-brief-summary" aria-label="Итог полёта">
+              <div><span>В пути</span><strong data-brief="time">· · ·</strong></div>
+              <div><span>Топливо</span><strong data-brief="fuel">· · ·</strong></div>
+              <div><span>На взлёте</span><strong data-brief="weight">· · ·</strong></div>
+            </div>
+            <p class="sky-kicker" data-out="brief-note"></p>
+            <button data-act="refuel" ${fuelService?'':'hidden'} disabled>Дозаправить по плану</button>
+            <p class="sky-fuel-status" role="status" aria-live="polite"></p>
+          </section>
           <div class="sky-map-switch" aria-label="Действие на карте"><button data-mode="from">Вылет</button><button data-mode="to">Прилёт</button><button data-mode="via">Точка</button></div>
           <p class="sky-kicker" data-out="hint"></p>
           <button data-act="coordinate">Ввести координаты…</button>
@@ -77,27 +87,24 @@
             <summary>Сохранённые маршруты</summary>
             ${libraryPanel('routes','Список маршрутов','Название маршрута','Например: Варшава — Краков')}
           </details>
-          <details class="sky-performance">
-            <summary>Самолёт и топливо</summary>
+          <details class="sky-performance" data-advanced>
+            <summary>Дополнительно</summary>
+          <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
+          <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label></div>
             <details class="sky-performance sky-library">
               <summary>Профили самолётов</summary>
               ${libraryPanel('aircraft','Список профилей','Название профиля','Например: C172 · клубный')}
             </details>
-            <label class="sky-profile-label">Шаблон (пример)
-              <select data-fuel-profile aria-label="Шаблон самолёта"><option value="piston">Поршневой</option><option value="turboprop">Турбовинтовой</option><option value="jet">Реактивный</option></select>
-            </label>
             <div class="sky-actions"><button data-act="profile-reset">Сбросить шаблон</button></div>
             <div class="sky-fuel-inputs">${fuelInputs(fuelFields)}</div>
             <label class="sky-fuel-passengers"><input type="checkbox" data-fuel="passengers"> Учитывать пассажиров и багаж</label>
             <div class="sky-fuel-inputs" data-passengers hidden>${fuelInputs(passengerFields)}</div>
             <div class="sky-fuel-results">
               <output data-out="fuel"></output>
-              <span class="sky-kicker">Оценка для симулятора, не данные лётного руководства.</span>
             </div>
             <div class="sky-actions" ${fuelService?'':'hidden'}>
-              <button data-act="aircraft-info">Взять массу из MSFS</button><button data-act="refuel" disabled>Дозаправить по плану</button>
+              <button data-act="aircraft-info">Взять массу из MSFS</button>
             </div>
-            <p class="sky-fuel-status" role="status" aria-live="polite"></p>
           </details>
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
@@ -130,8 +137,33 @@
     function reportFuel(message,error=false){
       const el=q('.sky-fuel-status');el.textContent=message;el.dataset.error=String(error);
     }
+    function savePerformance() {
+      F.save(storage,performance.profile,performance.settings,performance.selectedId);
+    }
+    function syncAircraftChoices() {
+      const field=q('[data-fuel-profile]');
+      function group(label,choices){
+        const g=document.createElement('optgroup');g.label=label;
+        for(const [id,title] of choices){
+          const opt=document.createElement('option');opt.value=id;opt.textContent=title;g.append(opt);
+        }
+        return g;
+      }
+      field.replaceChildren(group('Встроенные расчётные профили',Object.entries(aircraftNames)));
+      let prefs=[];
+      try{prefs=library.list('aircraft');}catch(_){}
+      if(prefs.length)field.append(group('Мои профили',prefs.map(p=>['saved:'+p.id,p.name])));
+      if(performance.selectedId && prefs.some(p=>p.id===performance.selectedId)){
+        field.value='saved:'+performance.selectedId;
+      }else field.value=performance.profile;
+    }
+    function applySavedAircraft(entry){
+      const chosen=C.openAircraft(F,entry.value);
+      performance={...chosen,selectedId:entry.id};
+      savePerformance();syncFuel();reportFuel('');render();
+    }
     function syncFuel() {
-      q('[data-fuel-profile]').value=performance.profile;
+      syncAircraftChoices();
       for(const field of el.querySelectorAll('[data-fuel]')){
         const value=performance.settings[field.dataset.fuel];
         if(field.type==='checkbox') field.checked=value;
@@ -147,9 +179,19 @@
         try{fuelResult=F.estimate(total,performance.settings);}catch(e){error=e.message;}
       }
       const out=q('[data-out=fuel]');
+      const note=q('[data-out=brief-note]');
       const f=fuelResult;
+      const minutes=f?Math.round(f.hours*60):0;
+      const set=(key,value)=>{q('[data-brief='+key+']').textContent=value;};
+      set('time',f?Math.floor(minutes/60)+' ч '+String(minutes%60).padStart(2,'0')+' м':'—');
+      set('fuel',f?number(f.block,0)+' кг':'—');
+      set('weight',f?number(f.takeoff,0)+' кг':'—');
+      note.dataset.error=String(Boolean(f?.overweight));
+      note.textContent=f?
+        f.overweight>0?'Перегруз ≈ '+number(f.overweight,0)+' кг. Проверь «Дополнительно».':
+          'Оценка по профилю · резерв '+number(performance.settings.reserve,0)+' мин':
+        error === 'Выбери вылет и прилёт, чтобы рассчитать план.'?'Укажи вылет и прилёт для расчёта.':error;
       if(f){
-        const minutes=Math.round(f.hours*60);
         const lines=[
           'Время в пути ≈ '+Math.floor(minutes/60)+' ч '+String(minutes%60).padStart(2,'0')+' мин',
           'Топливо до запуска ≈ '+number(f.block)+' кг',
@@ -483,6 +525,7 @@
           sel.replaceChildren(placeholder,...options);
           if(values.some(entry=>entry.id===id))sel.value=id;
           enabled();
+          if(kind==='aircraft')syncAircraftChoices();
         }catch(e){say(e.message,true);enabled(false);}
       }
       function write(id) {
@@ -493,6 +536,7 @@
           const saved=library.put(kind,label,v,id);
           reload(saved);
           name.value=library.get(kind,saved).name;
+          if(kind==='aircraft'){performance.selectedId=saved;savePerformance();syncAircraftChoices();}
           say(id?'Запись обновлена.':'Сохранено на этом устройстве.');
         }catch(e){say(e.message,true);}
       }
@@ -517,8 +561,7 @@
             save();
           }else{
             if(fueling)throw Error('Дождись завершения заправки.');
-            performance=C.openAircraft(F,entry.value);
-            F.save(storage,performance.profile,performance.settings);syncFuel();reportFuel('');
+            applySavedAircraft(entry);
           }
           render();say('Открыто: '+entry.name);
         }catch(e){say(e.message,true);}
@@ -533,7 +576,13 @@
       on(buttons('confirm'),'click',()=>{
         const id=deleting;cancel();
         if(!id)return;
-        try{library.remove(kind,id);reload('');name.value='';say('Запись удалена. Текущий план не изменён.');sel.focus();}
+        try{
+          library.remove(kind,id);
+          if(kind==='aircraft'&&performance.selectedId===id){
+            performance.selectedId=undefined;savePerformance();
+          }
+          reload('');name.value='';say('Запись удалена. Текущие параметры не изменены.');sel.focus();
+        }
         catch(e){say(e.message,true);}
       });
       on(root,'storage',e=>{if(e.key==='skyroute.catalog.v1'){cancel();reload();}});
@@ -542,17 +591,24 @@
     initLibrary('routes');initLibrary('aircraft');
     function changePerformance(profile) {
       performance={profile,settings:F.preset(profile)};
-      F.save(storage,profile,performance.settings);
+      savePerformance();
       syncFuel();reportFuel('');render();
     }
-    on(q('[data-fuel-profile]'),'change',e=>changePerformance(e.target.value));
+    on(q('[data-fuel-profile]'),'change',e=>{
+      const value=e.target.value;
+      if(fueling){syncAircraftChoices();return;}
+      try{
+        if(value.startsWith('saved:'))applySavedAircraft(library.get('aircraft',value.slice(6)));
+        else changePerformance(value);
+      }catch(error){syncAircraftChoices();reportFuel(error.message,true);}
+    });
     action('profile-reset',()=>changePerformance(performance.profile));
     for(const field of el.querySelectorAll('[data-fuel]')) {
       on(field,'input',()=>{
         const key=field.dataset.fuel;
         performance.settings[key]=field.type==='checkbox'?field.checked:field.valueAsNumber;
         q('[data-passengers]').hidden=!performance.settings.passengers;
-        F.save(storage,performance.profile,performance.settings);reportFuel('');render();
+        savePerformance();reportFuel('');render();
       });
     }
     action('aircraft-info',()=>{
@@ -563,7 +619,7 @@
           throw Error('MSFS не сообщил допустимую массу самолёта.');
         performance.settings.empty=Math.round(a.empty);
         performance.settings.max=Math.round(a.max);
-        F.save(storage,performance.profile,performance.settings);syncFuel();render();
+        savePerformance();syncFuel();render();
         const usable=Math.max(0,a.current-a.unusable)*a.density;
         reportFuel(a.title+(Number.isFinite(usable)?' · в баках ≈ '+number(usable)+' кг':'')+
           '. Скорость и расход остаются из настроек.');

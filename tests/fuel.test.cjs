@@ -72,3 +72,13 @@ test('existing usable fuel is preserved and simultaneous requests are blocked',a
   await assert.rejects(service.add(81),/уже/);
   assert.equal((await started).state,'filled');assert.equal(f.events.length,1);
 });
+
+test('active custom aircraft selection persists independently of its base profile',()=>{
+  let body;
+  const store={getItem:()=>body,setItem:(_,v)=>{body=v;}};
+  F.save(store,'jet',F.preset('jet'),'s17');
+  assert.equal(F.load(store).selectedId,'s17');
+  assert.equal(F.load(store).profile,'jet');
+  F.save(store,'piston',F.preset('piston'),'invalid');
+  assert.equal(F.load(store).selectedId,undefined);
+});

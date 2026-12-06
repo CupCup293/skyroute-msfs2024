@@ -28,10 +28,11 @@
     const profile=v?.version===1 && Object.hasOwn(presets,v.id) ? v.id : 'piston';
     const settings=preset(profile);
     for(const k of Object.keys(settings)) if(validField(k,v?.settings?.[k])) settings[k]=v.settings[k];
-    return {profile,settings};
+    const selectedId=v?.version===1&&/^s[1-9]\d{0,14}$/.test(v.selectedId||'')?v.selectedId:undefined;
+    return {profile,settings,...(selectedId?{selectedId}:{})};
   }
-  function save(storage,profile,settings) {
-    try{storage?.setItem(KEY,JSON.stringify({version:1,id:profile,settings}));}catch(_){}
+  function save(storage,profile,settings,selectedId) {
+    try{storage?.setItem(KEY,JSON.stringify({version:1,id:profile,settings,selectedId}));}catch(_){}
   }
   function estimate(nm,s) {
     if (!Number.isFinite(nm)||nm<0||nm>660000) throw Error('Нет пригодной длины маршрута.');
