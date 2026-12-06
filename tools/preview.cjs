@@ -1,0 +1,14 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname,'..');
+const get = p => fs.readFileSync(path.join(root,p),'utf8');
+const parts = ['data/world.js','app/route.js','app/sim.js','app/ui.js','app/preview.js'];
+const document = get('index.html')
+  .replace('<link rel="stylesheet" href="app/style.css">','<style>'+get('app/style.css')+'</style>')
+  .replace(/  <script defer.*\n/g,'')
+  .replace('</body>','<script>'+parts.map(get).join('\n').replace(/<\/script/gi,'<\\/script')+'</script></body>');
+const out = path.join(root,'dist','SkyRoute-2024-offline.html');
+fs.mkdirSync(path.dirname(out),{recursive:true});
+fs.writeFileSync(out,document);
+console.log(out);

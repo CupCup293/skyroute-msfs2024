@@ -1,0 +1,81 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const R=require('../app/route.js');
+const {createBridge,sameRoute}=require('../app/sim.js');
+const from={code:'EPWA',name:'Warsaw',lat:52.1657,lon:20.9671};
+const to={code:'EPKK',name:'Krakow',lat:50.0777,lon:19.7848};
+const plan={from,to,via:[{lat:51.38,lon:20.60}],rules:'VFR',alt:6500};
+
+test('Warsaw→Krakow, approximate distance and direction',()=>{
+  assert.ok(R.distance(from,to)>130 && R.distance(from,to)<145);
+  assert.ok(R.bearing(from,to)>185 && R.bearing(from,to)<210);
+});
+test('date line crossed by shortest arc',()=>{
+  const a={lat:0,lon:179.7},b={lat:0,lon:-179.4};
+  assert.ok(R.distance(a,b)<60);
+  assert.equal(R.bearing(a,b),90);
+  assert.ok(R.greatCircle(a,b).every(p=>Math.abs(p.lon)>179));
+});
+test('invalid airport, rules, repeated adjacent point and altitude are rejected',()=>{
+  for(const p of [{...plan,from:null},{...plan,to:{...to,code:'<bad>'}},{...plan,alt:0},
+    {...plan,rules:'XYZ'},{...plan,via:[from]},{...plan,via:[{lat:NaN,lon:0}]}])
+    assert.throws(()=>R.validate(p));
+});
+test('search resolves IATA and ICAO with exact identifiers first',()=>{
+  const items=[{...from,iata:'WAW',priority:3},{...to,iata:'KRK',priority:3}];
+  assert.equal(R.findAirports(items,' waw ')[0].code,'EPWA');
+  assert.equal(R.findAirports(items,'EPKK')[0].code,'EPKK');
+  assert.deepEqual(R.findAirports(items,''),[]);
+});
+test('wire shape contains airports, flight rules, feet and all fixes in order',()=>{
+  const p={...plan,via:[...plan.via,{lat:51,lon:20}]};
+  const r=R.toSimRoute(p);
+  assert.equal(r.departureAirport.ident,'EPWA');
+  assert.equal(r.destinationAirport.ident,'EPKK');
+  assert.equal(r.isVfr,true);
+  assert.equal(r.cruiseAltitude.altitude,6500);
+  assert.deepEqual(r.enroute.map(x=>[x.hasLatLon,x.lat,x.lon]),[[true,51.38,20.60],[true,51,20]]);
+  assert.ok(!sameRoute(r,{...r,enroute:r.enroute.slice().reverse()}));
+});
+function fake({lost=false, quiet=false, declines=false}={}) {
+  const handlers=new Map(), calls=[];
+  let stored;
+  const host={
+    RegisterViewListener:(_name,ready)=>{
+      queueMicrotask(ready);
+      return {on:(e,fn)=>handlers.set(e,fn),off:e=>handlers.delete(e)};
+    },
+    Coherent:{async call(name,route){
+      calls.push(name);
+      if(name==='SEND_ROUTE_TO_EFB') stored=route;
+      if(name==='GET_EFB_ROUTE') return lost?{...stored,enroute:[]}:stored;
+      if(name==='SEND_ROUTE_TO_AVIONICS') {
+        if (declines) return false;
+        if(!quiet) handlers.get('AvionicsRouteSync')?.(route);
+      }
+    }}
+  };
+  return {host,calls,handlers};
+}
+test('one click, EFB readback before forwarding, matching broadcast required',async()=>{
+  const {host,calls,handlers}=fake();
+  const result=await createBridge(host).send(plan);
+  assert.equal(result.state,'broadcast');
+  assert.deepEqual(calls,['SEND_ROUTE_TO_EFB','GET_EFB_ROUTE','SEND_ROUTE_TO_AVIONICS']);
+  assert.equal(handlers.size,0);
+});
+test('loss of any waypoint blocks forwarding',async()=>{
+  const {host,calls}=fake({lost:true});
+  await assert.rejects(createBridge(host).send(plan),/не подтвердил/);
+  assert.ok(!calls.includes('SEND_ROUTE_TO_AVIONICS'));
+});
+test('no cockpit confirmation is distinct from full success',async()=>{
+  for(const scenario of [{quiet:true},{declines:true}]){
+    const {host}=fake(scenario);
+    assert.equal((await createBridge(host,{ms:25}).send(plan)).state,'tablet-only');
+  }
+});
+test('no synthetic success outside an MSFS runtime',async()=>{
+  await assert.rejects(createBridge({}).send(plan),/открой SkyRoute/);
+});

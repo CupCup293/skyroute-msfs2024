@@ -1,0 +1,16 @@
+{
+  "name": "skyroute-msfs2024",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "build": "node tools/build.cjs",
+    "preview": "node tools/preview.cjs"
+  },
+  "dependencies": {
+    "@microsoft/msfs-efb-api": "1.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

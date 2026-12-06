@@ -1,0 +1,91 @@
+(function (root) {
+  'use strict';
+  const radians = n => n * Math.PI / 180;
+  const degrees = n => n * 180 / Math.PI;
+  const wrapLon = n => ((n + 180) % 360 + 360) % 360 - 180;
+  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+  const MAX_WAYPOINTS = 60;
+  const airportCode = /^[A-Z0-9]{3,8}$/;
+  function location(p) {
+    return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) &&
+      Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+  }
+  function validate(plan) {
+    if (!plan || !location(plan.from) || !airportCode.test(plan.from.code || '') ||
+        !location(plan.to) || !airportCode.test(plan.to.code || ''))
+      throw Error('Выбери аэропорты вылета и прилёта.');
+    if (!Array.isArray(plan.via) || plan.via.length > MAX_WAYPOINTS || !plan.via.every(location))
+      throw Error('Слишком много точек или неверные координаты.');
+    if (plan.from.code === plan.to.code && !plan.via.length)
+      throw Error('Для возврата в тот же аэропорт нужна промежуточная точка.');
+    if (!Number.isInteger(plan.alt) || plan.alt < 100 || plan.alt > 60000 ||
+        !['VFR', 'IFR'].includes(plan.rules))
+      throw Error('Проверь правила полёта и высоту: от 100 до 60 000 футов.');
+    const nodes = [plan.from, ...plan.via, plan.to];
+    for (let i = 1; i < nodes.length; i++) {
+      if (distance(nodes[i - 1], nodes[i]) < 0.05)
+        throw Error('Две соседние точки совпадают или слишком близки.');
+    }
+    return plan;
+  }
+  function distance(a, b) {
+    const la = radians(a.lat), lb = radians(b.lat);
+    const x = Math.sin((lb - la) / 2) ** 2 +
+      Math.cos(la) * Math.cos(lb) * Math.sin(radians(wrapLon(b.lon - a.lon)) / 2) ** 2;
+    return 3440.065 * 2 * Math.asin(Math.sqrt(clamp(x, 0, 1)));
+  }
+  function bearing(a, b) {
+    const la = radians(a.lat), lb = radians(b.lat), d = radians(wrapLon(b.lon - a.lon));
+    return (degrees(Math.atan2(Math.sin(d) * Math.cos(lb),
+      Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(d))) + 360) % 360;
+  }
+  function greatCircle(a, b) {
+    const leg = distance(a, b);
+    const n = Math.max(1, Math.ceil(leg / 35));
+    const az = radians(bearing(a, b)), lat = radians(a.lat), lon = radians(a.lon);
+    const result = [a];
+    for (let i = 1; i < n; i++) {
+      const d = leg / 3440.065 * i / n;
+      const y = Math.asin(clamp(Math.sin(lat) * Math.cos(d) +
+        Math.cos(lat) * Math.sin(d) * Math.cos(az), -1, 1));
+      const x = lon + Math.atan2(Math.sin(az) * Math.sin(d) * Math.cos(lat),
+        Math.cos(d) - Math.sin(lat) * Math.sin(y));
+      result.push({lat: degrees(y), lon: wrapLon(degrees(x))});
+    }
+    return [...result, b];
+  }
+  const parseAirport = ([code, iata, name, lat, lon, priority]) =>
+    ({code, iata, name, lat, lon, priority});
+  function findAirports(airports, query, max = 8) {
+    const q = String(query || '').trim().toUpperCase();
+    if (!q) return [];
+    return airports.map(a => ({a, score: a.code === q ? 5 : a.iata === q ? 4 :
+      a.code.startsWith(q) || (a.iata && a.iata.startsWith(q)) ? 3 :
+      a.name.toUpperCase().startsWith(q) ? 2 : a.name.toUpperCase().includes(q) ? 1 : 0}))
+      .filter(x => x.score).sort((a,b) => b.score - a.score || b.a.priority - a.a.priority ||
+        a.a.code.localeCompare(b.a.code)).slice(0, max).map(x => x.a);
+  }
+  const icao = (type = '', ident = '') => ({__Type:'JS_ICAO', type, region:'', airport:'', ident});
+  const runway = () => ({__Type:'JS_RunwayIdentifier', number:'', designator:''});
+  const pattern = () => ({__Type:'JS_VfrPatternProcedure', type:'', altitude:0, distance:0, isLeftTraffic:false});
+  function toSimRoute(plan) {
+    validate(plan);
+    return {
+      __Type:'JS_FlightPlanRoute', isVfr:plan.rules === 'VFR',
+      departureAirport:icao('A', plan.from.code), destinationAirport:icao('A', plan.to.code),
+      departureRunway:runway(), destinationRunway:runway(),
+      departure:'', departureTransition:'', arrival:'', arrivalTransition:'',
+      approach:{__Type:'JS_ApproachIdentifier', type:'', runway:runway(), suffix:''},
+      approachTransition:'', departureVfrPattern:pattern(), approachVfrPattern:pattern(),
+      cruiseAltitude:{__Type:'JS_FlightAltitude', altitude:plan.alt, isFlightLevel:false},
+      enroute: plan.via.map(p => ({
+        __Type:'JS_EnrouteLeg', fixIcao:icao(), via:'', hasLatLon:true, lat:p.lat, lon:p.lon,
+        hasPointBearingDistance:false, referenceIcao:icao(), bearing:0, distance:0, isPpos:false,
+        altitude:null, name:''
+      }))
+    };
+  }
+  const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute, MAX_WAYPOINTS};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.SkyRoute = api;
+})(globalThis);

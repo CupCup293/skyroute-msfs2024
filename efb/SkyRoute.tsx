@@ -1,0 +1,51 @@
+import { App, AppBootMode, AppSuspendMode, AppView, Efb } from '@microsoft/msfs-efb-api';
+import { DisplayComponent, FSComponent } from '@microsoft/msfs-sdk';
+import '../data/world.js';
+import '../app/route.js';
+import '../app/sim.js';
+import '../app/ui.js';
+
+const assetRoot = 'coui://html_ui/efb_ui/efb_apps/skyroute';
+const page = 'SkyRouteMap';
+
+class RouteScreen extends DisplayComponent<Record<string, never>> {
+  private host = FSComponent.createRef<HTMLDivElement>();
+  private unmount?: () => void;
+
+  render() {
+    return <div ref={this.host} style="height:100%;overflow:auto" />;
+  }
+
+  onAfterRender() {
+    this.unmount = globalThis.SkyUI.mount(this.host.instance, {
+      world: globalThis.SkyWorld,
+      bridge: globalThis.SkySim.createBridge(globalThis)
+    });
+  }
+
+  destroy() {
+    this.unmount?.();
+    super.destroy();
+  }
+}
+
+class SkyRouteView extends AppView {
+  protected defaultView = page;
+  protected registerViews() {
+    this.appViewService.registerPage(page, () => <RouteScreen />);
+  }
+}
+
+class SkyRouteApp extends App {
+  get name() { return 'SkyRoute 2024'; }
+  get icon() { return assetRoot + '/icon.svg'; }
+  get compatibleAircraftModels() { return undefined; }
+  BootMode = AppBootMode.COLD;
+  SuspendMode = AppSuspendMode.SLEEP;
+  async install() {
+    Efb.loadCss(assetRoot + '/skyroute.css');
+  }
+  render() { return <SkyRouteView bus={this.bus} />; }
+}
+
+Efb.use(SkyRouteApp);
