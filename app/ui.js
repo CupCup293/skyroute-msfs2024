@@ -49,8 +49,13 @@
       <header class="sky-header"><h1>SkyRoute <small>2024</small></h1>
         <div class="sky-actions"><button data-act="demo">Пример</button>
         <button data-act="fit">Показать маршрут</button>
+        <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
+        <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
         <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
         <button class="sky-send" data-act="send" disabled>Отправить в MSFS</button></div></header>
+      <div class="sky-import sky-actions" data-pln-stage hidden role="group" aria-label="Подтверждение открытия PLN">
+        <span data-pln-summary></span><button data-act="pln-apply">Открыть маршрут</button><button data-act="pln-cancel">Отмена</button>
+      </div>
       <div class="sky-work">
         <section class="sky-map" aria-label="Карта планирования">
           <canvas aria-label="Карта. Аэропорты также можно выбрать через поля поиска."></canvas>
@@ -86,6 +91,13 @@
           <details class="sky-performance sky-library">
             <summary>Сохранённые маршруты</summary>
             ${libraryPanel('routes','Список маршрутов','Название маршрута','Например: Варшава — Краков')}
+          </details>
+          <details class="sky-performance sky-library" ${bridge?'hidden':''}>
+            <summary>Резервная копия</summary>
+            <div class="sky-actions"><button data-act="backup-export">Скачать копию</button><button data-act="backup-picker">Открыть копию</button></div>
+            <input type="file" data-file="backup" accept=".json,application/json" hidden>
+            <div class="sky-actions" data-backup-stage hidden><button data-act="backup-apply">Добавить в библиотеку</button><button data-act="backup-cancel">Отмена</button></div>
+            <p class="sky-file-status" data-backup-status role="status" aria-live="polite"></p>
           </details>
           <details class="sky-performance" data-advanced>
             <summary>Дополнительно</summary>
@@ -498,6 +510,7 @@
     for (const b of el.querySelectorAll('[data-mode]')) on(b,'click',() => setMode(b.dataset.mode));
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45)); action('minus',()=>zoom(1/1.45)); action('fit',fit);
+    const libraryRefresh=[];
     function initLibrary(kind) {
       const panel=q('[data-library='+kind+']');
       const sel=panel.querySelector('[data-library-choice]');
@@ -586,9 +599,88 @@
         catch(e){say(e.message,true);}
       });
       on(root,'storage',e=>{if(e.key==='skyroute.catalog.v1'){cancel();reload();}});
+      libraryRefresh.push(reload);
       reload();
     }
     initLibrary('routes');initLibrary('aircraft');
+    let plnCandidate=null,backupCandidate=null,plnRead=0,backupRead=0;
+    function download(data,filename,type){
+      const url=URL.createObjectURL(new Blob([data],{type}));
+      const link=document.createElement('a');
+      link.href=url;link.download=filename;
+      el.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),2000);
+    }
+    function clearPln(){
+      plnRead++;plnCandidate=null;q('[data-pln-stage]').hidden=true;
+    }
+    function clearBackup(){
+      backupRead++;backupCandidate=null;q('[data-backup-stage]').hidden=true;
+    }
+    function backupStatus(message,error=false){
+      const out=q('[data-backup-status]');out.textContent=message;out.dataset.error=String(error);
+    }
+    action('pln-picker',()=>{if(!bridge)q('[data-file=pln]').click();});
+    action('pln-cancel',()=>{clearPln();status('Открытие PLN отменено.');});
+    on(q('[data-file=pln]'),'change',async e=>{
+      if(bridge)return;
+      const file=e.target.files?.[0];e.target.value='';clearPln();
+      if(!file)return;
+      const request=plnRead;
+      try{
+        if(file.size>root.SkyPln.maxBytes)throw Error('Файл PLN больше 256 КиБ.');
+        const contents=await file.text();
+        if(disposed||request!==plnRead)return;
+        plnCandidate=root.SkyPln.read(contents,airportByCode);
+        const plan=plnCandidate.plan;
+        q('[data-pln-summary]').textContent=plan.from.code+' → '+plan.to.code+' · '+plan.via.length+
+          ' промежуточных. Заменить текущий план?';
+        q('[data-pln-stage]').hidden=false;
+        q('[data-act=pln-apply]').focus();
+      }catch(error){if(!disposed&&request===plnRead)status(error.message,true);}
+    });
+    action('pln-apply',()=>{
+      if(!plnCandidate||pending||fueling||bridge)return;
+      const imported=plnCandidate;
+      clearPln();closeEditor(false);editingAirport=null;zoomMotion=null;
+      Object.assign(plan,imported.plan);
+      syncAirports();nextMapMode();
+      q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
+      fit();save();render();status('Открыт PLN: '+imported.title);
+    });
+    action('backup-export',()=>{
+      if(bridge)return;
+      try{
+        download(library.exportBackup(),'SkyRoute-backup-'+new Date().toISOString().slice(0,10)+'.json','application/json');
+        backupStatus('Копия сохранённых маршрутов и профилей скачана.');
+      }catch(error){backupStatus(error.message,true);}
+    });
+    action('backup-picker',()=>{if(!bridge)q('[data-file=backup]').click();});
+    action('backup-cancel',()=>{clearBackup();backupStatus('Импорт копии отменён.');});
+    on(q('[data-file=backup]'),'change',async e=>{
+      if(bridge)return;
+      const file=e.target.files?.[0];e.target.value='';clearBackup();
+      if(!file)return;
+      const request=backupRead;
+      try{
+        if(file.size>C.backupBytes)throw Error('Копия больше 1 МиБ.');
+        const contents=await file.text();
+        if(disposed||request!==backupRead)return;
+        backupCandidate=C.parseBackup(contents,R,F,airportByCode);
+        backupStatus('В копии: маршрутов '+backupCandidate.routes.length+', профилей '+backupCandidate.aircraft.length+
+          '. Текущие записи не заменяются.');
+        q('[data-backup-stage]').hidden=false;q('[data-act=backup-apply]').focus();
+      }catch(error){if(!disposed&&request===backupRead)backupStatus(error.message,true);}
+    });
+    action('backup-apply',()=>{
+      if(!backupCandidate||bridge)return;
+      try{
+        const result=library.mergeBackup(backupCandidate);
+        clearBackup();libraryRefresh.forEach(fn=>fn());
+        backupStatus('Добавлено: '+result.added+'. Переименовано: '+result.renamed+
+          '. Уже было в библиотеке: '+result.skipped+'.');
+      }catch(error){backupStatus(error.message,true);}
+    });
     function changePerformance(profile) {
       performance={profile,settings:F.preset(profile)};
       savePerformance();
@@ -670,11 +762,7 @@
     action('export',() => {
       try {
         const xml=R.toEfbPln(plan);
-        const url=URL.createObjectURL(new Blob([xml],{type:'application/xml;charset=utf-8'}));
-        const link=document.createElement('a');
-        link.href=url; link.download=plan.from.code+'-'+plan.to.code+'-MSFS2024.pln';
-        el.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url),2000);
+        download(xml,plan.from.code+'-'+plan.to.code+'-MSFS2024.pln','application/xml;charset=utf-8');
         status('Файл .PLN сохранён для планшета MSFS.');
       } catch (e) { status(e.message,true); }
     });

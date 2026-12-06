@@ -52,3 +52,31 @@ test('custom profile restores exact trip and passenger settings',()=>{
   assert.deepEqual(C.openAircraft(F,value),profile);
   assert.throws(()=>C.openAircraft(F,{...value,settings:{...value.settings,burn:0}}));
 });
+
+test('backup merge never replaces existing entries and re-imports do not duplicate conflicts',()=>{
+  const from={code:'EPWA',lat:52,lon:20},to={code:'EPKK',lat:50,lon:19};
+  const book=new Map([[from.code,from],[to.code,to]]);
+  const plan={from,to,alt:9500,rules:'IFR',via:[]};
+  const name='A'.repeat(60);
+  const a=C.catalog(fake()),b=C.catalog(fake());
+  a.put('routes',name,C.saveRoute(R,plan,{lat:51,lon:20,zoom:8}));
+  const old=b.put('routes',name,C.saveRoute(R,{...plan,alt:6000},{lat:51,lon:20,zoom:8}));
+  a.put('aircraft','TBM',C.saveAircraft(F,{profile:'turboprop',settings:F.preset('turboprop')}));
+  const imported=C.parseBackup(a.exportBackup(),R,F,book);
+  assert.deepEqual(b.mergeBackup(imported),{added:2,skipped:0,renamed:1,routes:1,aircraft:1});
+  assert.equal(b.get('routes',old).value.alt,6000);
+  assert.ok(b.list('routes').some(x=>x.name.endsWith(' (копия)')));
+  assert.deepEqual(b.mergeBackup(imported),{added:0,skipped:2,renamed:0,routes:0,aircraft:0});
+});
+test('bad entries and an overfull destination leave the library unchanged',()=>{
+  const storage=fake(),lib=C.catalog(storage);
+  for(let i=0;i<50;i++)lib.put('aircraft','P'+i,{anything:'unrelated'});
+  const before=storage.getItem();
+  const bad={format:'skyroute-library',version:1,routes:[],
+    aircraft:[{name:'bad',value:{version:1,id:'jet',settings:{...F.preset('jet'),burn:0}}}]};
+  assert.throws(()=>C.parseBackup(JSON.stringify(bad),R,F,new Map()),/не изменена/);
+  const valid=C.parseBackup(JSON.stringify({...bad,aircraft:[{name:'test',
+    value:C.saveAircraft(F,{profile:'jet',settings:F.preset('jet')})}]}),R,F,new Map());
+  assert.throws(()=>lib.mergeBackup(valid),/существующие данные не изменены/i);
+  assert.equal(storage.getItem(),before);
+});

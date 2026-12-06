@@ -2,6 +2,7 @@ import { App, AppBootMode, AppSuspendMode, AppView, Efb } from '@microsoft/msfs-
 import { DisplayComponent, FSComponent } from '@microsoft/msfs-sdk';
 import '../data/world.js';
 import '../app/route.js';
+import '../app/pln.js';
 import '../app/fuel.js';
 import '../app/catalog.js';
 import '../app/sim.js';

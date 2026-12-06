@@ -130,3 +130,8 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-brief-summary strong{font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .sky-brief [data-error=true]{color:#f4ae9a}
 .sky-brief .sky-fuel-status:empty{display:none}
+.sky-import{margin:7px 7px 0;padding:6px 8px;border:1px solid #485c6a;background:#20292f;border-radius:6px}
+.sky-import span{flex:1}
+.sky-file-status{color:var(--muted);font-size:11px}
+.sky-file-status[data-error=true]{color:#f4ae9a}
+.sky-file-status:empty{display:none}
