@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  function mount(el, {world, bridge} = {}) {
+  function mount(el, {world, bridge, readAircraft, onMapError} = {}) {
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
@@ -49,7 +49,7 @@
       R.writeDraft(storage,plan,view,lastAltitude);
     }
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
-    let selectedPoint=null;
+    let selectedPoint=null, aircraftFix=null, paintFailed=false;
     const airportSearches=new Map();
     let trackCache;
     const reducedMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -74,6 +74,7 @@
             <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
             <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
             <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)">⌂</button>
+            <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled>✈</button>
             <details class="sky-map-layers" data-map-layers>
               <summary aria-label="Слои карты">Слои карты</summary>
               <div class="sky-layer-controls">
@@ -176,6 +177,7 @@
       <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth · границы справочные">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
     const canvas = q('canvas'), ctx = canvas.getContext('2d');
+    if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
     const layerPanel=L.panel(el,{
       storage,
       settings:layers,
@@ -598,6 +600,23 @@
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
         ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
       }
+      if(aircraftFix){
+        const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);
+        if(x>=0&&x<=w&&y>=0&&y<=h){
+          ctx.save();ctx.translate(x,y);
+          ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);
+          ctx.fillStyle='#15373e';ctx.fill();
+          ctx.strokeStyle='#7bf4dd';ctx.lineWidth=1.5;ctx.stroke();
+          if(aircraftFix.heading!==null){
+            ctx.rotate(aircraftFix.heading*Math.PI/180);
+            ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);
+            ctx.closePath();ctx.fillStyle='#a1ffeb';ctx.fill();
+          } else {
+            ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fillStyle='#a1ffeb';ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
       const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
       const lengths=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
       const nm=lengths.reduce((best,n)=>n<=100*nmPerPixel?n:best,0.1);
@@ -609,7 +628,28 @@
         (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
       if (zoomMotion) schedule();
     }
-    function schedule() { if (!frame && !disposed) frame = requestAnimationFrame(paint); }
+    function schedule() {
+      if(frame||disposed||paintFailed)return;
+      frame=requestAnimationFrame(now=>{
+        try { paint(now); }
+        catch(error) {
+          if(!onMapError)throw error;
+          paintFailed=true;
+          onMapError(error);
+        }
+      });
+    }
+    function refreshAircraft(){
+      if(disposed||paintFailed)return;
+      const next=readAircraft();
+      const last=aircraftFix;
+      if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading))return;
+      aircraftFix=next;
+      const button=q('[data-act=ownship]');
+      button.disabled=!next;
+      button.title=next?'Показать мой самолёт: '+next.lat.toFixed(3)+'°, '+next.lon.toFixed(3)+'°':'Ожидание координат MSFS';
+      schedule();
+    }
     function applyZoom(level,motion,w,h) {
       Object.assign(view,R.centerForZoom(motion.anchor,motion.x*w,motion.y*h,w,h,level),{zoom:level});
     }
@@ -642,6 +682,7 @@
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
     action('map-fit',fit);
+    action('ownship',()=>{if(aircraftFix)revealPoint(aircraftFix);});
     action('go-aircraft',()=>workbench.show('aircraft',{focus:true}));
     action('send-from-pane',()=>q('[data-act=send]').click());
     const libraryRefresh=[];
@@ -1042,6 +1083,12 @@
         }
       });
       nativeFiles.activate();
+    }
+    if(typeof readAircraft==='function'){
+      q('[data-act=ownship]').hidden=false;
+      refreshAircraft();
+      const timer=root.setInterval(refreshAircraft,1000);
+      cleanups.push(()=>root.clearInterval(timer));
     }
     return () => {
       disposed=true;bridge?.dispose?.();fuelService?.dispose?.();

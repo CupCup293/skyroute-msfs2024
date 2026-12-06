@@ -17,13 +17,28 @@ require('../app/desktop-ui.js');
 require('../app/alternate.js');
 require('../app/ui.js');
 
-module.exports = function mountPlanner(element, host) {
+function readAircraft(sim) {
+  try {
+    if (typeof sim?.GetSimVarValue !== 'function') return null;
+    const lat = sim.GetSimVarValue('PLANE LATITUDE', 'degrees');
+    const lon = sim.GetSimVarValue('PLANE LONGITUDE', 'degrees');
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90 ||
+        !Number.isFinite(lon) || Math.abs(lon) > 180) return null;
+    let heading;
+    try { heading = sim.GetSimVarValue('PLANE HEADING DEGREES TRUE', 'degrees'); } catch (_) {}
+    return {lat, lon, heading: Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null};
+  } catch (_) { return null; }
+}
+
+module.exports = function mountPlanner(element, host, onMapError) {
   // A working tablet UI doesn't imply this aircraft exposes route/avionics APIs.
   const canSend = typeof host.RegisterViewListener === 'function' &&
     typeof host.Coherent?.call === 'function' &&
     typeof host.AbortController === 'function';
   return host.SkyUI.mount(element, {
     world: host.SkyWorld,
+    readAircraft: () => readAircraft(host.SimVar),
+    onMapError,
     bridge: canSend ? host.SkySim.createBridge(host) : undefined
   });
 };

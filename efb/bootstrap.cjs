@@ -48,13 +48,34 @@ const version = __SKYROUTE_EFB_VERSION__;
           style: 'height:100%;width:100%;overflow:auto;background:#101112;color:#e1e4e6'
         });
       }
+      showMapError(code, error) {
+        const element = this.mountPoint.instance;
+        state.mapError = code;
+        let message = 'Неизвестная ошибка';
+        if (typeof error?.message === 'string') message = error.message;
+        else if (typeof error === 'string') message = error;
+        // Never inject exception text as markup or expose URL parameters.
+        message = message.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi, '[URL]').slice(0, 360);
+        if (element) {
+          element.setAttribute('role', 'alert');
+          element.style.whiteSpace = 'pre-wrap';
+          element.style.padding = '12px';
+          element.textContent = 'Не удалось открыть карту SkyRoute ' + version +
+            '\n' + code + ': ' + message;
+        }
+        report(code, error);
+      }
       onAfterRender() {
         const element = this.mountPoint.instance;
         try {
-          if (!this.unmount) this.unmount = require('./planner.cjs')(element, host);
+          if (!element) throw new Error('Планшет не предоставил контейнер карты');
+          if (!this.unmount) {
+            this.unmount = require('./planner.cjs')(element, host, error => {
+              this.showMapError('EFB-DRAW', error);
+            });
+          }
         } catch (error) {
-          element.textContent = 'Не удалось открыть карту SkyRoute ' + version + '. Подробности в консоли EFB.';
-          report('Planner view failed', error);
+          this.showMapError('EFB-MOUNT', error);
         }
       }
       onOpen() {}

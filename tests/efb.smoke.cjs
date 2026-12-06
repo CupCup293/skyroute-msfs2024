@@ -14,6 +14,13 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     await page.setContent('<main id="tablet"></main>');
     await page.evaluate(()=>{
+      window.testLatitude=52.1657;
+      window.SimVar={GetSimVarValue(name){
+        if(name==='PLANE LATITUDE')return window.testLatitude;
+        if(name==='PLANE LONGITUDE')return 20.9671;
+        if(name==='PLANE HEADING DEGREES TRUE')return 263;
+        return undefined;
+      }};
       window.msfssdk={
         DisplayComponent:class {destroy(){}},
         Subject:{create:value=>({get:()=>value})},
@@ -46,12 +53,33 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       window.tabletView=view;
       return [app.internalName,app.getVersion(),typeof window.RegisterViewListener];
     });
-    assert.deepEqual(result,['SkyRouteApp','0.2.5-preview.1','undefined']);
+    assert.deepEqual(result,['SkyRouteApp','0.2.6-preview.1','undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet canvas').waitFor({state:'visible'});
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
+    const marker=page.getByRole('button',{name:'Показать мой самолёт'});
+    await marker.click();
+    assert.match(await marker.getAttribute('title'),/52\.166.*20\.967/);
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector('#tablet canvas');
+      const pixel=canvas.getContext('2d').getImageData(Math.round(canvas.width/2),Math.round(canvas.height/2),1,1).data;
+      return pixel[1]>200 && pixel[2]>175 && pixel[0]<200;
+    });
+    await page.evaluate(()=>{window.testLatitude=Infinity;});
+    await page.waitForFunction(()=>document.querySelector('[data-act=ownship]').disabled);
     assert.deepEqual(errors,[]);
-    await page.evaluate(()=>window.tabletView.destroy());
+    await page.evaluate(async()=>{
+      window.tabletView.destroy();
+      const app=await window.efbInstalled;
+      const node=app.render(), view=new node.tag(node.props), element=view.render();
+      const mount=document.createElement(element.tag);
+      element.props.ref.instance=mount;
+      document.querySelector('#tablet').append(mount);
+      HTMLCanvasElement.prototype.getContext=()=>null;
+      view.onAfterRender();
+    });
+    const diagnostic=await page.getByRole('alert').last().textContent();
+    assert.match(diagnostic,/EFB-MOUNT.*Canvas 2D/);
   } finally {await browser.close();}
 });

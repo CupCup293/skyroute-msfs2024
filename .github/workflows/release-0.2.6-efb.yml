@@ -1,0 +1,96 @@
+name: SkyRoute 0.2.6 EFB release
+on:
+  push:
+    branches: ['release/0.2.6-efb']
+permissions:
+  contents: read
+concurrency:
+  group: skyroute-release-0.2.6
+  cancel-in-progress: true
+jobs:
+  efb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+      - run: npm run build && npm run verify:package
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/efb.smoke.cjs
+      - name: Archive the installable Community folder
+        working-directory: dist
+        run: |
+          zip -qr SkyRoute-2024-0.2.6-MSFS-EFB.zip skyroute-msfs2024
+          unzip -t SkyRoute-2024-0.2.6-MSFS-EFB.zip
+          sha256sum SkyRoute-2024-0.2.6-MSFS-EFB.zip > EFB-SHA256.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release-efb
+          path: |
+            dist/SkyRoute-2024-0.2.6-MSFS-EFB.zip
+            dist/EFB-SHA256.txt
+          if-no-files-found: error
+  publish:
+    needs: [efb]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      TARGET: ${{ github.sha }}
+      TAG: v0.2.6-preview.1
+      EFB: SkyRoute-2024-0.2.6-MSFS-EFB.zip
+    steps:
+      - name: Publish only the verified build outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -n release-efb -D efb
+          (cd efb && sha256sum --check EFB-SHA256.txt)
+          mv "efb/$EFB" .
+          sha256sum "$EFB" > SHA256SUMS.txt
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to replace the release."
+            exit 1
+          fi
+          existing=$(gh api "repos/$GH_REPO/releases" --paginate | jq -cs --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')
+          if [[ $(jq length <<< "$existing") != 0 ]]; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          EFB-only update for MSFS 2024. The portable Windows planner stays at 0.2.3.
+
+          The tablet shows the exact error text if the map cannot open or draw, and plots the aircraft when MSFS supplies valid coordinates. The aircraft button centers the map. This preview was tested against a simulated EFB host, not a live installation of MSFS.ntil the EFB event bus is ready before registering. It verifies the installed app appears in the host list before marking registration complete. The test reproduces delayed bus readiness and delayed insertion after install. This preview was tested against a simulated EFB host, not a live installation of MSFS.
+
+          Close MSFS. Move the old skyroute-msfs2024 folder out of Community, then extract the new folder from the ZIP into Community. Do not copy over the old folder. Open SkyRoute 2024 from the EFB app launcher on the next flight.
+          NOTES
+          gh release create "$TAG" "$EFB" SHA256SUMS.txt --draft --prerelease --latest=false --target "$TARGET" --title "SkyRoute 2024 0.2.6 Preview for MSFS 2024 EFB" --notes-file notes.md
+          efb_sha=$(sha256sum "$EFB" | cut -d' ' -f1)
+          draft=$(gh api "repos/$GH_REPO/releases" --paginate |
+            jq -ces --arg tag "$TAG" --arg sha "$TARGET" --arg efb "$EFB" --arg efb_digest "sha256:$efb_sha" '
+              [ .[][] | select(.tag_name == $tag) ] |
+              select(length == 1) | .[0] |
+              select(.draft and .prerelease and .target_commitish == $sha) |
+              select(([.assets[] | select(.name == $efb and .digest == $efb_digest and .state == "uploaded")] | length) == 1) |
+              select(([.assets[] | select(.name == "SHA256SUMS.txt" and .state == "uploaded")] | length) == 1)')
+          id=$(jq -er '.id' <<< "$draft")
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$TARGET" -F draft=false -F prerelease=true -f make_latest=false |
+            jq -e 'select(.draft == false and .prerelease == true) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == true) | .assets[] | select(.state == "uploaded") | [.browser_download_url,.digest]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
