@@ -39,9 +39,9 @@
     return (degrees(Math.atan2(Math.sin(d) * Math.cos(lb),
       Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(d))) + 360) % 360;
   }
-  function greatCircle(a, b) {
+  function greatCircle(a, b, stepNm = 35, maxSegments = 1024) {
     const leg = distance(a, b);
-    const n = Math.max(1, Math.ceil(leg / 35));
+    const n = clamp(Math.ceil(leg / (stepNm > 0 ? stepNm : 35)),1,maxSegments);
     const az = radians(bearing(a, b)), lat = radians(a.lat), lon = radians(a.lon);
     const result = [a];
     for (let i = 1; i < n; i++) {
@@ -174,8 +174,29 @@
       '    <CruisingAlt>'+plan.alt+'</CruisingAlt>','    <AppVersion><AppVersionMajor>12</AppVersionMajor></AppVersion>',
       ...waypoints,'  </FlightPlan.FlightPlan>','</SimBase.Document>',''].join('\r\n');
   }
+  function canvasBuffer(w,h,ratio) {
+    const budget = 8500000;
+    const dpr = Math.min(3,Number.isFinite(ratio) && ratio > 0 ? ratio : 1,
+      Math.sqrt(budget / Math.max(1,w*h)));
+    return {
+      width:Math.max(1,Math.floor(w*dpr)), height:Math.max(1,Math.floor(h*dpr))
+    };
+  }
+  function wheelZoom(delta, mode, pageHeight) {
+    const pixels=delta*(mode===1 ? 17 : mode===2 ? pageHeight : 1);
+    return Number.isFinite(pixels) ? Math.exp(-clamp(pixels,-180,180)/465) : 1;
+  }
+  function approachZoom(current,target,elapsed) {
+    const delta=Math.log(target/current);
+    if (Math.abs(delta)<0.0015) return target;
+    return current*Math.exp(delta*(-Math.expm1(-clamp(elapsed,1,80)/54)));
+  }
+  function centerForZoom(anchor,x,y,w,h,zoom) {
+    const scale=w*zoom/360;
+    return {lat:clamp(anchor.lat+(y-h/2)/scale,-88,88),lon:wrapLon(anchor.lon-(x-w/2)/scale)};
+  }
   const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
-    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, toEfbPln};
+    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
 })(globalThis);

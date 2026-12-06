@@ -12,7 +12,9 @@
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
       R.writeDraft(storage,plan,view,lastAltitude);
     }
-    let frame = 0, drag, pending = false, disposed = false, markers = [];
+    let frame = 0, drag, zoomMotion, pending = false, disposed = false, markers = [];
+    let trackCache;
+    const reducedMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
     const cleanups = [];
     el.classList.add('sky-shell');
     el.innerHTML = `
@@ -83,7 +85,7 @@
       plan[kind] = a;
       editingAirport = null;
       syncAirports();
-      if (move) { view.lon = a.lon; view.lat = a.lat; view.zoom = Math.max(4,view.zoom); }
+      if (move) { zoomMotion=null; view.lon = a.lon; view.lat = a.lat; view.zoom = Math.max(4,view.zoom); }
       nextMapMode();
       save(); render();
     }
@@ -172,7 +174,7 @@
       [plan.via[index],plan.via[index+delta]] = [plan.via[index+delta],plan.via[index]];
       save(); render();
     }
-    const size = () => ({w:canvas.clientWidth,h:canvas.clientHeight});
+    const size = () => { const r=canvas.getBoundingClientRect();return {w:r.width,h:r.height}; };
     const scale = w => w / 360 * view.zoom;
     function project(lat,lon,w,h,normalize = true) {
       const s = scale(w);
@@ -194,20 +196,37 @@
         if (next-longs[i] > gap) { gap = next-longs[i]; start = next; }
       }
       const lats = all.map(a=>a.lat), min = Math.min(...lats), max = Math.max(...lats);
+      zoomMotion=null;
       view.lon = R.wrapLon(start + (360-gap)/2);
       view.lat = (min+max)/2;
       view.zoom = Math.max(1,Math.min(28,255/Math.max(1,360-gap),255*h/w/Math.max(1,max-min)));
       save(); schedule();
     }
-    function paint() {
+    function track(nodes,zoom) {
+      // Cache spherical points per route and zoom band, not per animation frame.
+      const band=zoom>=65 ? 8 : zoom>=20 ? 4 : zoom>=6 ? 2 : 1;
+      if (!trackCache || trackCache.band!==band ||
+          trackCache.nodes.length!==nodes.length || nodes.some((n,i)=>n!==trackCache.nodes[i])) {
+        trackCache={band,nodes,legs:nodes.slice(1).map((n,i)=>R.greatCircle(nodes[i],n,35/band))};
+      }
+      return trackCache.legs;
+    }
+    function paint(now) {
       frame = 0;
       if (disposed || !ctx) return;
       const {w,h} = size(); if (w < 1 || h < 1) return;
-      const dpi = Math.min(2,root.devicePixelRatio || 1);
-      const width = Math.round(w*dpi), height = Math.round(h*dpi);
+      if (zoomMotion) {
+        const elapsed=zoomMotion.last === undefined ? 1000/60 : now-zoomMotion.last;
+        zoomMotion.last=now;
+        const level=reducedMotion?.matches ? zoomMotion.target : R.approachZoom(view.zoom,zoomMotion.target,elapsed);
+        applyZoom(level,zoomMotion,w,h);
+        if (level===zoomMotion.target) {zoomMotion=null;save();}
+      }
+      const {width,height}=R.canvasBuffer(w,h,root.devicePixelRatio);
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
-      ctx.setTransform(dpi,0,0,dpi,0,0);
+      ctx.setTransform(width/w,0,0,height/h,0,0);
+      ctx.lineJoin='round';ctx.lineCap='round';
       ctx.fillStyle = '#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
       for (const offset of [-360,0,360]) {
@@ -232,6 +251,15 @@
       }
       ctx.strokeStyle='#45596255'; ctx.stroke();
       markers = [];
+      const nodes=elements();
+      const labels=[];
+      const nodeLabels = nodes.map(p=>{
+        const [x,y]=project(p.lat,p.lon,w,h);
+        return {p,x,y,label:p.code || 'WP'+String(plan.via.indexOf(p)+1).padStart(2,'0')};
+      });
+      const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
+      ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
+      for(const {x,y,label} of nodeLabels) labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
       const cell = view.zoom < 6 ? 26 : view.zoom < 16 ? 15 : 10, occupied = new Set();
       for (const a of sortedAirports) {
         if (a.priority < (view.zoom < 3 ? 3 : view.zoom < 8 ? 2 : 1)) continue;
@@ -243,27 +271,33 @@
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
         ctx.strokeStyle = a.priority===3 ? '#8bb6ce' : '#688692'; ctx.stroke();
         if (view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
-          ctx.fillStyle='#a9c5d5'; ctx.font='10px sans-serif'; ctx.fillText(a.code,x+5,y-3);
+          ctx.font='10px "Segoe UI", Tahoma, sans-serif';
+          const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
+          if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
+            labels.push(box);
+            ctx.fillStyle='#a9c5d5';ctx.fillText(a.code,x+5,y-3);
+          }
         }
       }
-      const nodes = elements();
       ctx.beginPath();
-      for (let i=1;i<nodes.length;i++) {
+      for (const leg of track(nodes,view.zoom)) {
         let last;
-        for (const p of R.greatCircle(nodes[i-1],nodes[i])) {
+        for (const p of leg) {
           const point = project(p.lat,p.lon,w,h);
           if (!last || Math.abs(last[0]-point[0])>180*s) ctx.moveTo(...point);
           else ctx.lineTo(...point);
           last = point;
         }
       }
-      ctx.strokeStyle='#9dc4df'; ctx.lineWidth=2; ctx.stroke();
-      nodes.forEach(p => {
-        const [x,y] = project(p.lat,p.lon,w,h);
-        ctx.beginPath(); ctx.arc(x,y,5,0,2*Math.PI);
-        ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3'; ctx.fill();
-        ctx.font='bold 11px sans-serif'; ctx.fillText(p.code || 'WP'+(plan.via.indexOf(p)+1),x+8,y-7);
-      });
+      ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
+      ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
+      ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
+      for(const {p,x,y,label} of nodeLabels) {
+        ctx.beginPath();ctx.arc(x,y,4.3,0,2*Math.PI);
+        ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3';ctx.fill();
+        ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
+        ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
+      }
       const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
       const lengths=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
       const nm=lengths.reduce((best,n)=>n<=100*nmPerPixel?n:best,0.1);
@@ -273,16 +307,22 @@
       const p=cursor || view;
       q('[data-out=coords]').textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
         (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
+      if (zoomMotion) schedule();
     }
     function schedule() { if (!frame && !disposed) frame = requestAnimationFrame(paint); }
     function local(e) { const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]; }
+    function applyZoom(level,motion,w,h) {
+      Object.assign(view,R.centerForZoom(motion.anchor,motion.x*w,motion.y*h,w,h,level),{zoom:level});
+    }
     function zoom(factor, point) {
-      const {w,h}=size(); if (!w || !h) return;
-      const [x,y]=point || [w/2,h/2]; const anchor=unproject(x,y,w,h);
-      view.zoom=Math.min(120,Math.max(1,view.zoom*factor));
-      view.lon=R.wrapLon(anchor.lon-(x-w/2)/scale(w));
-      view.lat=Math.min(88,Math.max(-88,anchor.lat+(y-h/2)/scale(w)));
-      save(); schedule();
+      const {w,h}=size(); if (!w || !h || factor===1 || drag) return;
+      const [x,y]=point || [w/2,h/2];
+      const motion={x:x/w,y:y/h,anchor:unproject(x,y,w,h),
+        target:Math.min(120,Math.max(1,(zoomMotion?.target || view.zoom)*factor))};
+      if (!zoomMotion && motion.target===view.zoom) return;
+      if (reducedMotion?.matches) {zoomMotion=null;applyZoom(motion.target,motion,w,h);save();}
+      else zoomMotion=motion;
+      schedule();
     }
     const sortedAirports = airports.slice().sort((a,b) => b.priority-a.priority || a.code.localeCompare(b.code));
     for (const kind of ['from','to']) {
@@ -369,9 +409,14 @@
     });
     on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(); render(); });
     on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; save(); render(); });
-    on(canvas,'wheel',e => {e.preventDefault();zoom(e.deltaY<0?1.22:1/1.22,local(e));},{passive:false});
+    on(canvas,'wheel',e => {
+      if (!e.deltaY || e.ctrlKey || e.metaKey) return;
+      e.preventDefault(); zoom(R.wheelZoom(e.deltaY,e.deltaMode,size().h),local(e));
+    },{passive:false});
+    if (reducedMotion?.addEventListener) on(reducedMotion,'change',schedule);
     on(canvas,'pointerdown',e => {
       if (e.button!==0 || drag) return;
+      if (zoomMotion) {zoomMotion=null;save();}
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,lat:view.lat,lon:view.lon,moved:false};
       canvas.setPointerCapture?.(e.pointerId);
     });

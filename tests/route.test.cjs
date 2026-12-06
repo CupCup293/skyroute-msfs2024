@@ -148,3 +148,37 @@ test('EFB PLN includes endpoints, tuning, and ordered user positions with DMS ca
   assert.ok(xml.includes("N10° 00' 00.00\", W75° 30' 00.00\""));
   assert.throws(()=>R.toEfbPln({...plan,alt:null}));
 });
+
+test('canvas targets native pixel density up to a bounded allocation',()=>{
+  assert.deepEqual(R.canvasBuffer(640.5,480.25,2.5),{width:1601,height:1200});
+  assert.deepEqual(R.canvasBuffer(500,500,NaN),{width:500,height:500});
+  const large=R.canvasBuffer(7680,4320,3);
+  assert.ok(large.width*large.height<=8500000 && large.width>0);
+});
+test('small wheel inputs have small effects and wheel units are normalized',()=>{
+  assert.equal(R.wheelZoom(0,0,500),1);
+  assert.equal(R.wheelZoom(-3,1,500),R.wheelZoom(-51,0,500));
+  assert.ok(R.wheelZoom(-1,0,500)<R.wheelZoom(-120,0,500));
+  assert.ok(R.wheelZoom(120,0,500)<1);
+});
+test('zoom converges monotonically in both directions and keeps its anchor',()=>{
+  for(const [fromZoom,toZoom] of [[4,16],[100,1]]) {
+    let current=fromZoom;
+    for(let i=0;i<80;i++) {
+      const next=R.approachZoom(current,toZoom,16);
+      assert.ok(toZoom>fromZoom ? current<=next && next<=toZoom : toZoom<=next && next<=current);
+      current=next;
+    }
+    assert.equal(current,toZoom);
+  }
+  const a={lat:52,lon:179.8},w=780,h=440,x=650,y=140,z=13,s=w*z/360;
+  const centered=R.centerForZoom(a,x,y,w,h,z);
+  assert.ok(Math.abs((centered.lat-(y-h/2)/s)-a.lat)<1e-10);
+  assert.ok(Math.abs(R.wrapLon(centered.lon+(x-w/2)/s-a.lon))<1e-10);
+});
+test('curved tracks retain endpoints and sampling stays bounded',()=>{
+  const a={lat:56,lon:-125},b={lat:50,lon:20};
+  const coarse=R.greatCircle(a,b,35),fine=R.greatCircle(a,b,2,300);
+  assert.equal(fine[0],a);assert.equal(fine.at(-1),b);
+  assert.ok(fine.length>coarse.length && fine.length<=301);
+});
