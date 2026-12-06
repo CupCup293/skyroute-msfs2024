@@ -39,8 +39,7 @@ async function verifyEfbBoot() {
   const sdkEvents = [];
   const vm = require('node:vm');
   const host = {
-    Blob, URL, ViewListener: { ViewListener: class {} },
-    RegisterViewListener: () => ({}),
+
     console: { error: (...args) => errors.push(args) },
     setTimeout: fn => queued.push(fn),
     Coherent: { trigger: (...args) => sdkEvents.push(args) }
@@ -50,14 +49,14 @@ async function verifyEfbBoot() {
   compiled.runInContext(realm);
   compiled.runInContext(realm);
   assert.equal(queued.length, 1, 'reloading must not schedule duplicate bootstraps');
-  const DisplayComponent = class {};
-  const subject = value => ({ get: () => value, map: fn => subject(fn(value)), sub() {} });
+  class DisplayComponent { destroy() {} }
   host.msfssdk = {
-    DisplayComponent, AbstractNumberUnitDisplay: DisplayComponent, DefaultUserSettingManager: class {},
-    Subject: { create: subject }, NumberFormatter: { create: () => String },
-    BasicNavAngleUnit: { create: () => ({}) },
-    UnitFamily: new Proxy({}, { get: (_, key) => key }),
-    UnitType: new Proxy({}, { get: (_, key) => ({ name: key }) })
+    DisplayComponent,
+    Subject: { create: value => ({ get: () => value }) },
+    FSComponent: {
+      createRef: () => ({ instance: null }),
+      buildComponent: (component, props) => ({ component, props })
+    }
   };
   host.EFB_API = {
     loadCss: requested => css.push(requested),
@@ -75,12 +74,20 @@ async function verifyEfbBoot() {
   assert.equal(installed.internalName, 'SkyRouteApp');
   assert.equal(installed.name, 'SkyRoute 2024');
   assert.equal(installed.compatibleAircraftModels, undefined);
+  assert.equal(installed.getVersion(), version);
+  assert.equal(installed.getIsSearchable(), true);
+  assert.equal(host.SkyUI, undefined, 'planner assets must not run while registering');
+  assert.equal(host.RegisterViewListener, undefined);
+  assert.equal(host.ViewListener, undefined);
   assert.equal(installed.icon, 'coui://' + contentRoot + 'icon.svg');
   await installed._install({ bus: {} });
   assert.equal(installed.isReady, true);
   assert.deepEqual(css, ['coui://' + contentRoot + 'skyroute.css']);
   assert.deepEqual(sdkEvents, [['EFB_APP_INSTALLED', 'SkyRoute 2024', 'SkyRouteApp']]);
   assert.deepEqual(errors, []);
+  const node = installed.render();
+  assert.equal(typeof node.component, 'function');
+  assert.equal(typeof new node.component(node.props).render, 'function');
 
   const pending = [];
   const failures = [];
