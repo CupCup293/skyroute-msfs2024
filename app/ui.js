@@ -9,6 +9,7 @@
   function domRemove(node){if(node.parentNode)node.parentNode.removeChild(node);}
   function mount(el, {world, bridge, readAircraft:simAircraft, onMapError, labelFont = '"Segoe UI", Tahoma, sans-serif'} = {}) {
     const R = root.SkyRoute;
+    const Waypoints = root.SkyWaypointEdit;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
     const F = root.SkyFuel, C = root.SkyCatalog, A=root.SkyAlternate;
@@ -17,8 +18,7 @@
     const nativeSend=nativeMode&&typeof nativeBridge.sendRoute==='function';
     const canSend=Boolean(bridge||nativeSend);
     const xplaneRead=nativeMode&&typeof nativeBridge.xplanePosition==='function';
-    let xplaneFix=null, flightSource=null,simLinkStatus='not-connected',simPluginVersion='';
-    const flightTrack=xplaneRead?root.SkyFlightTrack?.tracker(R.distance):null;
+    let xplaneFix=null, simLinkStatus='not-connected',simPluginVersion='';
     const readAircraft=typeof simAircraft==='function'?simAircraft:xplaneRead?()=>xplaneFix:null;
     let nativeFiles;
     let alternatePanel;
@@ -56,6 +56,7 @@
     const mapBackground=L.background(world.land,geography);
     const maxZoom = root.SkyRouteNavChrome ? root.SkyNavChrome.maxZoom : 720;
     const {plan,view} = R.readDraft(storage,airportByCode,maxZoom);
+    plan.via=Waypoints.normalizeNames(plan.via);
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
     const history=R.planHistory(plan);
@@ -73,7 +74,7 @@
       if(Number.isFinite(dock?.width))dockWidth=Math.min(520,Math.max(262,dock.width));
       dockHidden=dock?.hidden===true;
     }catch(_){}
-    let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
+    let following=false, dragPreview=null, waypointInput;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false,waypointsExpanded=false;
     let inspecting=false, movingPoint=null, inserting=false;
@@ -91,6 +92,12 @@
           <div class="sky-header-menu-popup">
             <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
             <button data-act="export" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
+          </div>
+        </details>
+        <details class="sky-header-menu" data-view-menu ${typeof nativeBridge?.copyLogs==='function'?'':'hidden'}>
+          <summary>Вид</summary>
+          <div class="sky-header-menu-popup">
+            <button type="button" data-act="copy-logs">Скопировать логи приложения</button>
           </div>
         </details>
         <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
@@ -129,7 +136,6 @@
             <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
             <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
             <button data-act="follow-plane" aria-label="Следить за самолётом" aria-pressed="false" hidden disabled>Слежение</button>
-            <button data-act="ruler" aria-label="Измерить расстояние" aria-pressed="false" title="Измерить расстояние">Линейка</button>
             <button data-act="inspect-map" aria-label="Осмотреть точки маршрута" aria-pressed="false" title="Осмотреть точки маршрута">Точки</button>
             <button data-act="map-menu" aria-label="Действия на карте" title="Открыть меню в центре карты" aria-haspopup="true" aria-expanded="false">Действия</button>
             <details class="sky-connection" data-sim-link ${xplaneRead?'':'hidden'}>
@@ -162,12 +168,6 @@
               </div>
             </details>
           </div>
-          <div class="sky-ruler" data-ruler-panel hidden>
-            <span data-ruler-instruction>Выбери начало на карте</span>
-            <span data-ruler-preview aria-hidden="true"></span>
-            <output data-ruler-result role="status" aria-live="polite"></output>
-            <button data-act="ruler-clear" aria-label="Сбросить замер" disabled>Сбросить</button>
-          </div>
           <div class="sky-point-tools" data-point-tools hidden>
             <span data-point-message role="status" aria-live="polite"></span>
             <button data-act="move-map-point" hidden>Переместить</button>
@@ -184,7 +184,9 @@
             <button data-act="ctx-runways">Показать ВПП</button>
             <button data-act="ctx-add">Добавить точку</button>
             <button data-act="ctx-insert">Вставить точку в участок</button>
-            <button data-act="ctx-ruler">Измерить отсюда</button>
+            <button data-act="ctx-edit-point" hidden>Изменить координаты</button>
+            <button data-act="ctx-move-point" hidden>Переместить точку</button>
+            <button data-act="ctx-delete-point" hidden>Удалить точку</button>
             <button data-act="ctx-close">Закрыть</button>
           </div>
           <p class="sky-status sky-map-status" role="status" aria-live="polite" hidden></p>
@@ -214,7 +216,7 @@
             <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
             <p class="sky-kicker" data-airport-meta></p>
             <canvas class="sky-airport-diagram" aria-label="Схема взлётно-посадочных полос"></canvas>
-            <p class="sky-kicker">Схема для симулятора, не аэронавигационная карта.</p>
+            <p class="sky-kicker">ВПП из офлайн-базы OurAirports. Сцена MSFS может отличаться.</p>
             <div class="sky-actions sky-airport-card-actions">
               <button data-act="airport-card-center">Приблизить аэропорт</button>
               <button data-act="airport-card-from">Вылет</button>
@@ -287,22 +289,6 @@
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
-      <details class="sky-flight-panel" data-flight-panel ${flightTrack?'':'hidden'}>
-        <summary>Трек полёта <small data-flight-source>Симулятор</small></summary>
-        <div class="sky-flight-controls">
-          <label><input type="checkbox" data-show-flight-path checked> Показывать трек на карте</label>
-          <button data-act="clear-track">Сбросить трек</button>
-          <span class="sky-kicker" data-flight-recording></span>
-        </div>
-        <div class="sky-flight-metrics">
-          <span>Путевая <output data-flight-ground>—</output></span>
-          <span>Средняя в воздухе <output data-flight-average>—</output></span>
-          <span>Пройдено <output data-flight-distance>—</output></span>
-          <span>Высота MSL <output data-flight-altitude>—</output></span>
-        </div>
-        <canvas class="sky-flight-profile" aria-label="Высота самолёта и рельеф под пройденным треком"></canvas>
-        <p class="sky-kicker">Голубая линия — высота самолёта. Песочная — рельеф под уже пройденным треком, не впереди.</p>
-      </details>
       `;
     if (root.SkyNavChrome) root.SkyNavChrome.mount(el);
     const q = sel => el.querySelector(sel);
@@ -325,22 +311,13 @@
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
     let airportCard=null,browsedAirport=null,returnFromAirport=null;
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
-      shell:el,storage,onChange(){applyTrackPreferences();drawAirportCard();syncRuler();render();schedule();}
+      shell:el,storage,onChange(){drawAirportCard();render();schedule();}
     });
     const terrain=root.SkyAtlas?.terrain(root,schedule);
     function measure(){
       return root.SkyAppearance?.measurements(appearance?.read().units)||{
         distanceUnit:'NM',speedUnit:'kt',altitudeUnit:'ft',distance:n=>n,speed:n=>n,altitude:n=>n};
     }
-    function applyTrackPreferences(){
-      const settings=appearance?.read();
-      if(!flightTrack||!settings)return;
-      q('[data-show-flight-path]').checked=settings.trackVisible;
-      flightTrack.setRecording(settings.trackRecording);
-      const note=q('[data-flight-recording]');
-      if(note)note.textContent=settings.trackRecording?'Запись включена':'Запись выключена';
-    }
-    applyTrackPreferences();
     function drawAirportCard(){
       if(!airportCard)return;
       const runways=root.SkyRunways?.[airportCard.code]||[];
@@ -432,7 +409,7 @@
       if(message&&!error)statusTimer=root.setTimeout(()=>{if(!disposed)out.hidden=true;},6500);
     }
     function setMode() {
-      q('[data-out=hint]').textContent='Правая кнопка: вылет, прилёт и точки. Зажатое колёсико: двигать карту.';
+      q('[data-out=hint]').textContent='ПКМ: действия с аэропортом или точкой. Зажми ПКМ на точке, чтобы перетащить; колёсико — сдвиг карты.';
     }
     function elements() { return [plan.from,...plan.via,plan.to].filter(Boolean); }
     const number=(n,decimals=1)=>n.toLocaleString('ru-RU',{maximumFractionDigits:decimals});
@@ -536,12 +513,39 @@
       nextMapMode();
       save(); render();
     }
+    function pointName(point){return point?.code||(point?Waypoints.nameFor(point):'');}
+    function smartWaypoint(){return appearance?.read().smartWaypoint!==false;}
+    function coordinateStrings(point){
+      return {lat:point.lat.toFixed(7),lon:point.lon.toFixed(7)};
+    }
+    function selectEditedWaypoint(result){
+      plan.via=result.via;
+      selectedPoint=result.point||plan.from||null;
+      movingPoint=null;inserting=false;
+      save();render();
+    }
+    function moveWaypoint(point,target){
+      const index=plan.via.indexOf(point);
+      if(index<0||pending)return false;
+      try{
+        const result=Waypoints.move(R,plan,index,coordinateStrings(target));
+        selectEditedWaypoint(result);
+        status('Точка '+pointName(result.point)+' перемещена.');
+        return true;
+      }catch(error){status(error.message,true);return false;}
+    }
+    function removeWaypoint(point){
+      const index=plan.via.indexOf(point);
+      if(index<0||pending)return;
+      selectEditedWaypoint(Waypoints.remove(plan,index));
+      status('Точка '+pointName(point)+' удалена. Ctrl+Z отменяет удаление.');
+    }
     function openEditor(index, opener) {
       workbench.show('route');
       editingPoint={index, point:plan.via[index], opener};
       const editor=q('.sky-editor');
       editor.hidden=false;
-      editor.querySelector('legend').textContent=index===plan.via.length?'Новая точка':'Правка WP'+String(index+1).padStart(2,'0');
+      editor.querySelector('legend').textContent=index===plan.via.length?'Новая точка':'Правка '+pointName(plan.via[index]);
       for (const axis of ['lat','lon']) {
         const input=q('[data-coord='+axis+']');
         input.value=plan.via[index] ? String(Number(plan.via[index][axis].toFixed(7))) : '';
@@ -563,9 +567,11 @@
       const coords={lat:q('[data-coord=lat]').value,lon:q('[data-coord=lon]').value};
       try {
         if (point && plan.via[index]!==point) throw Error('Точка переместилась; выбери её снова.');
-        plan.via=R.placeWaypoint(plan,point ? index : plan.via.length,coords);
+        const result=point?Waypoints.move(R,plan,index,coords):
+          Waypoints.insert(R,plan,coords,{smart:smartWaypoint()});
         closeEditor();
-        setMode('via'); status('Координаты сохранены.'); save(); render();
+        workbench.show('route');setMode('via');selectEditedWaypoint(result);
+        status('Координаты '+pointName(result.point)+' сохранены.');
       } catch (e) {
         q('.sky-editor-error').textContent=e.message;
         for (const [axis,limit] of [['lat',90],['lon',180]]) {
@@ -603,7 +609,7 @@
       for(const [name,allowed] of [['selected-edit',idx>=0],['selected-up',idx>0],
         ['selected-down',idx<plan.via.length-1],['selected-remove',idx>=0]]){
         const button=q('[data-act='+name+']');button.hidden=idx<0;
-        button.disabled=!allowed;button.title=idx<0?'':('WP'+String(idx+1).padStart(2,'0'));
+        button.disabled=!allowed;button.title=idx<0?'':(pointName(selectedPoint));
       }
     }
     function render() {
@@ -739,19 +745,12 @@
         for(let i=1;i<line.length;i++)ctx.lineTo(line[i][0],line[i][1]);
       }
     }
-    function rulerText(result){
-      if(!result)return '';
-      const nautical=result.nm.toFixed(result.nm<10?2:1)+' NM';
-      const metric=result.km.toFixed(1)+' км';
-      return (measure().distanceUnit==='км'?metric+' · '+nautical:nautical+' · '+metric)+
-        (result.bearing===null?'':' · '+String(result.bearing).padStart(3,'0')+'° ист.');
-    }
     function syncPointTools(){
       const panel=q('[data-point-tools]');
       panel.hidden=!inspecting;
       q('[data-act=inspect-map]').setAttribute('aria-pressed',String(inspecting));
       const viaIndex=plan.via.indexOf(selectedPoint);
-      const label=selectedPoint?.code||(viaIndex>=0?'WP'+String(viaIndex+1).padStart(2,'0'):'');
+      const label=pointName(selectedPoint);
       q('[data-point-message]').textContent=inserting?'Кликни на участок маршрута':movingPoint?'Выбери новое место для '+label:
         label?'Выбрана точка '+label:'Выбери точку маршрута на карте';
       q('[data-act=move-map-point]').hidden=viaIndex<0||Boolean(movingPoint)||inserting;
@@ -759,86 +758,27 @@
       q('[data-act=insert-map-point]').disabled=plan.via.length>=R.MAX_WAYPOINTS;
       q('[data-act=cancel-map-move]').hidden=!movingPoint&&!inserting;
     }
-    function syncRuler(){
-      const panel=q('[data-ruler-panel]');
-      panel.hidden=!rulerActive;
-      q('[data-act=ruler]').setAttribute('aria-pressed',String(rulerActive));
-      q('[data-act=ruler-clear]').disabled=!rulerStart;
-      q('[data-ruler-instruction]').textContent=rulerEnd?'Нажми на карту для нового замера':
-        rulerStart?'Выбери вторую точку':'Выбери начало на карте';
-      q('[data-ruler-result]').textContent=rulerText(L.rulerStats(rulerStart,rulerEnd,R));
-      q('[data-ruler-preview]').textContent='';
-      schedule();
-    }
-    function resetRuler(){
-      rulerStart=rulerEnd=rulerHover=null;
-      syncRuler();
-    }
-    function addRulerPoint(position){
-      if(!rulerStart||rulerEnd){rulerStart=position;rulerEnd=null;}
-      else rulerEnd=position;
-      rulerHover=null;
-      syncRuler();
-    }
-    function paintRuler(w,h){
-      if(!rulerActive||!rulerStart)return;
-      const end=rulerEnd||rulerHover;
-      const preview=q('[data-ruler-preview]');
-      const text=rulerEnd?'':rulerText(L.rulerStats(rulerStart,end,R));
-      if(preview.textContent!==text)preview.textContent=text;
-      ctx.save();
-      ctx.strokeStyle='#ffcb73';
-      ctx.fillStyle='#ffcb73';
-      if(end){
-        ctx.beginPath();
-        traceMapLine(R.greatCircle(rulerStart,end,30,360),w,h);
-        ctx.lineWidth=2;
-        ctx.setLineDash([6,4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      for(const point of end?[rulerStart,end]:[rulerStart]){
-        const [x,y]=project(point.lat,point.lon,w,h);
-        ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fill();
-      }
-      ctx.restore();
-    }
     function paintRunways(w,h){
       runwayHits=[];
-      if(!layers.runways||view.zoom<55||!root.SkyRunways){
+      if(!layers.runways||view.zoom<55||!root.SkyRunways||!root.SkyAtlas?.drawMapRunway){
         canvas.dataset.visibleRunways='0';return;
       }
       const scale=w*view.zoom/360;
-      ctx.save();
-      ctx.font='600 10px '+labelFont;
+      const theme=mapTheme(),used=[];
       for(const airport of sortedAirports){
         const strips=root.SkyRunways[airport.code];
         if(!Array.isArray(strips))continue;
         const [cx,cy]=project(airport.lat,airport.lon,w,h);
-        // Keep endpoints near the viewport even when the ARP itself is off-screen.
+        // Keep visible runway surfaces even if the airport reference point
+        // is offscreen. Draw from physical endpoints, not threshold marks.
         const margin=Math.max(26,.13*scale);
         if(cx < -margin||cy < -margin||cx > w+margin||cy > h+margin)continue;
-        for(const [a,b,c,d,first,last,width] of strips){
-          const lines=L.wrappedTrack([{lat:a,lon:b},{lat:c,lon:d}],view,w,h,R.wrapLon);
-          for(const [[ax,ay],[bx,by]] of lines){
-            if (Math.max(ay,by)<-4||Math.min(ay,by)>h+4)continue;
-            const length=Math.hypot(bx-ax,by-ay);
-            if(length<2)continue;
-            const widthPx=Math.max(2.5,Math.min(10,width*scale/111320));
-            ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
-            ctx.strokeStyle='#10171c';ctx.lineWidth=widthPx+2;ctx.stroke();
-            ctx.strokeStyle='#c3ced4';ctx.lineWidth=widthPx;ctx.stroke();
-            if(length>=19){
-              ctx.fillStyle='#e3ecee';ctx.strokeStyle='#10171c';ctx.lineWidth=2.5;
-              const dx=(bx-ax)/length*6,dy=(by-ay)/length*6;
-              if(first){ctx.strokeText(first,ax-dx,ay-dy-3);ctx.fillText(first,ax-dx,ay-dy-3);}
-              if(last){ctx.strokeText(last,bx+dx,by+dy-3);ctx.fillText(last,bx+dx,by+dy-3);}
-            }
-            runwayHits.push({airport,ax,ay,bx,by});
+        for(const strip of strips){
+          for(const runway of root.SkyAtlas.drawMapRunway(ctx,strip,view,w,h,{theme,font:labelFont,used})){
+            runwayHits.push({airport,...runway});
           }
         }
       }
-      ctx.restore();
       canvas.dataset.visibleRunways=String(runwayHits.length);
     }
     function updateSimBadge(w,h){
@@ -869,35 +809,19 @@
       if(help.textContent!==detail)help.textContent=detail;
       center.disabled=!aircraftFix;
     }
-    function drawRecordedTrack(w,h,light){
-      if(!flightTrack||!q('[data-show-flight-path]').checked)return;
-      const points=flightTrack.points();
-      if(points.length<2)return;
+    function paintWaypointPreview(w,h){
+      const point=dragPreview?.point,target=dragPreview?.target;
+      if(!point||!target)return;
+      const nodes=elements(),i=nodes.indexOf(point);
+      if(i<0)return;
       ctx.save();ctx.beginPath();
-      let start=0;
-      for(let i=1;i<=points.length;i++){
-        if(i===points.length||points[i].section!==points[start].section){
-          if(i-start>1)traceMapLine(points.slice(start,i),w,h);
-          start=i;
-        }
-      }
-      ctx.strokeStyle=light?'#096e63':'#72d5bd';
-      ctx.lineWidth=1.6;ctx.setLineDash([4,3]);ctx.stroke();ctx.restore();
-    }
-    function drawFlightPanel(){
-      if(!flightTrack)return;
-      const panel=q('[data-flight-panel]');
-      if(!panel.open)return;
-      const stats=flightTrack.stats();
-      q('[data-flight-source]').textContent=xplaneFix?.source||'Симулятор';
-      const write=(key,value,suffix)=>{q('[data-flight-'+key+']').textContent=Number.isFinite(value)?Math.round(value)+suffix:'—';};
-      const units=measure();
-      const adapt=(value,convert)=>Number.isFinite(value)?convert(value):null;
-      write('ground',adapt(stats.groundKt,units.speed),' '+units.speedUnit);
-      write('average',adapt(stats.averageKt,units.speed),' '+units.speedUnit);
-      write('altitude',adapt(stats.altitudeFt,units.altitude),' '+units.altitudeUnit);
-      q('[data-flight-distance]').textContent=units.distance(stats.distanceNm).toFixed(1)+' '+units.distanceUnit;
-      root.SkyFlightTrack.profile(q('.sky-flight-profile'),flightTrack.points(),{light:appearance?.theme()==='light',measure:units});
+      if(nodes[i-1])traceMapLine(R.greatCircle(nodes[i-1],target,10),w,h);
+      if(nodes[i+1])traceMapLine(R.greatCircle(target,nodes[i+1],10),w,h);
+      ctx.strokeStyle='#e7aa65';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.stroke();
+      ctx.setLineDash([]);
+      const [x,y]=project(target.lat,target.lon,w,h);
+      ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
     }
     function paint(now) {
       frame = 0;
@@ -940,7 +864,7 @@
       const labels=[];
       const nodeLabels = nodes.map(p=>{
         const [x,y]=project(p.lat,p.lon,w,h);
-        return {p,x,y,label:p.code || 'WP'+String(plan.via.indexOf(p)+1).padStart(2,'0')};
+        return {p,x,y,label:pointName(p)};
       });
       const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
       ctx.font='600 11px '+labelFont;
@@ -971,7 +895,6 @@
       }
       if(q('[data-map-layers]').open)layerPanel.markers(markers.length);
       paintRunways(w,h);
-      drawRecordedTrack(w,h,light);
       ctx.beginPath();
       for (const leg of track(nodes,view.zoom)) traceMapLine(leg,w,h);
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
@@ -988,7 +911,6 @@
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
         ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
       }
-      paintRuler(w,h);
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);
         if(x>=0&&x<=w&&y>=0&&y<=h){
@@ -1006,6 +928,7 @@
           ctx.restore();
         }
       }
+      paintWaypointPreview(w,h);
       const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
       const lengths=[0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
       const units=measure(),perPixel=units.distance(nmPerPixel);
@@ -1018,7 +941,7 @@
         coordsReadout.textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
           (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
       }
-      updateSimBadge(w,h);drawFlightPanel();
+      updateSimBadge(w,h);
       if (zoomMotion) schedule();
     }
     function schedule() {
@@ -1106,16 +1029,29 @@
       onPick(airport){browsedAirport=airport;openAirportSearch(false,{focus:false});showAirportCard(airport,{fromSearch:true});},
       onEditing(){}
     });
-    const filesMenu=q('[data-file-menu]');
+    const filesMenu=q('[data-file-menu]'),viewMenu=q('[data-view-menu]');
+    on(viewMenu,'toggle',()=>{if(viewMenu.open)filesMenu.open=false;});
+    on(filesMenu,'toggle',()=>{if(filesMenu.open)viewMenu.open=false;});
     on(filesMenu,'click',event=>{if(event.target?.tagName==='BUTTON')filesMenu.open=false;});
     on(el,'keydown',event=>{
       if(event.key==='F4'||(event.ctrlKey||event.metaKey)&&!event.altKey&&event.key.toLowerCase()==='k'){
         event.preventDefault();openAirportSearch(true);return;
       }
       if(event.key==='Escape'&&!browseHost.hidden){event.preventDefault();openAirportSearch(false);}
-      else if(event.key==='Escape'&&filesMenu.open){event.preventDefault();filesMenu.open=false;filesMenu.querySelector('summary').focus();}
+      else if(event.key==='Escape'&&(filesMenu.open||viewMenu.open)){
+        const menu=filesMenu.open?filesMenu:viewMenu;
+        event.preventDefault();menu.open=false;menu.querySelector('summary').focus();
+      }
     });
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
+    action('copy-logs',async()=>{
+      try{
+        const result=await nativeBridge.copyLogs();
+        if(result?.status!=='ok')throw Error('Не удалось скопировать журнал.');
+        status('Логи SkyRoute скопированы.');
+      }catch(error){status(error.message,true);}
+      finally{viewMenu.open=false;viewMenu.querySelector('summary').focus({preventScroll:true});}
+    });
     applyDock();
     action('dock-toggle',()=>{dockHidden=!dockHidden;applyDock(true);});
     let dragDock=null;
@@ -1157,13 +1093,7 @@
     });
     action('selected-up',()=>{const i=plan.via.indexOf(selectedPoint);if(i>0)swap(i,-1);});
     action('selected-down',()=>{const i=plan.via.indexOf(selectedPoint);if(i>=0&&i<plan.via.length-1)swap(i,1);});
-    action('selected-remove',()=>{
-      const index=plan.via.indexOf(selectedPoint);
-      if(index<0)return;
-      closeEditor(false);plan.via.splice(index,1);
-      selectedPoint=plan.via[index]||plan.via[index-1]||plan.from;
-      save();render();
-    });
+    action('selected-remove',()=>removeWaypoint(selectedPoint));
     action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
     action('map-fit',fit);
     action('map-menu',()=>{
@@ -1196,15 +1126,6 @@
       q('[data-act=appearance]').setAttribute('aria-expanded',String(!tray.hidden));
     });
     action('ctx-airport',()=>{const airport=mapMenuTarget?.airport;closeMapMenu();if(airport)showAirportCard(airport);});
-    on(q('[data-flight-panel]'),'toggle',event=>{
-      el.dataset.flightExpanded=String(event.currentTarget.open);
-      schedule();
-    });
-    on(q('[data-show-flight-path]'),'change',event=>{
-      if(appearance)appearance.update({trackVisible:event.target.checked});
-      else schedule();
-    });
-    action('clear-track',()=>{flightTrack?.reset();drawFlightPanel();schedule();});
     function closeAirportCard(){
       airportCard=null;q('[data-airport-card]').hidden=true;
       const back=returnFromAirport;returnFromAirport=null;
@@ -1227,7 +1148,7 @@
     action('airport-card-from',()=>{if(airportCard)setAirport('from',airportCard);});
     action('airport-card-to',()=>{if(airportCard)setAirport('to',airportCard);});
     on(canvas,'dblclick',event=>{
-      if(rulerActive||inspecting||event.button!==0)return;
+      if(inspecting||event.button!==0)return;
       const rect=canvas.getBoundingClientRect(),airport=targetAirport(event.clientX-rect.left,event.clientY-rect.top);
       if(!airport)return;
       event.preventDefault();showAirportCard(airport);zoomToAirport(airport);
@@ -1239,50 +1160,56 @@
     });
     function mapAdd(insert){
       const target=mapMenuTarget;closeMapMenu();
-      if(!target||insert&&!target.leg)return;
+      if(!target||pending||insert&&!target.leg)return;
       try{
         const point=insert?unproject(target.leg.x,target.leg.y,size().w,size().h):target.position;
-        const coords={lat:point.lat.toFixed(7),lon:point.lon.toFixed(7)};
-        const index=insert?target.leg.index:plan.via.length;
-        plan.via=insert?R.insertWaypoint(plan,index,coords):R.placeWaypoint(plan,index,coords);
-        selectedPoint=plan.via[index];
-        workbench.show('route');save();render();status('Точка добавлена в маршрут.');
+        const result=Waypoints.insert(R,plan,coordinateStrings(point),{
+          smart:smartWaypoint(),index:insert?target.leg.index:undefined
+        });
+        workbench.show('route');selectEditedWaypoint(result);
+        status('Добавлена точка '+pointName(result.point)+'.');
       }catch(error){status(error.message,true);}
     }
     action('ctx-add',()=>mapAdd(false));
     action('ctx-insert',()=>mapAdd(true));
-    action('ctx-ruler',()=>{
-      const point=mapMenuTarget?.position;closeMapMenu();
-      if(!point)return;
-      inspecting=false;movingPoint=null;inserting=false;syncPointTools();
-      rulerActive=true;rulerStart=point;rulerEnd=rulerHover=null;syncRuler();
-      canvas.focus({preventScroll:true});
+    action('ctx-edit-point',()=>{
+      const point=mapMenuTarget?.waypoint;closeMapMenu();
+      const index=plan.via.indexOf(point);
+      if(index>=0&&!pending)openEditor(index,canvas);
     });
-    on(canvas,'contextmenu',event=>{
-      event.preventDefault();
-      const bounds=canvas.getBoundingClientRect();
-      openMapMenu(event.clientX-bounds.left,event.clientY-bounds.top);
+    action('ctx-move-point',()=>{
+      const point=mapMenuTarget?.waypoint;closeMapMenu();
+      if(!plan.via.includes(point)||pending)return;
+      selectedPoint=movingPoint=point;inserting=false;inspecting=true;
+      if(following)setFollowing(false);
+      canvas.focus({preventScroll:true});render();
+    });
+    action('ctx-delete-point',()=>{
+      const point=mapMenuTarget?.waypoint;closeMapMenu(true);
+      removeWaypoint(point);
     });
     on(el,'keydown',event=>{
-      if(event.key==='Escape'&&mapMenuTarget){event.preventDefault();closeMapMenu(true);}
+      if(event.key==='Escape'&&mapMenuTarget){event.preventDefault();closeMapMenu(true);return;}
       if(event.target===canvas&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){
         event.preventDefault();const {w,h}=size();openMapMenu(w/2,h/2);
       }
+    });
+    on(q('[data-map-menu]'),'keydown',event=>{
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+      const buttons=Array.from(q('[data-map-menu]').querySelectorAll('button:not([hidden]):not(:disabled)'));
+      if(!buttons.length)return;
+      const current=buttons.indexOf(el.ownerDocument.activeElement);
+      const n=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+        (current+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+      event.preventDefault();buttons[n].focus({preventScroll:true});
     });
     on(el.ownerDocument,'pointerdown',event=>{
       if(mapMenuTarget&&!q('[data-map-menu]').contains(event.target)&&!q('[data-act=map-menu]').contains(event.target))
         closeMapMenu();
     },true);
-    action('ruler',()=>{
-      rulerActive=!rulerActive;
-      if(rulerActive){inspecting=false;movingPoint=null;inserting=false;syncPointTools();}
-      resetRuler();
-      if(rulerActive)canvas.focus({preventScroll:true});
-    });
-    action('ruler-clear',resetRuler);
     action('inspect-map',()=>{
       inspecting=!inspecting;movingPoint=null;inserting=false;
-      if(inspecting){rulerActive=false;resetRuler();canvas.focus({preventScroll:true});}
+      if(inspecting)canvas.focus({preventScroll:true});
       syncPointTools();
     });
     action('move-map-point',()=>{
@@ -1323,6 +1250,9 @@
     });
     action('follow-plane',()=>{if(aircraftFix)setFollowing(!following);});
     on(canvas,'keydown',event=>{
+      if(event.key==='Delete'&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&plan.via.includes(selectedPoint)){
+        event.preventDefault();removeWaypoint(selectedPoint);return;
+      }
       if(event.key==='Escape'&&inspecting){
         event.preventDefault();
         if(movingPoint||inserting){movingPoint=null;inserting=false;}
@@ -1330,9 +1260,6 @@
         syncPointTools();
         return;
       }
-      if(!rulerActive||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
-      if(event.key==='Escape'){event.preventDefault();rulerActive=false;resetRuler();}
-      if(event.key==='Enter'){event.preventDefault();addRulerPoint({lat:view.lat,lon:view.lon});}
     });
     action('ownship',()=>{if(aircraftFix)revealPoint(aircraftFix);});
     action('sim-center',()=>{if(aircraftFix){q('[data-sim-link]').open=false;revealPoint(aircraftFix);}});
@@ -1397,7 +1324,7 @@
             const restored=C.openRoute(R,entry.value,airportByCode);
             closeEditor(false);editingAirport=null;zoomMotion=null;
             delete plan.alternate;
-            Object.assign(plan,restored.plan);Object.assign(view,restored.view);
+            Object.assign(plan,restored.plan,{via:Waypoints.normalizeNames(restored.plan.via)});Object.assign(view,restored.view);
             alternatePanel.sync();syncAirports();nextMapMode();
             q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
             save();
@@ -1499,7 +1426,7 @@
       const imported=plnCandidate;
       clearPln();closeEditor(false);editingAirport=null;zoomMotion=null;
       delete plan.alternate;delete plan.arrivalRunway;
-      Object.assign(plan,imported.plan);
+      Object.assign(plan,imported.plan,{via:Waypoints.normalizeNames(imported.plan.via)});
       alternatePanel.sync();syncAirports();nextMapMode();
       q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
       workbench.show('route');diagnostic.mark('file','local','fileRead');
@@ -1635,6 +1562,7 @@
       if (!canSend || pending) return;
       workbench.show('simulator');
       const trace=diagnostic.start('route');
+      diagnostic.routeResult(null);
       const snapshot={...plan,via:plan.via.slice()};
       lastTransmission={stamp:routeStamp(snapshot),label:'Передаю в MSFS…'};
       pending=true;render();
@@ -1642,6 +1570,7 @@
         status(nativeSend?'Ожидаю плагин MSFS…':'Подключаюсь к MSFS…');
         const result=nativeSend?await nativeBridge.sendRoute(snapshot):
           await bridge.send(snapshot,message=>{if(!disposed)status(message);});
+        if(!disposed&&result?.diagnostic)diagnostic.routeResult(result.diagnostic);
         if(result?.state==='error'||!result?.state)throw Error(result?.message||'Канал отправки недоступен.');
         if(!disposed){
           const ok=result.state==='broadcast'||result.state==='avionics-returned';
@@ -1650,7 +1579,10 @@
           status(result.message,!ok);
         }
       } catch (e) {
-        if(!disposed){lastTransmission.label='Передача не подтверждена';diagnostic.finish(trace,'blocked','unknown');status(e.message||String(e),true);}
+        if(!disposed){
+          if(e.diagnostic)diagnostic.routeResult(e.diagnostic);
+          lastTransmission.label='Передача не подтверждена';diagnostic.finish(trace,'blocked','unknown');status(e.message||String(e),true);
+        }
       }
       finally { pending=false; if (!disposed) render(); }
     });
@@ -1673,8 +1605,7 @@
     }
     function mapHover(item){
       cursor=item?.world||null;
-      if(rulerActive)rulerHover=cursor;
-      const a=item&&!rulerActive?nearestAirport(item.point.x,item.point.y,12):null;
+      const a=item?nearestAirport(item.point.x,item.point.y,12):null;
       const tag=q('[data-map-hover]');
       const code=q('[data-map-code]');
       const name=q('[data-map-airport]');
@@ -1691,23 +1622,13 @@
         if(!hit){status('Кликни ближе к линии маршрута.',true);return;}
         const target=unproject(hit.x,hit.y,w,h);
         try{
-          plan.via=R.insertWaypoint(plan,hit.index,{lat:target.lat.toFixed(7),lon:target.lon.toFixed(7)});
-          selectedPoint=plan.via[hit.index];inserting=false;
-          save();render();status('Точка вставлена в маршрут.');
+          selectEditedWaypoint(Waypoints.insert(R,plan,coordinateStrings(target),{index:hit.index}));
+          status('Точка вставлена в маршрут.');
         }catch(error){status(error.message,true);}
         return;
       }
       if(movingPoint){
-        const index=plan.via.indexOf(movingPoint);
-        if(index<0){movingPoint=null;syncPointTools();return;}
-        const target=unproject(x,y,w,h);
-        try{
-          plan.via=R.placeWaypoint(plan,index,{lat:target.lat.toFixed(7),lon:target.lon.toFixed(7)});
-          selectedPoint=plan.via[index];
-          movingPoint=null;
-          status('Точка WP'+String(index+1).padStart(2,'0')+' перемещена.');
-          save();render();
-        }catch(error){status(error.message,true);}
+        moveWaypoint(movingPoint,unproject(x,y,w,h));
         return;
       }
       let nearest=null,best=15;
@@ -1718,6 +1639,15 @@
       }
       selectedPoint=nearest;
       render();
+    }
+    function waypointAt({x,y,w,h}){
+      let point=null,best=14;
+      for(const item of plan.via){
+        const [px,py]=project(item.lat,item.lon,w,h);
+        const delta=Math.hypot(x-px,y-py);
+        if(delta<best){point=item;best=delta;}
+      }
+      return point;
     }
     function targetAirport(x,y){
       const center=nearestAirport(x,y,17);
@@ -1741,27 +1671,31 @@
       const {w,h}=size();
       if(w<2||h<2)return;
       const menu=q('[data-map-menu]'),box={x,y,w,h};
-      const airport=targetAirport(x,y),position=unproject(x,y,w,h);
-      const leg=plan.from&&plan.to?L.nearestLeg(track(elements(),view.zoom),view,box,R.wrapLon):null;
-      mapMenuTarget={airport,position,leg};
+      const waypoint=waypointAt(box);
+      const airport=waypoint?null:targetAirport(x,y),position=unproject(x,y,w,h);
+      const leg=!waypoint&&plan.from&&plan.to?L.nearestLeg(track(elements(),view.zoom),view,box,R.wrapLon):null;
+      mapMenuTarget={airport,waypoint,position,leg};
       q('[data-act=map-menu]').setAttribute('aria-expanded','true');
-      q('[data-map-menu-title]').textContent=airport?airport.code+' · '+airport.name:
+      q('[data-map-menu-title]').textContent=waypoint?pointName(waypoint):airport?airport.code+' · '+airport.name:
         position.lat.toFixed(3)+'° / '+position.lon.toFixed(3)+'°';
       for(const action of ['departure','destination','alternate','airport','runways']){
         q('[data-act=ctx-'+action+']').hidden=!airport;
       }
       q('[data-act=ctx-alternate]').disabled=airport?.code===plan.to?.code;
       q('[data-act=ctx-runways]').disabled=!root.SkyRunways?.[airport?.code]?.length;
-      q('[data-act=ctx-add]').disabled=plan.via.length>=R.MAX_WAYPOINTS;
+      for(const act of ['edit','move','delete']){
+        const button=q('[data-act=ctx-'+act+'-point]');button.hidden=!waypoint;button.disabled=pending;
+      }
+      q('[data-act=ctx-add]').hidden=Boolean(waypoint);
+      q('[data-act=ctx-add]').disabled=pending||plan.via.length>=R.MAX_WAYPOINTS;
       q('[data-act=ctx-insert]').hidden=!leg;
-      q('[data-act=ctx-insert]').disabled=plan.via.length>=R.MAX_WAYPOINTS;
+      q('[data-act=ctx-insert]').disabled=pending||plan.via.length>=R.MAX_WAYPOINTS;
       menu.hidden=false;
       menu.style.left=Math.max(3,Math.min(x+4,w-menu.offsetWidth-5))+'px';
       menu.style.top=Math.max(3,Math.min(y+4,h-menu.offsetHeight-5))+'px';
       menu.querySelector('button:not([hidden]):not(:disabled)')?.focus({preventScroll:true});
     }
     function mapTap(hit){
-      if(rulerActive){addRulerPoint(unproject(hit.x,hit.y,hit.w,hit.h));return;}
       if(inspecting){inspectTap(hit);return;}
       let point=null,best=15;
       for(const item of elements()){
@@ -1775,6 +1709,24 @@
         if(airport)showAirportCard(airport);
       }
     }
+    waypointInput=root.SkyWaypointInput.mount(canvas,{
+      hit:hit=>!pending&&!mapInput?.busy()?waypointAt(hit):null,
+      begin(point){
+        closeMapMenu();if(following)setFollowing(false);
+        if(zoomMotion){zoomMotion=null;save();}
+        selectedPoint=point;movingPoint=null;inserting=false;
+      },
+      preview(point,hit){
+        dragPreview=hit?{point,target:unproject(hit.x,hit.y,hit.w,hit.h)}:null;
+        schedule();
+      },
+      commit(point,hit){
+        dragPreview=null;
+        if(!moveWaypoint(point,unproject(hit.x,hit.y,hit.w,hit.h)))schedule();
+      },
+      cancel(){dragPreview=null;schedule();},
+      menu(hit){openMapMenu(hit.x,hit.y);}
+    });
     mapInput=root.SkyMapInput.mount(canvas,{
       toWorld:unproject,
       centerOn:R.centerForZoom,
@@ -1788,7 +1740,7 @@
       interruptZoom(){
         if(zoomMotion){zoomMotion=null;save();}
       },
-      hover:mapHover,tap:mapTap,zoom,fit
+      hover:mapHover,tap:mapTap,zoom(factor,point){if(!waypointInput.busy())zoom(factor,point);},fit
     });
     if(reducedMotion?.addEventListener)on(reducedMotion,'change',schedule);
     if (typeof ResizeObserver==='function') {
@@ -1836,9 +1788,7 @@
         }catch(_){xplaneFix=null;}
         finally{reading=false;}
         if(!disposed){
-          if(xplaneFix?.source&&flightSource&&xplaneFix.source!==flightSource)flightTrack?.reset();
-          if(xplaneFix?.source)flightSource=xplaneFix.source;
-          flightTrack?.feed(xplaneFix,Date.now());refreshAircraft();schedule();
+          refreshAircraft();schedule();
         }
       }
       if(xplaneRead){
@@ -1852,7 +1802,7 @@
     return () => {
       disposed=true;if(statusTimer)root.clearTimeout(statusTimer);bridge?.dispose?.();fuelService?.dispose?.();
       browseController?.dispose();appearance?.dispose();terrain?.dispose?.();
-      mapInput?.dispose();workbench.dispose();routeReview.dispose();layerPanel.dispose();
+      waypointInput?.dispose();mapInput?.dispose();workbench.dispose();routeReview.dispose();layerPanel.dispose();
       alternatePanel?.dispose();nativeFiles?.dispose();
       for(const search of airportSearches.values())search.dispose();
       if(frame)cancelAnimationFrame(frame);cleanups.forEach(fn=>fn());

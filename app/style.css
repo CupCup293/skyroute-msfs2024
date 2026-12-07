@@ -611,3 +611,12 @@ body:has(#skyroute){margin:0;background:#111619}
   .sky-header-actions,.sky-header-history{gap:4px}
 }
 .sky-airport-card:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+.sky-map>canvas[data-waypoint-drag=true]{cursor:grabbing}
+.sky-shell .sky-map-context [data-act=ctx-delete-point]:not(:disabled){color:#e39284}
+.sky-shell[data-sky-theme=light] .sky-map-context [data-act=ctx-delete-point]:not(:disabled){color:#8a3525}
+
+.sky-route-diagnostic{padding:7px 0;border-top:1px solid var(--soft-line)}
+.sky-route-diagnostic h3{margin:0 0 3px}
+.sky-route-diagnostic p{margin:4px 0;overflow-wrap:anywhere}
+.sky-route-diagnostic dd{font-variant-numeric:tabular-nums}

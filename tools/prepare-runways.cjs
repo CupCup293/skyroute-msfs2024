@@ -24,11 +24,24 @@ function csv(text){
 function compact(text,codes){
   const [header,...rows]=csv(text.replace(/^\uFEFF/,''));
   const keys=['airport_ident','closed','width_ft','le_ident','le_latitude_deg','le_longitude_deg',
-    'he_ident','he_latitude_deg','he_longitude_deg'];
+    'he_ident','he_latitude_deg','he_longitude_deg','length_ft','surface','lighted',
+    'le_heading_degT','he_heading_degT','le_displaced_threshold_ft','he_displaced_threshold_ft'];
   const offsets=Object.fromEntries(keys.map(key=>[key,header?.indexOf(key)??-1]));
   if(keys.some(key=>offsets[key]<0))throw Error('OurAirports runway schema changed');
   const cleanLabel=s=>/^[0-9]{1,2}[LRC]?$/i.test(s)?s.toUpperCase():'';
   const coord=(s,max)=>s?.trim()&&Number.isFinite(+s)&&Math.abs(+s)<=max?Math.round(+s*1e6)/1e6:null;
+  const metres=(s,limit)=>s?.trim()&&Number.isFinite(+s)&&+s>0&&+s*.3048<=limit?Math.round(+s*.3048):0;
+  const heading=s=>s?.trim()&&Number.isFinite(+s)&&+s>=0&&+s<=360?Math.round(+s)%360:null;
+  function surface(s){
+    const type=(s||'').trim().toUpperCase();
+    if(/^(CON|CEMENT)/.test(type))return 'C';
+    if(/^(ASP|BITUM|TARMAC|MACADAM)/.test(type))return 'A';
+    if(/^(GRS|GRASS|TURF|SOD)/.test(type))return 'G';
+    if(/^(GRE|GRV|GRAVEL|GVL|SAND|DIR|EARTH|GROUND|SOIL|CLAY|CORAL)/.test(type))return 'D';
+    if(/^(WATER|SEA|LAKE)/.test(type))return 'W';
+    if(/^(ICE|SNOW)/.test(type))return 'I';
+    return '';
+  }
   const result=Object.create(null);
   for(const row of rows){
     const val=key=>row[offsets[key]];
@@ -37,9 +50,15 @@ function compact(text,codes){
     const a=coord(val('le_latitude_deg'),90), b=coord(val('le_longitude_deg'),180);
     const c=coord(val('he_latitude_deg'),90), d=coord(val('he_longitude_deg'),180);
     if([a,b,c,d].some(v=>v===null)||(a===c&&b===d))continue;
-    const w=Number(val('width_ft'));
+    // Keep indexes 0–6 stable for older runway consumers. Optional metadata
+    // describes the same surface; it never replaces its surveyed endpoints.
+    const extra=[surface(val('surface')),metres(val('length_ft'),20000),
+      metres(val('le_displaced_threshold_ft'),5000),metres(val('he_displaced_threshold_ft'),5000),
+      heading(val('le_heading_degT')),heading(val('he_heading_degT')),val('lighted')==='1'?1:0];
+    const empty=['',0,0,0,null,null,0];
+    while(extra.length&&extra[extra.length-1]===empty[extra.length-1])extra.pop();
     (result[code]||(result[code]=[])).push([a,b,c,d,cleanLabel(val('le_ident')),
-      cleanLabel(val('he_ident')),Number.isFinite(w)&&w>0?Math.round(w*0.3048):0]);
+      cleanLabel(val('he_ident')),metres(val('width_ft'),450),...extra]);
   }
   return result;
 }

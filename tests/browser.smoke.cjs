@@ -21,7 +21,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     const url=pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href;
     await page.goto(url);
     assert.equal(await page.locator('#skyroute').getAttribute('data-nav-chrome'),'true');
-    assert.equal(await page.getByRole('group',{name:'Инструменты карты'}).locator('[data-slot=button]').count(),3);
+    assert.equal(await page.getByRole('group',{name:'Инструменты карты'}).locator('[data-slot=button]').count(),2);
     const tabs=page.getByRole('tablist',{name:'Разделы SkyRoute'});
     const tab=name=>tabs.getByRole('tab',{name,exact:true});
     const capture=async (name,file)=>{
@@ -72,8 +72,8 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.getByRole('button',{name:'Убрать запасной',exact:true}).click();
     assert.equal(await page.locator('[data-brief=fuel]').textContent(),fuelBeforeAlternate);
     const selector=page.getByRole('combobox',{name:'Самолёт',exact:true});
-    await page.getByRole('button',{name:'Показать детали WP01',exact:true}).click();
-    assert.match(await page.locator('.sky-leg-inspector-title').textContent(),/EPWA → WP01/);
+    await page.getByRole('button',{name:/^Показать детали [NS]\d/}).click();
+    assert.match(await page.locator('.sky-leg-inspector-title').textContent(),/EPWA → [NS]\d/);
     await page.getByRole('button',{name:'На карте',exact:true}).click();
     const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('skyroute.route.v1')).view);
     const beforePan=(await snapshot()).lon;
@@ -187,7 +187,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await capture('Самолёт','02-aircraft.png');
     if(process.env.SKYROUTE_SCREENSHOTS_DIR){
       await tab('Маршрут').click();
-      await page.getByRole('button',{name:'Показать детали WP01',exact:true}).click();
+      await page.getByRole('button',{name:/^Показать детали [NS]\d/}).click();
       await capture('Маршрут','01-route.png');
     }
     await tab('MSFS').click();
@@ -237,5 +237,69 @@ test('desktop map keeps neutral colors and the extended zoom after restart',{tim
     }
     await canvas.press('Home');
     assert.ok((await level())<=28);
+  } finally { await browser.close(); }
+});
+
+test('right-drag edits one point, while right click edits or deletes from the map',{timeout:30000},async()=>{
+  const browser=await chromium.launch({
+    executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:process.env.CHROMIUM_PATH?['--disable-dev-shm-usage']:[]
+  });
+  try {
+    const page=await browser.newPage({viewport:{width:1180,height:800},offline:true,reducedMotion:'reduce'});
+    const url=pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href;
+    await page.goto(url);
+    const canvas=page.locator('.sky-map > canvas');
+    await canvas.waitFor();
+    assert.equal(await page.locator('[data-flight-panel],[data-act=ruler]').count(),0);
+    for(const [role,id] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      await page.getByRole('combobox',{name:role,exact:true}).fill(id);
+      await page.getByRole('combobox',{name:role,exact:true}).press('Enter');
+    }
+    const add=async(lat,lon)=>{
+      await page.getByRole('button',{name:'Ввести координаты…',exact:true}).click();
+      await page.locator('[data-coord=lat]').fill(lat);
+      await page.locator('[data-coord=lon]').fill(lon);
+      await page.getByRole('button',{name:'Готово',exact:true}).click();
+    };
+    const plan=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('skyroute.route.v1')));
+    await add('51.20','20.40');
+    const first=await plan();
+    await add('51.70','20.80');
+    const inserted=await plan();
+    assert.equal(inserted.via[0].lat,51.7);
+    assert.equal(inserted.via[1].name,first.via[0].name);
+    const firstName=inserted.via[0].name;
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
+    const locate=()=>canvas.evaluate(el=>{
+      const s=JSON.parse(localStorage.getItem('skyroute.route.v1'));
+      const point=s.via[0],r=el.getBoundingClientRect();
+      const scale=r.width*s.view.zoom/360;
+      return {x:r.x+r.width/2+window.SkyRoute.wrapLon(point.lon-s.view.lon)*scale,
+        y:r.y+r.height/2+(s.view.lat-point.lat)*scale};
+    });
+    let pos=await locate();
+    await page.mouse.move(pos.x,pos.y);
+    await page.mouse.down({button:'right'});
+    await page.mouse.move(pos.x+25,pos.y-22,{steps:5});
+    assert.equal((await plan()).via[0].lat,51.7,'drag preview must not save');
+    await page.mouse.up({button:'right'});
+    assert.notEqual((await plan()).via[0].lat,51.7);
+    assert.equal((await plan()).via[0].name,firstName);
+    await page.reload();
+    await canvas.waitFor();
+    assert.equal((await plan()).via[0].name,firstName);
+    pos=await locate();
+    await page.mouse.click(pos.x,pos.y,{button:'right'});
+    await page.getByRole('button',{name:'Изменить координаты',exact:true}).click();
+    await page.locator('[data-coord=lat]').fill('51.69');
+    await page.getByRole('button',{name:'Готово',exact:true}).click();
+    assert.equal((await plan()).via[0].name,firstName);
+    pos=await locate();
+    await page.mouse.click(pos.x,pos.y,{button:'right'});
+    await page.getByRole('button',{name:'Удалить точку',exact:true}).click();
+    assert.equal((await plan()).via.length,1);
+    await page.getByRole('button',{name:'Отменить правку маршрута',exact:true}).click();
+    assert.equal((await plan()).via[0].name,firstName);
   } finally { await browser.close(); }
 });

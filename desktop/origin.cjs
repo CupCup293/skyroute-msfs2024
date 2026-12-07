@@ -21,7 +21,7 @@ const assets=new Map([
 ]);
 
 for(const name of [
-  'route','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','flight-track','appearance','settings-window',
+  'route','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','waypoint-edit','waypoint-input','appearance','settings-window',
   'diagnostics','route-review','airport-search','desktop-ui','alternate','desktop-chrome.generated','nav-chrome','ui','preview'
 ]){
   assets.set('/app/'+name+'.js','application/javascript; charset=utf-8');

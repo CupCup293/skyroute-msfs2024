@@ -7,7 +7,7 @@
   function label(plan,node,index){
     if(node.code)return node.code;
     const i=plan.via.indexOf(node);
-    return 'WP'+String((i<0?index:i)+1).padStart(2,'0');
+    return root.SkyWaypointEdit?.nameFor(node)||'WP'+String((i<0?index:i)+1).padStart(2,'0');
   }
   function summarize(R,plan){
     const points=[plan.from,...plan.via,plan.to].filter(Boolean);

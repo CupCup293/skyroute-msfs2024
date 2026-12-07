@@ -48,26 +48,175 @@
       }
     };
   }
+
+  const METRES=111320;
+  const surfaces={
+    A:{dark:'#5b6065',light:'#7c838c'},C:{dark:'#878d93',light:'#adb4bc'},
+    G:{dark:'#3a654b',light:'#83a16d'},D:{dark:'#746045',light:'#b99d71'},
+    W:{dark:'#376677',light:'#83bfd1'},I:{dark:'#769aaf',light:'#c3dbe5'}
+  };
+  const n=(v,limit)=>Number.isFinite(v)&&v>0&&v<=limit?v:0;
+  const ident=s=>typeof s==='string'&&/^[0-9]{1,2}[LRC]?$/.test(s)?s:'';
+  const heading=v=>Number.isFinite(v)&&v>=0&&v<360?v:null;
+  function runwayGeometry(r){
+    if(!Array.isArray(r)||!finitePoint(r[0],r[1])||!finitePoint(r[2],r[3]))return null;
+    const [latA,lonA,latB,rawLonB]=r;
+    const lonB=lonA+wrap(rawLonB-lonA);
+    const cos=Math.max(.02,Math.cos((latA+latB)*Math.PI/360));
+    const dx=(lonB-lonA)*cos*METRES,dy=(latB-latA)*METRES;
+    const length=Math.hypot(dx,dy);
+    if(length<.1)return null;
+    const width=n(r[6],450);
+    const dLat=dx/length*width/(2*METRES);
+    const dLon=-dy/length*width/(2*METRES*cos);
+    // Shape is defined by the reported surface ends, not by threshold marks
+    // or a length value that could come from a different revision.
+    const tipA=[latA,lonA],tipB=[latB,lonB];
+    const corners=[[latA+dLat,lonA+dLon],[latB+dLat,lonB+dLon],
+      [latB-dLat,lonB-dLon],[latA-dLat,lonA-dLon]];
+    const publishedLength=n(r[8],20000);
+    const displacementMaximum=Math.min(length,publishedLength||length);
+    const takeA=n(r[9],displacementMaximum),takeB=n(r[10],displacementMaximum);
+    const thresholdA=takeA+takeB<displacementMaximum?takeA/length:0;
+    const thresholdB=takeA+takeB<displacementMaximum?1-takeB/length:1;
+    return {tipA,tipB,corners,length,width,publishedLength,thresholdA,thresholdB,
+      first:ident(r[4]),last:ident(r[5]),headA:heading(r[11]),headB:heading(r[12]),
+      surface:typeof r[7]==='string'&&Object.prototype.hasOwnProperty.call(surfaces,r[7])?r[7]:'',
+      lit:r[13]===1};
+  }
+  function transformRunway(runway,project){
+    return {...runway,a:project(runway.tipA),b:project(runway.tipB),corners:runway.corners.map(project)};
+  }
+  const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  function polygon(ctx,points){
+    ctx.beginPath();
+    ctx.moveTo(points[0][0],points[0][1]);
+    for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
+    ctx.closePath();
+  }
+  function lineTo(ctx,a,b){
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+  function box(points){
+    const x=points.map(p=>p[0]),y=points.map(p=>p[1]);
+    return [Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)];
+  }
+  function drawSurface(ctx,r,theme){
+    const [a,b]=[r.a,r.b],length=distance(a,b);
+    if(length<2)return false;
+    const palette=C[theme]||C.dark,light=theme==='light';
+    const color=(surfaces[r.surface]?.[light?'light':'dark'])||(light?'#92999e':'#626c73');
+    const ink=light?'#161c20':'#f1f3f5';
+    const width=r.width?distance(r.corners[0],r.corners[3]):0;
+    ctx.lineJoin='round';ctx.lineCap='butt';
+    if(width<2.8){
+      // Use a contrasting overview symbol when physically too narrow to show.
+      // Its end positions are still exact and it never extends down the axis.
+      ctx.strokeStyle=palette.outline;ctx.lineWidth=4.8;lineTo(ctx,a,b);
+      ctx.strokeStyle=palette.runway;ctx.lineWidth=2.8;lineTo(ctx,a,b);
+      return true;
+    }
+    polygon(ctx,r.corners);ctx.fillStyle=color;ctx.fill();
+    ctx.strokeStyle=palette.outline;ctx.lineWidth=1.2;ctx.stroke();
+    if(length<30||r.surface==='W'||r.surface==='I')return true;
+    const [aL,bL,bR,aR]=r.corners;
+    const threshold=(t,direction)=>{
+      const left=along(aL,bL,t),right=along(aR,bR,t);
+      ctx.strokeStyle=ink;ctx.lineWidth=width>=12?1.5:1;
+      lineTo(ctx,left,right);
+      if(width<10||length<65)return;
+      const dashLength=Math.min(9,length*.035),tx=(b[0]-a[0])/length*direction,ty=(b[1]-a[1])/length*direction;
+      for(let i=1;i<6;i++){
+        const s=along(left,right,i/6);
+        lineTo(ctx,[s[0]+tx*2,s[1]+ty*2],[s[0]+tx*dashLength,s[1]+ty*dashLength]);
+      }
+    };
+    if(r.thresholdA>0){
+      polygon(ctx,[aL,along(aL,bL,r.thresholdA),along(aR,bR,r.thresholdA),aR]);
+      ctx.fillStyle=light?'#22272d33':'#10121470';ctx.fill();
+    }
+    if(r.thresholdB<1){
+      polygon(ctx,[along(aL,bL,r.thresholdB),bL,bR,along(aR,bR,r.thresholdB)]);
+      ctx.fillStyle=light?'#22272d33':'#10121470';ctx.fill();
+    }
+    if(width>=4&&length>=40&&(r.surface==='A'||r.surface==='C')){
+      const inset=Math.min(.09,10/length);
+      ctx.setLineDash([6,5]);ctx.strokeStyle=ink;ctx.lineWidth=1;
+      if(r.thresholdA+inset<r.thresholdB-inset)
+        lineTo(ctx,along(a,b,r.thresholdA+inset),along(a,b,r.thresholdB-inset));
+      ctx.setLineDash([]);
+    }
+    if(r.first&&r.thresholdA<.96)threshold(r.thresholdA===0?Math.min(.03,3/length):r.thresholdA,1);
+    if(r.last&&r.thresholdB>.04)threshold(r.thresholdB===1?Math.max(.97,1-3/length):r.thresholdB,-1);
+    return true;
+  }
+  function paintLabels(ctx,r,w,h,{theme,font,used,showHeading}){
+    if(distance(r.a,r.b)<23)return;
+    const palette=C[theme]||C.dark;
+    ctx.font='600 10px '+font;ctx.textAlign='center';ctx.textBaseline='middle';
+    function label(code,bearing,a,b){
+      if(!code||a[0]<-4||a[0]>w+4||a[1]<-4||a[1]>h+4)return;
+      const d=distance(a,b);
+      const dx=(a[0]-b[0])/d,dy=(a[1]-b[1])/d;
+      const text=showHeading&&bearing!==null?code+' · '+String(bearing).padStart(3,'0')+'°T':code;
+      const textWidth=ctx.measureText(text).width+8;
+      const shift=12+Math.abs(dx)*(textWidth/2);
+      const x=Math.max(textWidth/2,Math.min(w-textWidth/2,a[0]+dx*shift));
+      const y=Math.max(8,Math.min(h-8,a[1]+dy*shift));
+      const bounds=[x-textWidth/2,y-7,x+textWidth/2,y+7];
+      if(used.some(p=>bounds[0]<p[2]&&bounds[2]>p[0]&&bounds[1]<p[3]&&bounds[3]>p[1]))return;
+      used.push(bounds);
+      ctx.lineWidth=3.5;ctx.strokeStyle=palette.paper;ctx.strokeText(text,x,y);
+      ctx.fillStyle=palette.text;ctx.fillText(text,x,y);
+    }
+    label(r.first,r.headA,r.a,r.b);label(r.last,r.headB,r.b,r.a);
+  }
+  function mapRunways(strip,view,w,h){
+    const r=runwayGeometry(strip),scale=w*view.zoom/360;
+    if(!r||!Number.isFinite(scale)||scale<=0||h<=0)return [];
+    const nearest=wrap(r.tipA[1]-view.lon),offset=view.lon+nearest-r.tipA[1];
+    const results=[];
+    // Use the nearest world copy plus adjacent copies to handle dateline
+    // wrap and both edges of an overview without stretching the surface.
+    for(const copy of [-1,0,1]){
+      const project=([lat,lon])=>[w/2+(lon+offset+copy*360-view.lon)*scale,h/2+(view.lat-lat)*scale];
+      const draw=transformRunway(r,project);
+      const [x0,y0,x1,y1]=box(draw.corners);
+      if(x0<=w+28&&x1>=-28&&y0<=h+28&&y1>=-28)results.push(draw);
+    }
+    return results;
+  }
+  function drawMapRunway(ctx,strip,view,w,h,{theme='dark',font='sans-serif',used=[]}={}){
+    const results=[];
+    const drawings=mapRunways(strip,view,w,h);
+    if(!drawings.length)return results;
+    ctx.save();
+    try{
+      for(const draw of drawings){
+        if(!drawSurface(ctx,draw,theme))continue;
+        paintLabels(ctx,draw,w,h,{theme,font,used,showHeading:view.zoom>=800&&distance(draw.a,draw.b)>120});
+        results.push({ax:draw.a[0],ay:draw.a[1],bx:draw.b[0],by:draw.b[1]});
+      }
+    }finally{ctx.restore();}
+    return results;
+  }
   function diagramGeometry(airport,runways,w,h){
     if(!finitePoint(airport&&airport.lat,airport&&airport.lon)||w<45||h<45)return null;
-    const cos=Math.max(.08,Math.cos(airport.lat*Math.PI/180));
-    const local=(lat,lon)=>[wrap(lon-airport.lon)*cos*111320,(airport.lat-lat)*111320];
-    const valid=(Array.isArray(runways)?runways:[]).filter(r=>Array.isArray(r)&&
-      finitePoint(r[0],r[1])&&finitePoint(r[2],r[3])&&(r[0]!==r[2]||r[1]!==r[3]));
-    const lines=valid.map(r=>({a:local(r[0],r[1]),b:local(r[2],r[3]),first:r[4],last:r[5],width:r[6]}));
+    const cos=Math.max(.02,Math.cos(airport.lat*Math.PI/180));
+    const local=([lat,lon])=>[wrap(lon-airport.lon)*cos*METRES,(airport.lat-lat)*METRES];
+    const lines=(Array.isArray(runways)?runways:[]).map(runwayGeometry).filter(Boolean);
     if(!lines.length)return null;
-    const points=lines.reduce((all,r)=>all.concat([r.a,r.b]),[]);
-    const loX=Math.min(...points.map(p=>p[0])),hiX=Math.max(...points.map(p=>p[0]));
-    const loY=Math.min(...points.map(p=>p[1])),hiY=Math.max(...points.map(p=>p[1]));
+    const points=lines.reduce((all,r)=>all.concat(r.corners.map(local)),[]);
+    const [loX,loY,hiX,hiY]=box(points);
     const midX=(loX+hiX)/2,midY=(loY+hiY)/2;
-    const scale=Math.min((w-34)/Math.max(500,hiX-loX),(h-38)/Math.max(500,hiY-loY));
-    const screen=([x,y])=>[w/2+(x-midX)*scale,h/2+(y-midY)*scale];
-    return {scale,lines:lines.map(({a,b,first,last,width})=>({
-      a:screen(a),b:screen(b),
-      first:typeof first==='string'?first.slice(0,4):'',
-      last:typeof last==='string'?last.slice(0,4):'',
-      width:Math.max(4,Math.min(12,(Number.isFinite(width)?width:0)*scale))
-    }))};
+    const scale=Math.min((w-48)/Math.max(500,hiX-loX),(h-42)/Math.max(500,hiY-loY));
+    if(scale<=0)return null;
+    const screen=(p)=>{
+      const [x,y]=local(p);
+      return [w/2+(x-midX)*scale,h/2+(y-midY)*scale];
+    };
+    return {scale,lines:lines.map(r=>transformRunway(r,screen))};
   }
   function airportDiagram(canvas,{airport,runways,theme='dark'}={}){
     const result={count:0,drawn:false};
@@ -82,44 +231,35 @@
     const palette=C[theme]||C.dark;
     ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
     ctx.fillStyle=palette.paper;ctx.fillRect(0,0,w,h);
-    ctx.lineWidth=1;ctx.strokeStyle=palette.grid;ctx.beginPath();
-    for(let x=14;x<w;x+=16){ctx.moveTo(x,0);ctx.lineTo(x,h);}
-    for(let y=14;y<h;y+=16){ctx.moveTo(0,y);ctx.lineTo(w,y);}
-    ctx.stroke();
     const data=diagramGeometry(airport,runways,w,h);
     if(!data)return result;
+    const spacing=1000*data.scale;
+    if(spacing>=10){
+      ctx.lineWidth=1;ctx.strokeStyle=palette.grid;ctx.beginPath();
+      for(let x=w/2-Math.floor(w/(2*spacing))*spacing;x<w;x+=spacing){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+      for(let y=h/2-Math.floor(h/(2*spacing))*spacing;y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+      ctx.stroke();
+    }
     result.count=data.lines.length;
-    ctx.lineCap='butt';
+    for(const runway of data.lines)result.drawn=drawSurface(ctx,runway,theme)||result.drawn;
+    const used=[[w-24,2,w,24],[0,h-19,65,h]];
+    for(const runway of data.lines){
+      paintLabels(ctx,runway,w,h,{theme,font:'sans-serif',used,showHeading:w>=320});
+    }
+    ctx.lineWidth=1;ctx.strokeStyle=palette.text;ctx.fillStyle=palette.text;
     ctx.font='600 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    for(const line of data.lines){
-      const [ax,ay]=line.a,[bx,by]=line.b;
-      ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
-      ctx.strokeStyle=palette.outline;ctx.lineWidth=line.width+4;ctx.stroke();
-      ctx.strokeStyle=palette.runway;ctx.lineWidth=line.width;ctx.stroke();
-      if(Math.hypot(ax-bx,ay-by)>30){
-        ctx.strokeStyle=palette.outline;ctx.lineWidth=1;
-        ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
-      }
+    ctx.fillText('N',w-13,8);
+    lineTo(ctx,[w-13,14],[w-13,23]);
+    const metres=[1000,500,200,100,50].find(m=>m*data.scale<=54);
+    const length=metres*data.scale;
+    if(metres&&length>=12){
+      lineTo(ctx,[7,h-8],[7+length,h-8]);
+      lineTo(ctx,[7,h-11],[7,h-5]);lineTo(ctx,[7+length,h-11],[7+length,h-5]);
+      ctx.fillText(metres+' м',7+length/2,h-15);
     }
-    ctx.lineJoin='round';
-    const used=[];
-    function label(value,x,y){
-      if(!value)return;
-      x=Math.max(13,Math.min(w-13,x));y=Math.max(9,Math.min(h-9,y));
-      if(used.some(p=>Math.abs(p[0]-x)<18&&Math.abs(p[1]-y)<11))return;
-      used.push([x,y]);
-      ctx.strokeStyle=palette.paper;ctx.lineWidth=3;ctx.strokeText(value,x,y);
-      ctx.fillStyle=palette.text;ctx.fillText(value,x,y);
-    }
-    label('N',w-13,11);
-    for(const line of data.lines){
-      const [ax,ay]=line.a,[bx,by]=line.b,d=Math.hypot(ax-bx,ay-by)||1;
-      const dx=(bx-ax)*9/d,dy=(by-ay)*9/d;
-      label(line.first,ax-dx,ay-dy);label(line.last,bx+dx,by+dy);
-    }
-    result.drawn=true;return result;
+    return result;
   }
-  const api={terrain,tiles,airportDiagram,diagramGeometry};
+  const api={terrain,tiles,airportDiagram,diagramGeometry,runwayGeometry,mapRunways,drawMapRunway};
   root.SkyAtlas=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

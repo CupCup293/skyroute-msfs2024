@@ -42,13 +42,14 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       const job=JSON.parse(next.text);
       if(typeof job?.id!=='string'||!/^[a-f0-9-]{36}$/.test(job.id)||!job.plan)return;
       if((await request('POST',{id:job.id,state:'claim'})).status!==204||stopped)return;
-      let state='error';
+      let state='error',diagnostic=null;
       try{
         const result=await send(job.plan);
         if(['broadcast','tablet-only','avionics-returned','avionics-different'].includes(result?.state))state=result.state;
-      }catch(_){}
+        diagnostic=result?.diagnostic||null;
+      }catch(error){diagnostic=error?.diagnostic||null;}
       // Never replay a claimed request, including if this final reply is lost.
-      await request('POST',{id:job.id,state});
+      await request('POST',{id:job.id,state,diagnostic});
   });
   return ()=>{stopped=true;stopTelemetry?.();stopRoutes();};
 }

@@ -17,22 +17,80 @@
       else signal.addEventListener('abort',cancel,{once:true});
     });
   }
+  const codes = Object.freeze([
+    'ROUTE_INVALID', 'ROUTE_BUSY', 'ROUTE_API_UNAVAILABLE', 'BRIDGE_CLOSED', 'LISTENER_UNAVAILABLE',
+    'EFB_WRITE_FAILED', 'EFB_WRITE_REJECTED', 'EFB_READBACK_FAILED', 'EFB_ROUTE_MISMATCH',
+    'AVIONICS_SYNC_UNAVAILABLE', 'AVIONICS_SEND_FAILED', 'AVIONICS_SEND_REJECTED', 'AVIONICS_SYNC_TIMEOUT',
+    'AVIONICS_READBACK_UNAVAILABLE', 'AVIONICS_ROUTE_MATCHED', 'AVIONICS_ROUTE_MISMATCH',
+    'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE'
+  ]);
+  const stages = Object.freeze(['validation','listener','tablet-write','tablet-readback','avionics-sync','avionics-readback','handoff']);
+  const mismatches = Object.freeze(['DEPARTURE','DESTINATION','ARRIVAL_RUNWAY','RULES','CRUISE_ALTITUDE','LEG_COUNT','LEG_ORDER_OR_POSITION']);
+  function airportCode(text) {
+    return typeof text==='string' && /^[A-Z0-9]{3,8}$/.test(text) ? text : null;
+  }
+  function runwayCode(text) {
+    return typeof text==='string' && /^(?:0[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(text) ? text : null;
+  }
+  function safeShape(value) {
+    if(!value||typeof value!=='object')return null;
+    return {
+      departure:airportCode(value.departure),
+      destination:airportCode(value.destination),
+      arrivalRunway:runwayCode(value.arrivalRunway),
+      legs:Number.isInteger(value.legs)&&value.legs>=0&&value.legs<=500 ? value.legs : null
+    };
+  }
+  function shape(route) {
+    if(!route||typeof route!=='object')return null;
+    const r=route.destinationRunway;
+    return safeShape({
+      departure:route.departureAirport?.ident,
+      destination:route.destinationAirport?.ident,
+      arrivalRunway:typeof r?.number==='string'||Number.isInteger(r?.number)
+        ? root.SkyRoute.arrivalRunway(String(r.number)+String(r.designator||'')) : null,
+      legs:Array.isArray(route.enroute)?route.enroute.length:null
+    });
+  }
+  function normalizeDiagnostic(value) {
+    if(!value||!codes.includes(value.code)||!stages.includes(value.stage))return null;
+    const fields=Array.isArray(value.mismatches)?mismatches.filter(key=>value.mismatches.includes(key)):[];
+    return {code:value.code,stage:value.stage,expected:safeShape(value.expected),tablet:safeShape(value.tablet),
+      avionics:safeShape(value.avionics),mismatches:fields,
+      firstDifferentLeg:Number.isInteger(value.firstDifferentLeg)&&value.firstDifferentLeg>=1&&value.firstDifferentLeg<=60
+        ? value.firstDifferentLeg : null};
+  }
+  function compareRoute(expected, actual) {
+    const near=(a,b)=>Number.isFinite(b)&&Math.abs(a-b)<0.0001;
+    const wanted=shape(expected), seen=shape(actual);
+    const fields=[];
+    let firstDifferentLeg=null;
+    if(wanted?.departure!==seen?.departure)fields.push('DEPARTURE');
+    if(wanted?.destination!==seen?.destination)fields.push('DESTINATION');
+    if(wanted?.arrivalRunway&&wanted.arrivalRunway!==seen?.arrivalRunway)fields.push('ARRIVAL_RUNWAY');
+    if(expected.isVfr!==actual?.isVfr)fields.push('RULES');
+    if(!near(expected.cruiseAltitude.altitude,actual?.cruiseAltitude?.altitude)||
+       expected.cruiseAltitude.isFlightLevel!==actual?.cruiseAltitude?.isFlightLevel)fields.push('CRUISE_ALTITUDE');
+    if(wanted?.legs!==seen?.legs)fields.push('LEG_COUNT');
+    if(Array.isArray(actual?.enroute)){
+      for(let i=0;i<Math.min(expected.enroute.length,actual.enroute.length);i++){
+        const leg=expected.enroute[i], a=actual.enroute[i];
+        if(a?.hasLatLon===true&&near(leg.lat,a.lat)&&Number.isFinite(a.lon)&&near(0,root.SkyRoute.wrapLon(leg.lon-a.lon)))continue;
+        firstDifferentLeg=i+1;
+        fields.push('LEG_ORDER_OR_POSITION');
+        break;
+      }
+    }
+    return {mismatches:fields,firstDifferentLeg};
+  }
   function sameRoute(expected, actual) {
-    const near = (a,b) => Number.isFinite(b) && Math.abs(a-b) < 0.0001;
-    return expected.departureAirport.ident === actual?.departureAirport?.ident &&
-      expected.destinationAirport.ident === actual?.destinationAirport?.ident &&
-      (!expected.destinationRunway?.number||
-        root.SkyRoute.arrivalRunway(expected.destinationRunway.number+expected.destinationRunway.designator)===
-        root.SkyRoute.arrivalRunway(String(actual?.destinationRunway?.number||'')+String(actual?.destinationRunway?.designator||''))) &&
-      expected.isVfr === actual?.isVfr &&
-      near(expected.cruiseAltitude.altitude, actual?.cruiseAltitude?.altitude) &&
-      expected.cruiseAltitude.isFlightLevel === actual?.cruiseAltitude?.isFlightLevel &&
-      Array.isArray(actual?.enroute) && expected.enroute.length === actual.enroute.length &&
-      expected.enroute.every((leg,i) => {
-        const a = actual.enroute[i];
-        return a?.hasLatLon === true && near(leg.lat,a.lat) && Number.isFinite(a.lon) &&
-          near(0,root.SkyRoute.wrapLon(leg.lon-a.lon));
-      });
+    return compareRoute(expected,actual).mismatches.length===0;
+  }
+  function destinationHint(diagnostic) {
+    if(!diagnostic?.mismatches.includes('DESTINATION'))return '';
+    const expected=diagnostic.expected?.destination;
+    const seen=diagnostic[diagnostic.stage==='tablet-readback'?'tablet':'avionics']?.destination;
+    return expected ? ' Назначение: ожидалось '+expected+', '+(seen?'получено '+seen:'не получено')+'.' : '';
   }
   function routeLifecycle() {
     // Older simulator webviews may lack AbortController. Only this module
@@ -107,67 +165,114 @@
       }catch(e){abort();throw e;}
       return {event,cancel:abort};
     }
-    async function verifyAvionics(route){
+    async function verifyAvionics(){
       const source=listener;
-      if(typeof source?.call!=='function'||typeof source.on!=='function'||typeof source.off!=='function')return null;
+      if(typeof source?.on!=='function'||typeof source.off!=='function')return null;
+      const invoke=typeof source.call==='function'?()=>source.call('REQUEST_AVIONICS_ROUTE'):
+        ()=>host.Coherent.call('REQUEST_AVIONICS_ROUTE');
       let id,finish;
       const early=new Map();
       const reply=new Promise(resolve=>{finish=resolve;});
-      const event=(answer,replyId)=>{
+      const event=(first,second)=>{
+        const [answer,replyId]=typeof first==='number'?[second,first]:[first,second];
         if(typeof replyId!=='number')return;
         if(id===undefined){if(early.size<8)early.set(replyId,answer);return;}
         if(replyId===id)finish(answer);
       };
       try{
         source.on('AvionicsRouteRequestResponse',event);
-        id=await deadline(source.call('REQUEST_AVIONICS_ROUTE'),'Avionics request timeout',1800,signal);
+        id=await deadline(invoke(),'Avionics request timeout',1800,signal);
         if(typeof id!=='number')return null;
         const actual=early.has(id)?early.get(id):await deadline(reply,'Avionics response timeout',1800,signal);
         if(!actual)return null;
-        return sameRoute(route,actual);
+        return actual;
       }catch(_){return null;}
       finally{try{source.off('AvionicsRouteRequestResponse',event);}catch(_){}}
     }
     async function send(plan, onStage = () => {}) {
-      active();
-      if(sending)throw Error('Маршрут уже отправляется.');
-      if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')
-        throw Error('Для отправки открой SkyRoute на планшете MSFS 2024.');
-      const route=root.SkyRoute.toSimRoute(plan);
-      sending=true;
+      let expected=null, tablet=null, avionics=null, diff=null;
+      let code='ROUTE_INVALID', stage='validation';
+      const diagnostic=()=>normalizeDiagnostic({code,stage,expected,tablet,avionics,...diff});
+      const result=(state,message)=>{
+        const detail=diagnostic();
+        return {state,message:message+destinationHint(detail),diagnostic:detail};
+      };
+      function rejected(error){
+        const detail=diagnostic();
+        const message=typeof error?.message==='string'?error.message:'Не удалось передать маршрут в MSFS.';
+        const failure=Error(message+destinationHint(detail));
+        failure.diagnostic=detail;
+        return failure;
+      }
+      let ownsSend=false;
       try{
+        if(signal.aborted){code='BRIDGE_CLOSED';active();}
+        if(sending){code='ROUTE_BUSY';throw Error('Маршрут уже отправляется.');}
+        if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function'){
+          code='ROUTE_API_UNAVAILABLE';
+          throw Error('Для отправки открой SkyRoute на планшете MSFS 2024.');
+        }
+        const route=root.SkyRoute.toSimRoute(plan);
+        expected=shape(route);
+        sending=ownsSend=true;
+        stage='listener';code='LISTENER_UNAVAILABLE';
         onStage('Подключение к планировщику MSFS…');
         await connect();active();
+        stage='tablet-write';code='EFB_WRITE_FAILED';
         onStage('Загрузка маршрута в планшет…');
         // SEND acknowledgments alone aren't proof that a plan was accepted.
-        if(await call('SEND_ROUTE_TO_EFB',route)===false)throw Error('Планшет MSFS отклонил маршрут.');
-        let imported=false;
+        if(await call('SEND_ROUTE_TO_EFB',route)===false){
+          code='EFB_WRITE_REJECTED';throw Error('Планшет MSFS отклонил маршрут.');
+        }
+        stage='tablet-readback';code='EFB_READBACK_FAILED';
         for(let attempt=0;attempt<4;attempt++){
-          if(sameRoute(route,await call('GET_EFB_ROUTE'))){imported=true;break;}
+          const actual=await call('GET_EFB_ROUTE');
+          tablet=shape(actual);
+          diff=compareRoute(route,actual);
+          if(!diff.mismatches.length)break;
           if(attempt<3)await new Promise(resolve=>setTimeout(resolve,150));
         }
         active();
-        if(!imported)throw Error('MSFS не подтвердил полный маршрут: проверь точки, аэропорт и выбранную ВПП прилёта.');
+        if(diff.mismatches.length){
+          code='EFB_ROUTE_MISMATCH';
+          throw Error('MSFS не подтвердил полный маршрут в планшете.');
+        }
         onStage('Передача маршрута в авионику…');
         let subscription;
-        const tabletOnly=why=>({state:'tablet-only',message:'Маршрут в планшете. '+why});
+        const tabletOnly=why=>result('tablet-only','Маршрут в планшете. '+why);
         try{
+          stage='avionics-sync';code='AVIONICS_SYNC_UNAVAILABLE';
           subscription=subscribe(route);
-          if(await call('SEND_ROUTE_TO_AVIONICS',route)===false)return tabletOnly('MSFS отклонил передачу в авионику.');
+          code='AVIONICS_SEND_FAILED';
+          if(await call('SEND_ROUTE_TO_AVIONICS',route)===false){
+            code='AVIONICS_SEND_REJECTED';
+            return tabletOnly('MSFS отклонил передачу в авионику.');
+          }
+          code='AVIONICS_SYNC_TIMEOUT';
           const matched=await subscription.event;active();
           if(!matched)return tabletOnly('MSFS не подтвердил рассылку в авионику.');
-          const verified=await verifyAvionics(route);active();
-          if(verified===true)return {state:'avionics-returned',message:'Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.'};
-          if(verified===false)return {state:'avionics-different',message:'Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.'};
-          return {state:'broadcast',message:'Маршрут загружен, MSFS разослал его в авионику. Сверь точки в FMS перед включением NAV.'};
+          stage='avionics-readback';code='AVIONICS_READBACK_UNAVAILABLE';
+          const verified=await verifyAvionics();active();
+          if(!verified)return result('broadcast','MSFS разослал маршрут. Прибор не вернул маршрут для проверки.');
+          avionics=shape(verified);
+          diff=compareRoute(route,verified);
+          if(diff.mismatches.length){
+            code='AVIONICS_ROUTE_MISMATCH';
+            return result('avionics-different','Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.');
+          }
+          code='AVIONICS_ROUTE_MATCHED';
+          return result('avionics-returned','Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.');
         }catch(e){
           active();
           return tabletOnly('Передача в авионику не подтверждена: '+e.message);
         }finally{subscription?.cancel();}
-      }finally{sending=false;}
+      }catch(error){
+        if(signal.aborted)code='BRIDGE_CLOSED';
+        throw rejected(error);
+      }finally{if(ownsSend)sending=false;}
     }
     return {send,dispose};
   }
-  root.SkySim = {createBridge, sameRoute};
+  root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint};
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SkySim;
 })(globalThis);

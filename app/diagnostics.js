@@ -28,6 +28,16 @@
     backup:'Резервная копия обработана'
   };
   const maxEntries=12;
+  const routeFields=Object.freeze({
+    DEPARTURE:'аэропорт вылета',DESTINATION:'аэропорт прилёта',ARRIVAL_RUNWAY:'ВПП прилёта',
+    RULES:'правила полёта',CRUISE_ALTITUDE:'высота',LEG_COUNT:'число промежуточных точек',
+    LEG_ORDER_OR_POSITION:'порядок или координаты точек'
+  });
+  const routeStages=Object.freeze({
+    'tablet-write':'загрузка в планшет','tablet-readback':'ответ планшета',
+    'avionics-write':'передача в авионику','avionics-readback':'ответ авионики',
+    'connect':'подключение к MSFS','transport':'локальный канал'
+  });
 
   function journal(clock=Date.now){
     let sequence=0;
@@ -133,7 +143,9 @@
     const history=elt(doc,'ol','sky-diagnostic-entries');
     const empty=elt(doc,'p','sky-kicker','В этом сеансе ещё не было операций.');
     domAppend(layout,elt(doc,'h3','','Последние действия'),empty,history);
-    domAppend(card,intro,healthy,foot,layout);
+    const report=elt(doc,'section','sky-route-diagnostic');
+    report.hidden=true;
+    domAppend(card,intro,healthy,foot,report,layout);
     domPrepend(panel,card);
     let statusKey='';
     let lastEntryKey='';
@@ -182,6 +194,36 @@
       }));
     }
 
+    function routeResult(detail){
+      domReset(report);
+      report.hidden=!detail;
+      if(!detail)return;
+      const title=elt(doc,'h3','','Последняя проверка маршрута');
+      const code=elt(doc,'p','sky-kicker',
+        (routeStages[detail.stage]||'Обмен маршрутом')+(detail.code?' · '+detail.code:''));
+      const readbacks=elt(doc,'dl','sky-diagnostic-checks');
+      function row(label,data){
+        const column=elt(doc,'div','sky-diagnostic-item');
+        const text=data?((data.departure||'—')+' → '+(data.destination||'—')+
+          (data.arrivalRunway?' · ВПП '+data.arrivalRunway:'')+
+          (Number.isInteger(data.legs)?' · промежуточных точек: '+data.legs:'')):'Ответ не получен';
+        domAppend(column,elt(doc,'dt','',label),elt(doc,'dd','',text));
+        domAppend(readbacks,column);
+      }
+      row('SkyRoute',detail.expected);
+      row('Планшет MSFS',detail.tablet);
+      row('Авионика',detail.avionics);
+      domAppend(report,title,code,readbacks);
+      const issues=(detail.mismatches||[]).map(key=>routeFields[key]).filter(Boolean);
+      if(issues.length){
+        domAppend(report,elt(doc,'p','sky-kicker','Не совпали: '+issues.join(', ')+'.'+
+          (detail.firstDifferentLeg?' Первая отличающаяся точка: №'+detail.firstDifferentLeg+'.':'')));
+      }
+      if(detail.mismatches?.includes('DESTINATION')&&detail.stage==='avionics-readback'){
+        domAppend(report,elt(doc,'p','sky-kicker','Проверь поля DEST и LEGS в FMC. Ответ авионики не подтверждает активацию маршрута.'));
+      }
+    }
+
     function start(channel){
       const token=trace.begin(channel);
       drawHistory();
@@ -199,7 +241,7 @@
     }
 
     drawHistory();
-    return {render:drawHealth,start,finish,mark};
+    return {render:drawHealth,start,finish,mark,routeResult};
   }
 
   const api={mount,journal,review};

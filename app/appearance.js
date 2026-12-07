@@ -1,7 +1,7 @@
 (function(root){
   'use strict';
   const KEY='skyroute.appearance.v1';
-  const defaults=Object.freeze({theme:'dark',basemap:'navigation',units:'aviation',trackRecording:true,trackVisible:true});
+  const defaults=Object.freeze({theme:'dark',basemap:'navigation',units:'aviation',smartWaypoint:true});
   const themes=[
     ['dark','Тёмная'],['light','Светлая'],['graphite','Графит'],['system','Как в системе']
   ];
@@ -14,8 +14,7 @@
       theme:themes.some(item=>item[0]===value?.theme)?value.theme:defaults.theme,
       basemap:maps.some(item=>item[0]===value?.basemap)?value.basemap:defaults.basemap,
       units:value?.units==='metric'?'metric':defaults.units,
-      trackRecording:typeof value?.trackRecording==='boolean'?value.trackRecording:defaults.trackRecording,
-      trackVisible:typeof value?.trackVisible==='boolean'?value.trackVisible:defaults.trackVisible
+      smartWaypoint:typeof value?.smartWaypoint==='boolean'?value.smartWaypoint:defaults.smartWaypoint
     };
   }
   function load(storage){
@@ -69,14 +68,17 @@
     };
     const themeSelect=addSelect('theme','Тема интерфейса',themes);
     const mapSelect=addSelect('basemap','Карта',maps);
-    const unitsSelect=addSelect('units','Единицы на карте и в треке',unitChoices);
+    const unitsSelect=addSelect('units','Единицы на карте и в расчётах',unitChoices);
     function checkbox(key,label){
       const row=make('label','sky-appearance-row sky-appearance-toggle');
       const field=make('input');field.type='checkbox';field.setAttribute('data-appearance-'+key,'');
       row.appendChild(make('span','',label));row.appendChild(field);form.appendChild(row);return field;
     }
-    const record=checkbox('record','Записывать трек полёта');
-    const visible=checkbox('track-visible','Показывать записанный трек на карте');
+    const smart=checkbox('smart-waypoint','Вставлять точку в ближайший участок маршрута');
+    const smartHint=make('p','sky-appearance-hint','Если выключить, новые точки добавляются перед аэропортом прилёта.');
+    smart.setAttribute('aria-describedby','sky-smart-waypoint-hint');
+    smartHint.id='sky-smart-waypoint-hint';
+    form.appendChild(smartHint);
     const hint=make('p','sky-appearance-hint');
     hint.setAttribute('role','status');
     form.appendChild(hint);
@@ -94,8 +96,7 @@
       themeSelect.value=settings.theme;
       mapSelect.value=settings.basemap;
       unitsSelect.value=settings.units;
-      record.checked=settings.trackRecording;
-      visible.checked=settings.trackVisible;
+      smart.checked=settings.smartWaypoint;
       shell.setAttribute('data-sky-units',settings.units);
       hint.textContent=settings.basemap==='terrain'?'Рельеф под картой, доступен без интернета.':
         settings.basemap==='minimal'?'Меньше деталей фона, лучше видно маршрут.':
@@ -114,8 +115,7 @@
     const changeTheme=()=>update({theme:themeSelect.value});
     const changeMap=()=>update({basemap:mapSelect.value});
     const changeUnits=()=>update({units:unitsSelect.value});
-    const changeRecord=()=>update({trackRecording:record.checked});
-    const changeVisible=()=>update({trackVisible:visible.checked});
+    const changeSmart=()=>update({smartWaypoint:smart.checked});
     const resetAll=()=>update(defaults);
     const themeChanged=()=>{
       if(disposed||settings.theme!=='system')return;
@@ -124,8 +124,7 @@
     themeSelect.addEventListener('change',changeTheme);
     mapSelect.addEventListener('change',changeMap);
     unitsSelect.addEventListener('change',changeUnits);
-    record.addEventListener('change',changeRecord);
-    visible.addEventListener('change',changeVisible);
+    smart.addEventListener('change',changeSmart);
     reset.addEventListener('click',resetAll);
     if(typeof scheme?.addEventListener==='function')scheme.addEventListener('change',themeChanged);
     else scheme?.addListener?.(themeChanged);
@@ -142,8 +141,7 @@
         themeSelect.removeEventListener('change',changeTheme);
         mapSelect.removeEventListener('change',changeMap);
         unitsSelect.removeEventListener('change',changeUnits);
-        record.removeEventListener('change',changeRecord);
-        visible.removeEventListener('change',changeVisible);
+        smart.removeEventListener('change',changeSmart);
         reset.removeEventListener('click',resetAll);
         if(typeof scheme?.removeEventListener==='function')scheme.removeEventListener('change',themeChanged);
         else scheme?.removeListener?.(themeChanged);

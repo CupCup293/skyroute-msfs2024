@@ -4,6 +4,8 @@ require('../data/world.js');
 require('../data/runways.js');
 require('../data/terrain.js');
 require('../data/map-geography.js');
+require('../app/waypoint-edit.js');
+require('../app/waypoint-input.js');
 require('../app/route.js');
 require('../app/pln.js');
 require('../app/fuel.js');

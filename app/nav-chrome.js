@@ -33,7 +33,7 @@
     const zoom = fragment(markup.groups.zoom);
     route.append(find('[data-act=undo-route]'), find('[data-act=redo-route]'));
     find('.sky-header-history').replaceWith(route);
-    map.append(find('[data-act=ruler]'), find('[data-act=inspect-map]'), find('[data-act=map-menu]'),
+    map.append(find('[data-act=inspect-map]'), find('[data-act=map-menu]'),
       find('[data-map-layers]'));
     route.after(map);
     workspace.append(find('[data-act=dock-toggle]'), find('[data-act=appearance]'));
@@ -48,7 +48,7 @@
     connection.classList.add('nav-sim');
     header.append(connection);
     const file = find('[data-file-menu]');
-    actions.prepend(file);
+    actions.prepend(file,find('[data-view-menu]'));
     const dock = find('.sky-panel');
     const heading = document.createElement('h2');
     heading.className = 'nav-dock-title';

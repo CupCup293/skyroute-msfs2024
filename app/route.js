@@ -104,9 +104,13 @@
     return location(view) && Number.isFinite(view.zoom) ?
       {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,maxZoom)} : {...DEFAULT_VIEW};
   }
+  function waypointName(point){
+    const value=point?.name;
+    return root.SkyWaypointEdit?.validName(value)?{name:value}:{};
+  }
   function cleanPoints(points) {
     return Array.isArray(points) ? points.slice(0,MAX_WAYPOINTS).filter(location)
-      .map(({lat,lon}) => ({lat, lon:wrapLon(lon)})) : [];
+      .map(point => ({lat:point.lat,lon:wrapLon(point.lon),...waypointName(point)})) : [];
   }
   function cleanCode(code) { return typeof code === 'string' && airportCode.test(code) ? code : null; }
   function readDraft(storage, airportByCode, maxZoom=720) {
@@ -178,7 +182,7 @@
   function planHistory(initial,limit=40){
     function copy(plan){
       const snapshot={from:plan.from||null,to:plan.to||null,
-        via:plan.via.map(point=>({lat:point.lat,lon:point.lon})),alt:plan.alt,rules:plan.rules};
+        via:plan.via.map(point=>({lat:point.lat,lon:point.lon,...waypointName(point)})),alt:plan.alt,rules:plan.rules};
       if(plan.alternate)snapshot.alternate=plan.alternate;
       if(arrivalRunway(plan.arrivalRunway))snapshot.arrivalRunway=arrivalRunway(plan.arrivalRunway);
       return snapshot;
@@ -186,7 +190,7 @@
     function equal(a,b){
       return a.from?.code===b.from?.code&&a.to?.code===b.to?.code&&a.alternate?.code===b.alternate?.code&&
         a.alt===b.alt&&a.rules===b.rules&&a.arrivalRunway===b.arrivalRunway&&a.via.length===b.via.length&&
-        a.via.every((p,i)=>p.lat===b.via[i].lat&&p.lon===b.via[i].lon);
+        a.via.every((p,i)=>p.lat===b.via[i].lat&&p.lon===b.via[i].lon&&p.name===b.via[i].name);
     }
     const back=[],forward=[];
     let current=copy(initial);

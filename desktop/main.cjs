@@ -1,12 +1,13 @@
 'use strict';
 
-const {app,BrowserWindow,dialog,ipcMain,Menu,protocol,screen,session}=require('electron');
+const {app,BrowserWindow,clipboard,dialog,ipcMain,Menu,protocol,screen,session}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
 const origin=require('./origin.cjs');
 const files=require('./files.cjs');
 const geometry=require('./window-state.cjs');
 const simHandoff=require('./sim-handoff.cjs');
+const journal=require('./journal.cjs').create();
 const xplane=require('./xplane-position.cjs').createReader();
 
 const version=require('../package.json').version;
@@ -20,7 +21,8 @@ const channels=Object.freeze({
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
   xplanePosition:'skyroute:xplane-position',
-  settings:'skyroute:settings'
+  settings:'skyroute:settings',
+  copyLogs:'skyroute:copy-logs'
 });
 let mainWindow=null;
 let preferencesWindow=null;
@@ -84,7 +86,7 @@ async function nativeDialog(action){
   dialogBusy=true;
   const owner=mainWindow;
   try{return await action(owner);}
-  catch(error){return {status:'error',message:files.humanError(error)};}
+  catch(error){journal.record('file.operation.failed');return {status:'error',message:files.humanError(error)};}
   finally{dialogBusy=false;}
 }
 
@@ -105,6 +107,14 @@ async function openSettings(){
   try{await win.loadURL(origin.SETTINGS);return {status:'ok'};}
   catch(_){if(!win.isDestroyed())win.close();return {status:'error'};}
 }
+function copyLogs(){
+  try{
+    clipboard.writeText(journal.report({version,platform:process.platform,packaged:app.isPackaged}));
+    return {status:'ok'};
+  }catch(_){
+    return {status:'error',message:'Не удалось скопировать журнал в буфер обмена.'};
+  }
+}
 function setupIpc(){
   function handle(channel,fn){
     ipcMain.handle(channel,(event,value)=>{
@@ -118,14 +128,18 @@ function setupIpc(){
   }));
 
   handle(channels.settings,openSettings);
+  handle(channels.copyLogs,copyLogs);
   handle(channels.xplanePosition,async()=>{
-    const msfs=routeChannel?.position();if(msfs)return msfs;
+    const msfs=routeChannel?.position();if(msfs){journal.link('msfs-position',msfs.pluginVersion);return msfs;}
     const fix=await xplane.read();
     // An MSFS fix can arrive while the X-Plane loopback request is pending.
-    const fresherMSFS=routeChannel?.position();if(fresherMSFS)return fresherMSFS;
-    if(fix)return {...fix,source:'X‑Plane'};
+    const fresherMSFS=routeChannel?.position();if(fresherMSFS){journal.link('msfs-position',fresherMSFS.pluginVersion);return fresherMSFS;}
+    if(fix){journal.link('xplane-position');return {...fix,source:'X‑Plane'};}
     const ready=await routeChannel?.ready;
-    return {linkStatus:ready?routeChannel.contact():'port-unavailable',pluginVersion:ready?routeChannel.pluginVersion():''};
+    const linkStatus=ready?routeChannel.contact():'port-unavailable';
+    const pluginVersion=ready?routeChannel.pluginVersion():'';
+    journal.link(linkStatus,pluginVersion);
+    return {linkStatus,pluginVersion};
   });
 
   handle(channels.sendRoute,async plan=>{
@@ -189,6 +203,7 @@ function installMenu(){
     ]},
     {label:'Вид',submenu:[
       item('Показать маршрут',undefined,'fit-map'),
+      {label:'Скопировать логи приложения',click:copyLogs},
       {type:'separator'},
       {role:'resetZoom',label:'Обычный размер текста'},
       {role:'zoomIn',label:'Увеличить интерфейс'},
@@ -251,11 +266,13 @@ async function newWindow(){
     });
     window.webContents.on('did-fail-load',(_event,code,_description,target,mainFrame)=>{
       if(!mainFrame||code===-3||!origin.isHome(target))return;
+      journal.record('renderer.load.failed',{numericCode:code});
       dialog.showErrorBox(appLabel,'Офлайн-интерфейс не загрузился. Перезапусти приложение или скачай свежую копию.');
       if(!window.isDestroyed())window.show();
     });
     window.webContents.on('render-process-gone',(_event,details)=>{
       if(details.reason==='clean-exit'||window.isDestroyed())return;
+      journal.record('renderer.stopped',{numericCode:details.exitCode});
       dialog.showErrorBox(appLabel,'Интерфейс закрылся неожиданно. Текущий план сохранён до последней записи.');
     });
     await window.loadURL(origin.HOME);
@@ -290,7 +307,9 @@ if(!locked){
   });
   app.on('will-quit',()=>routeChannel?.close());
   app.whenReady().then(async()=>{
-    routeChannel=simHandoff.start();
+    journal.record('app.started');
+    routeChannel=simHandoff.start({record:journal.record});
+    void routeChannel.ready.then(ok=>journal.record(ok?'handoff.ready':'handoff.unavailable'));
     protocol.handle(origin.SCHEME,origin.handler(base));
     origin.protectSession(session.defaultSession);
     setupIpc();

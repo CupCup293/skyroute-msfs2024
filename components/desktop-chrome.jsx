@@ -1,7 +1,7 @@
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Crosshair, LocateFixed, MapPin, Maximize, Minus, PanelRight, Plane, Plus,
-  Redo2, Ruler, Search, Send, Settings2, Undo2, Waypoints } from "lucide-react"
+  Redo2, Search, Send, Settings2, Undo2, Waypoints } from "lucide-react"
 import { Button } from "./ui/button.jsx"
 import { ButtonGroup } from "./ui/button-group.jsx"
 
@@ -18,7 +18,6 @@ const commands = [
   ["map-fit", Maximize, "Уместить маршрут на карте", "Уместить маршрут (Home)"],
   ["ownship", Plane, "Показать мой самолёт"],
   ["follow-plane", Crosshair, "Следить за самолётом"],
-  ["ruler", Ruler, "Измерить расстояние"],
   ["inspect-map", Waypoints, "Осмотреть точки маршрута"],
   ["map-menu", MapPin, "Действия на карте", "Открыть меню в центре карты"],
   ["sim-center", LocateFixed, "Найти мой самолёт", null, "outline", true],

@@ -2,6 +2,7 @@
 const http=require('node:http');
 const {randomUUID}=require('node:crypto');
 const route=require('../app/route.js');
+const sim=require('../app/sim.js');
 
 const PORT=48921;
 const HEADER='x-skyroute-efb';
@@ -21,11 +22,15 @@ function snapshot(plan){
   return route.validate({from:airport(plan.from),to:airport(plan.to),via:plan.via.map(point),alt:plan.alt,rules:plan.rules,
     ...(plan.arrivalRunway?{arrivalRunway:route.arrivalRunway(plan.arrivalRunway)}:{})});
 }
-function start({port=PORT,claimMs=8000,resultMs=45000}={}){
-  let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0,pluginVersion='';
+function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
+  let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0,pluginVersion='',sequence=0;
   function settle(result){
     if(!pending)return;
-    const job=pending;pending=null;clearTimeout(job.timer);job.resolve(result);
+    const job=pending;pending=null;clearTimeout(job.timer);
+    const diagnostic=sim.normalizeDiagnostic({...result.diagnostic,expected:job.expected});
+    const message=result.message+sim.destinationHint(diagnostic);
+    record('route.result',{operation:job.operation,state:result.state,diagnostic});
+    job.resolve({...result,message,diagnostic});
   }
   const server=http.createServer({requestTimeout:3000,headersTimeout:3000,maxHeaderSize:4096},(req,res)=>{
     const origin=req.headers.origin;
@@ -83,12 +88,15 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
       if(message.state==='claim'){
         if(job.claimed)return reply(409);
         job.claimed=true;
+        record('route.claimed',{operation:job.operation,pluginVersion});
         clearTimeout(job.timer);
-        job.timer=setTimeout(()=>settle({state:'error',message:'MSFS принял запрос, но результат не дошёл. Проверь FMS перед повторной отправкой.'}),resultMs);
+        job.timer=setTimeout(()=>settle({state:'error',message:'MSFS принял запрос, но результат не дошёл. Проверь FMS перед повторной отправкой.',diagnostic:{code:'PLUGIN_RESULT_TIMEOUT',stage:'handoff'}}),resultMs);
         return reply(204);
       }
       if(!job.claimed||!Object.prototype.hasOwnProperty.call(states,message.state))return reply(409);
-      settle(states[message.state]);
+      const diagnostic=sim.normalizeDiagnostic(message.diagnostic)||
+        {code:'PLUGIN_RESULT_UNDETAILED',stage:'handoff'};
+      settle({...states[message.state],diagnostic});
       return reply(204);
     });
   });
@@ -108,16 +116,27 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
       return 'not-connected';
     },
     async send(plan){
-      const validated=snapshot(plan);
-      if(!await ready||closed)throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');
-      if(pending)throw Error('Маршрут уже передаётся.');
+      let validated;
+      try{validated=snapshot(plan);}
+      catch(error){record('route.rejected',{code:'ROUTE_INVALID'});throw error;}
+      const expected=sim.shape(route.toSimRoute(validated));
+      if(!await ready||closed){
+        record('route.rejected',{code:'DESKTOP_CHANNEL_UNAVAILABLE',expected});
+        throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');
+      }
+      if(pending){
+        record('route.rejected',{code:'ROUTE_BUSY',expected});
+        throw Error('Маршрут уже передаётся.');
+      }
       return new Promise(resolve=>{
-        const timer=setTimeout(()=>settle({state:'error',message:'Плагин MSFS не ответил. Проверь, что симулятор запущен с новым плагином SkyRoute и полёт открыт.'}),claimMs);
-        pending={id:randomUUID(),plan:validated,claimed:false,resolve,timer};
+        const timer=setTimeout(()=>settle({state:'error',message:'Плагин MSFS не ответил. Проверь, что симулятор запущен с новым плагином SkyRoute и полёт открыт.',diagnostic:{code:'PLUGIN_UNREACHABLE',stage:'handoff'}}),claimMs);
+        const operation=++sequence;
+        pending={id:randomUUID(),plan:validated,expected,operation,claimed:false,resolve,timer};
+        record('route.queued',{operation,expected});
       });
     },
     close(){
-      closed=true;settle({state:'error',message:'SkyRoute закрыт.'});
+      closed=true;settle({state:'error',message:'SkyRoute закрыт.',diagnostic:{code:'BRIDGE_CLOSED',stage:'handoff'}});
       server.close();server.closeAllConnections?.();
     }
   };

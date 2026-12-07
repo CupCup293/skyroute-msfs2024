@@ -10,7 +10,8 @@ const channels=Object.freeze({
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
   xplanePosition:'skyroute:xplane-position',
-  settings:'skyroute:settings'
+  settings:'skyroute:settings',
+  copyLogs:'skyroute:copy-logs'
 });
 const modes=new Set(['pln','backup']);
 const commands=new Set(['open-plan','save-plan','save-backup','open-backup','fit-map','pending-document']);
@@ -41,6 +42,7 @@ if(process.isMainFrame){
       return invoke(channels.save,{kind:payload.kind,text:payload.text,name:payload.name});
     },
     settings:()=>invoke(channels.settings),
+    copyLogs:()=>invoke(channels.copyLogs),
     xplanePosition:()=>invoke(channels.xplanePosition),
     sendRoute:plan=>invoke(channels.sendRoute,plan),
     nextDocument:()=>invoke(channels.next),
