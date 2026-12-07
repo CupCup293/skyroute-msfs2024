@@ -1,0 +1,43 @@
+name: SkyRoute Windows diagnostic build 0.4.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/diagnostic-0.4.6.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: skyroute-diagnostic-0.4.6
+  cancel-in-progress: true
+jobs:
+  diagnostic:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Mark diagnostic binaries only
+        run: npm version 0.4.6-preview.1 --no-git-tag-version --ignore-scripts
+      - run: npm run data:runways
+      - run: npm test
+      - run: npm run build:win
+      - name: Verify the embedded plugin and the portable EXE
+        shell: pwsh
+        run: |
+          $exe = 'dist/windows/SkyRoute-2024-0.4.6-preview.1-windows-x64.exe'
+          if (!(Test-Path -LiteralPath $exe) -or (Get-Item -LiteralPath $exe).Length -lt 10000000) { throw 'Diagnostic EXE missing' }
+          $embedded = 'dist/windows/win-unpacked/resources/msfs-community/skyroute-msfs2024/manifest.json'
+          $manifest = Get-Content -LiteralPath $embedded -Raw | ConvertFrom-Json
+          if ($manifest.package_version -ne '0.4.6' -or $manifest.title -notlike '*Preview') { throw 'Embedded plugin version mismatch' }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: SkyRoute-0.4.6-diagnostic-Windows
+          path: dist/windows/SkyRoute-2024-0.4.6-preview.1-windows-x64.exe
+          if-no-files-found: error
+          retention-days: 7
