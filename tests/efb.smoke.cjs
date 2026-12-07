@@ -130,7 +130,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     await page.locator('[data-coord=lat]').fill('51.38');
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
 
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
     const ruler=page.getByRole('button',{name:'Измерить расстояние'});
@@ -170,7 +170,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
     await redo.click();
     assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     await page.getByRole('button',{name:'Вставить точку',exact:true}).click();
     const onLine=await mapCanvas.evaluate(canvas=>{
       const R=window.SkyRoute, saved=JSON.parse(localStorage.getItem(R.DRAFT_KEY));
@@ -208,7 +208,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(await page.locator('tbody tr').count(),beforePan+1);
     await undo.click();
     assert.equal(await page.locator('tbody tr').count(),beforePan);
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
 
     // Saving a PLN records a file event; this catches DOM helpers being
     // accidentally invoked on the non-DOM diagnostics journal.

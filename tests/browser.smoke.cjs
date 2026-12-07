@@ -48,7 +48,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.locator('[data-coord=lat]').fill('51.38');
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     await page.getByRole('button',{name:'Найти аэропорт',exact:true}).click();
     const finder=page.getByRole('combobox',{name:'Поиск аэропорта',exact:true});
     await finder.fill('EPKT');await finder.press('Enter');
@@ -103,7 +103,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     });
     assert.ok((await snapshot()).zoom>beforePinch);
     assert.equal(await page.locator('tbody tr').count(),pointsBefore);
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     const regular=await page.locator('[data-brief=fuel]').textContent();
     await selector.selectOption('jet');
     assert.notEqual(await page.locator('[data-brief=fuel]').textContent(),regular);

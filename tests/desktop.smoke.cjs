@@ -139,13 +139,13 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-coord=lat]').fill('51.38');
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     const mainWindow=await application.browserWindow(page);
     const originalSize=await mainWindow.evaluate(win=>win.getContentSize());
     for(const [width,height] of [[820,620],[1360,840]]){
       await mainWindow.evaluate((win,size)=>win.setContentSize(...size),[width,height]);
       await page.waitForFunction(target=>Math.abs(innerWidth-target)<=2,width);
-      await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+      await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
       const layout=await page.evaluate(()=>{
         const rect=selector=>{
           const {x,y,width,height}=document.querySelector(selector).getBoundingClientRect();
@@ -201,7 +201,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
     await redo.click();
     assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     await page.getByRole('button',{name:'Вставить точку',exact:true}).click();
     const onLine=await mapCanvas.evaluate(canvas=>{
       const R=window.SkyRoute, saved=JSON.parse(localStorage.getItem(R.DRAFT_KEY));
@@ -252,7 +252,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('tbody tr').count(),beforePan+1);
     await undo.click();
     assert.equal(await page.locator('tbody tr').count(),beforePan);
-    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
 
 
     await application.evaluate(({dialog},p)=>{
