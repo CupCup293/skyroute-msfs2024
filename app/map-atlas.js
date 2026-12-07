@@ -108,7 +108,15 @@
     const palette=C[theme]||C.dark,light=theme==='light';
     const color=(surfaces[r.surface]?.[light?'light':'dark'])||(light?'#92999e':'#626c73');
     const ink=light?'#161c20':'#f1f3f5';
-    const width=r.width?distance(r.corners[0],r.corners[3]):0;
+    const actualWidth=r.width?distance(r.corners[0],r.corners[3]):0;
+    // At airport scale a properly surveyed width can still project to one
+    // pixel. Give the diagram a minimum visible width without moving either
+    // endpoint or changing the geographic geometry used by the map.
+    const minVisible=length>=35?5.5:0;
+    const width=Math.max(actualWidth,minVisible);
+    const normal=[(b[1]-a[1])/length*width/2,-(b[0]-a[0])/length*width/2];
+    const side=(p,sign)=>[p[0]+normal[0]*sign,p[1]+normal[1]*sign];
+    const corners=actualWidth>=width?r.corners:[side(a,1),side(b,1),side(b,-1),side(a,-1)];
     ctx.lineJoin='round';ctx.lineCap='butt';
     if(width<2.8){
       // Use a contrasting overview symbol when physically too narrow to show.
@@ -117,10 +125,10 @@
       ctx.strokeStyle=palette.runway;ctx.lineWidth=2.8;lineTo(ctx,a,b);
       return true;
     }
-    polygon(ctx,r.corners);ctx.fillStyle=color;ctx.fill();
+    polygon(ctx,corners);ctx.fillStyle=color;ctx.fill();
     ctx.strokeStyle=palette.outline;ctx.lineWidth=1.2;ctx.stroke();
     if(length<30||r.surface==='W'||r.surface==='I')return true;
-    const [aL,bL,bR,aR]=r.corners;
+    const [aL,bL,bR,aR]=corners;
     const threshold=(t,direction)=>{
       const left=along(aL,bL,t),right=along(aR,bR,t);
       ctx.strokeStyle=ink;ctx.lineWidth=width>=12?1.5:1;

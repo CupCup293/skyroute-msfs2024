@@ -62,7 +62,7 @@ test('one click, EFB readback before forwarding, matching broadcast required',as
   const {host,calls,handlers}=fake();
   const result=await createBridge(host).send(plan);
   assert.equal(result.state,'broadcast');
-  assert.deepEqual(calls,['SEND_ROUTE_TO_EFB','GET_EFB_ROUTE','SEND_ROUTE_TO_AVIONICS']);
+  assert.deepEqual(calls,['SEND_ROUTE_TO_EFB','GET_EFB_ROUTE','SEND_ROUTE_TO_AVIONICS','REQUEST_AVIONICS_ROUTE']);
   assert.equal(handlers.size,0);
 });
 test('loss of any waypoint blocks forwarding',async()=>{

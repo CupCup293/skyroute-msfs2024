@@ -20,8 +20,8 @@ test('appearance normalizes unsupported values and survives untrusted storage',(
 test('explicit theme overrides the system color scheme',()=>{
   for(const light of [true,false])assert.equal(appearance.resolveTheme('graphite',light),'graphite');
   const saved=storage();
-  appearance.save(saved,{...appearance.defaults,theme:'graphite',trackVisible:false});
-  assert.deepEqual(appearance.load(saved),{...appearance.defaults,theme:'graphite',trackVisible:false});
+  appearance.save(saved,{...appearance.defaults,theme:'graphite',smartWaypoint:false});
+  assert.deepEqual(appearance.load(saved),{...appearance.defaults,theme:'graphite',smartWaypoint:false});
   assert.equal(appearance.resolveTheme('dark',true),'dark');
   assert.equal(appearance.resolveTheme('light',false),'light');
   assert.equal(appearance.resolveTheme('system',true),'light');
@@ -70,12 +70,14 @@ test('settings apply independently, follow the OS and remove listeners on dispos
   assert.equal(ui.update({theme:'light'}),false);
 });
 
-test('measurement settings share the same conversion and track preferences normalize independently',()=>{
+test('measurement settings share the same conversion and smart waypoint insertion defaults on and can be disabled',()=>{
   const metric=appearance.measurements('metric'), base=appearance.measurements('aviation');
   assert.equal(metric.distance(10),18.52);
   assert.ok(Math.abs(metric.speed(100)-185.2)<1e-8);
   assert.equal(metric.altitude(1000),304.8);
   assert.equal(base.distance(10),10);
-  assert.equal(appearance.normalize({units:'metric',trackRecording:false,trackVisible:true}).trackRecording,false);
-  assert.equal(appearance.normalize({units:'bad',trackRecording:'bad'}).units,'aviation');
+  assert.equal(appearance.normalize({units:'metric',smartWaypoint:false}).smartWaypoint,false);
+  assert.equal(appearance.normalize({trackRecording:false,trackVisible:false}).smartWaypoint,true);
+  assert.equal(appearance.normalize({smartWaypoint:'false'}).smartWaypoint,true);
+  assert.equal(appearance.normalize({units:'bad'}).units,'aviation');
 });
