@@ -1,3 +1,5 @@
 /node_modules/
 /dist/
 __pycache__/
+/app/desktop-chrome.generated.js
+/app/desktop-ui-notices.txt

@@ -1,25 +1,31 @@
 {
   "name": "skyroute-msfs2024",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "build": "node tools/build.cjs",
     "data:runways": "node tools/prepare-runways.cjs",
-    "preview": "node tools/preview.cjs",
+    "preview": "npm run build:desktop-ui && node tools/preview.cjs",
     "test:ui": "npm run preview && node --test tests/browser.smoke.cjs",
     "verify:package": "node tools/verify-package.cjs",
-    "start:desktop": "electron .",
-    "build:win": "electron-builder --config desktop-builder.yml --win portable --x64 --publish never"
+    "start:desktop": "npm run build:desktop-ui && electron .",
+    "build:win": "npm run build:desktop-ui && electron-builder --config desktop-builder.yml --win portable --x64 --publish never",
+    "build:desktop-ui": "node tools/desktop-ui.cjs"
   },
   "dependencies": {
     "@microsoft/msfs-efb-api": "1.0.2"
   },
   "devDependencies": {
+    "@radix-ui/react-slot": "1.5.2",
+    "class-variance-authority": "0.7.1",
     "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "esbuild": "0.25.12",
-    "playwright": "1.58.2"
+    "lucide-react": "1.88.0",
+    "playwright": "1.58.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "main": "desktop/main.cjs"
 }

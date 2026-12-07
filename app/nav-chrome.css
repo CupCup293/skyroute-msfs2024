@@ -1,0 +1,119 @@
+/* Desktop workspace. The EFB does not load this stylesheet or the desktop markup. */
+.sky-shell[data-nav-chrome=true] {
+  --nav-surface:var(--sky-surface,var(--panel));
+  --nav-control:var(--sky-control,var(--panel));
+  --nav-hover:var(--sky-hover,var(--select));
+  --nav-ring:var(--sky-focus,var(--accent));
+  --nav-radius:4px;
+  min-height:100vh;
+}
+.sky-shell[data-nav-chrome=true] .sky-header {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title sim" "tools tools";
+  gap:0;padding:0;position:relative;z-index:8;min-height:0;
+  background:var(--nav-surface);border-radius:0;
+}
+.sky-shell[data-nav-chrome=true] .sky-header h1 {
+  grid-area:title;padding:5px 11px;font-size:13px;font-weight:600;line-height:20px;
+}
+.sky-shell[data-nav-chrome=true] .sky-header-actions {
+  grid-area:tools;justify-content:flex-start;gap:4px 8px;padding:4px 9px;
+  border-top:1px solid var(--soft-line);background:var(--nav-surface);min-width:0;
+}
+.sky-shell[data-nav-chrome=true] .nav-button-group {
+  display:flex;align-items:stretch;gap:1px;flex:none;min-width:0;
+}
+.sky-shell[data-nav-chrome=true] .sky-header-actions>.nav-button-group {
+  border-inline-start:1px solid var(--line);padding-inline-start:6px;
+}
+.sky-shell[data-nav-chrome=true] button.nav-button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  line-height:1;font-size:12px;min-height:29px;min-width:29px;
+  border-radius:var(--nav-radius);white-space:nowrap;flex:none;
+}
+.sky-shell[data-nav-chrome=true] button.nav-button[hidden]{display:none}
+.sky-shell[data-nav-chrome=true] button.nav-icon{padding:0;width:30px}
+.sky-shell[data-nav-chrome=true] button.nav-small{padding:0 8px}
+.sky-shell[data-nav-chrome=true] button.nav-ghost:not([aria-pressed=true]){
+  background:transparent;border-color:transparent;
+}
+.sky-shell[data-nav-chrome=true] button.nav-ghost:hover:not(:disabled),
+.sky-shell[data-nav-chrome=true] button.nav-ghost[aria-pressed=true]{
+  background:var(--nav-hover);border-color:var(--line);
+}
+.sky-shell[data-nav-chrome=true] button.nav-button:focus-visible,
+.sky-shell[data-nav-chrome=true] .sky-header summary:focus-visible{
+  position:relative;z-index:1;outline:2px solid var(--nav-ring);outline-offset:-2px;
+}
+.sky-shell[data-nav-chrome=true] button.nav-button svg{flex:none;pointer-events:none}
+.sky-shell[data-nav-chrome=true] button.nav-outline{
+  background:var(--nav-control);border-color:var(--line);
+}
+.sky-shell[data-nav-chrome=true] .sky-header .sky-send{margin-inline-start:auto}
+.sky-shell[data-nav-chrome=true] .sky-transfer-hint{min-width:0;overflow-wrap:anywhere;line-height:1.2}
+.sky-shell[data-nav-chrome=true] .nav-sim{grid-area:sim;margin-inline-end:8px;max-width:100%}
+.sky-shell[data-nav-chrome=true] .nav-sim summary{
+  min-height:24px;padding:3px 7px;background:transparent;border-color:transparent;
+  font-size:11px;color:var(--muted);
+}
+.sky-shell[data-nav-chrome=true] .nav-sim summary::before{
+  content:"";display:inline-block;width:6px;height:6px;margin-inline-end:6px;
+  border-radius:50%;background:currentColor;opacity:.8;vertical-align:.1em;
+}
+.sky-shell[data-nav-chrome=true] .nav-sim .sky-connection-popup{right:0;left:auto;z-index:19}
+.sky-shell[data-nav-chrome=true] .sky-header details[open]>summary,
+.sky-shell[data-nav-chrome=true] .sky-header details>summary:hover{
+  background:var(--nav-hover);border-color:var(--line);
+}
+.sky-shell[data-nav-chrome=true] .sky-header .sky-map-layers{position:relative;align-self:stretch}
+.sky-shell[data-nav-chrome=true] .sky-header :is(.sky-map-layers,.sky-header-menu)>summary{
+  display:flex;align-items:center;gap:4px;min-height:29px;
+  padding:0 7px;background:transparent;border-color:transparent;color:var(--text);font-size:12px;
+}
+.sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls,
+.sky-shell[data-nav-chrome=true] .sky-header .sky-header-menu-popup{
+  background:var(--panel);border-color:var(--line);z-index:18;
+}
+.sky-shell[data-nav-chrome=true] .sky-work{padding:4px}
+.sky-shell[data-nav-chrome=true] .sky-panel{gap:7px;padding:7px}
+.sky-shell[data-nav-chrome=true] :is(.sky-panel,.sky-map,.sky-table,.sky-flight-panel){
+  border-radius:var(--nav-radius);
+}
+.sky-shell[data-nav-chrome=true] .nav-dock-title{
+  margin:0;padding:4px 5px 5px;font-size:12px;font-weight:600;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:7px;
+}
+.sky-shell[data-nav-chrome=true] .nav-dock-title svg{color:var(--muted)}
+.sky-shell[data-nav-chrome=true] .sky-panel :is(.sky-brief,.sky-performance,.sky-airport-card){
+  border-radius:var(--nav-radius);
+}
+.sky-shell[data-nav-chrome=true] .sky-map-tools{top:7px;left:7px;right:7px}
+.sky-shell[data-nav-chrome=true] .sky-toolbar>.nav-button-group{
+  border:1px solid var(--line);background:var(--nav-surface);border-radius:var(--nav-radius);padding:2px;
+}
+.sky-shell[data-nav-chrome=true] .sky-flight-panel{
+  margin:0 4px 4px;background:var(--panel);
+}
+@media(min-width:681px) {
+  .sky-shell[data-nav-chrome=true]:not([data-flight-expanded=true]) :is(.sky-panel,.sky-map>canvas) {
+    max-height:clamp(280px,calc(100vh - 105px),1050px);
+  }
+  .sky-shell[data-nav-chrome=true]:not([data-flight-expanded=true]) .sky-map>canvas {
+    min-height:280px;height:clamp(280px,calc(100vh - 105px),1050px);
+  }
+  .sky-shell[data-nav-chrome=true][data-flight-expanded=true] .sky-map>canvas{
+    height:clamp(235px,calc(100vh - 330px),820px);
+  }
+  .sky-shell[data-nav-chrome=true][data-flight-expanded=true] .sky-panel{
+    max-height:clamp(235px,calc(100vh - 330px),820px);
+  }
+}
+@media(max-width:620px){
+  .sky-shell[data-nav-chrome=true] .sky-header-actions { gap:3px 5px;padding-inline:5px }
+  .sky-shell[data-nav-chrome=true] .sky-header .sky-send{margin-inline-start:0}
+  .sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls{left:0;right:auto}
+}
+@media(max-width:390px){
+  .sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls{
+    left:auto;right:0;min-width:172px;max-width:calc(100vw - 20px);
+  }
+}

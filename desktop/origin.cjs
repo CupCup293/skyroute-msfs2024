@@ -13,6 +13,7 @@ const assets=new Map([
   ['/settings.html','text/html; charset=utf-8'],
   ['/app/style.css','text/css; charset=utf-8'],
   ['/app/appearance.css','text/css; charset=utf-8'],
+  ['/app/nav-chrome.css','text/css; charset=utf-8'],
   ['/data/terrain.js','application/javascript; charset=utf-8'],
   ['/data/world.js','application/javascript; charset=utf-8'],
   ['/data/runways.js','application/javascript; charset=utf-8'],
@@ -21,7 +22,7 @@ const assets=new Map([
 
 for(const name of [
   'route','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','flight-track','appearance','settings-window',
-  'diagnostics','route-review','airport-search','desktop-ui','alternate','ui','preview'
+  'diagnostics','route-review','airport-search','desktop-ui','alternate','desktop-chrome.generated','nav-chrome','ui','preview'
 ]){
   assets.set('/app/'+name+'.js','application/javascript; charset=utf-8');
 }
@@ -101,3 +102,4 @@ function protectWindow(contents){
 }
 
 module.exports={SCHEME,SETTINGS,HOST,HOME,resolveAsset,isHome,isAllowedSender,handler,protectSession,protectWindow};
+

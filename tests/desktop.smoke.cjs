@@ -44,6 +44,11 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('tbody tr').count(),0);
     await page.locator('[data-route-empty]').waitFor({state:'visible'});
     await capture(page,'first-run');
+    assert.equal(await page.locator('#skyroute').getAttribute('data-nav-chrome'),'true');
+    assert.equal(await page.getByRole('group',{name:'Правки плана'}).locator('[data-slot=button]').count(),2);
+    assert.equal(await page.locator('.sky-header [data-map-layers]').count(),1);
+    assert.equal(await page.locator('.sky-map [data-act=map-fit][data-slot=button]').count(),1);
+    assert.equal(await page.locator('.sky-panel .nav-dock-title').textContent(),'Аэродромы');
     const ownship=page.getByRole('button',{name:'Показать мой самолёт',exact:true});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('52.250'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('X‑Plane'));
@@ -157,6 +162,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       });
       console.info('SkyRoute Windows layout',JSON.stringify(layout));
       assert.ok(layout.overflow<=1);
+      assert.ok(layout.header.height<=100 && layout.toolbar.y>=layout.header.height);
       assert.ok(layout.map.width>0 && layout.panel.x>=layout.map.x+layout.map.width-1);
       await capture(page,'graphite-route-'+width);
     }
@@ -328,3 +334,4 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await fs.rm(temp,{recursive:true,force:true});
   }
 });
+

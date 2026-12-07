@@ -20,6 +20,8 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     page.setDefaultTimeout(7500);
     const url=pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href;
     await page.goto(url);
+    assert.equal(await page.locator('#skyroute').getAttribute('data-nav-chrome'),'true');
+    assert.equal(await page.getByRole('group',{name:'Инструменты карты'}).locator('[data-slot=button]').count(),3);
     const tabs=page.getByRole('tablist',{name:'Разделы SkyRoute'});
     const tab=name=>tabs.getByRole('tab',{name,exact:true});
     const capture=async (name,file)=>{
@@ -197,3 +199,4 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
+

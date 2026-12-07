@@ -303,6 +303,7 @@
         <p class="sky-kicker">Голубая линия — высота самолёта. Песочная — рельеф под уже пройденным треком, не впереди.</p>
       </details>
       `;
+    if (root.SkyNavChrome) root.SkyNavChrome.mount(el);
     const q = sel => el.querySelector(sel);
     const canvas = q('.sky-map > canvas'), ctx = canvas.getContext('2d');
     const dockPanel=q('.sky-panel'),dockSplit=q('.sky-dock-split');
@@ -1849,3 +1850,4 @@
   }
   root.SkyUI = {mount};
 })(globalThis);
+
