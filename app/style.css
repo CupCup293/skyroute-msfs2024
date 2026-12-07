@@ -471,3 +471,13 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-shell[data-file-busy=true] [data-act=backup-picker] {
   opacity: .58;
 }
+
+/* Map tools stay clear of the zoom controls and don't intercept map gestures. */
+.sky-ruler{
+  position:absolute;z-index:2;left:8px;top:44px;
+  max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:4px 6px;border:1px solid #735b39;border-radius:4px;background:#1a2228;color:#ffe0a2;
+}
+.sky-ruler[hidden]{display:none}
+.sky-ruler output,.sky-ruler [data-ruler-preview]{font-variant-numeric:tabular-nums}
+.sky-toolbar [aria-pressed=true]{background:#384958;border-color:#94b1c9}

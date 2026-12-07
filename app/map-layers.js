@@ -64,6 +64,30 @@
         360*vertical/options.w/Math.max(1,high-low)))
     };
   }
+  // Lay each track out continuously in longitude, then paint only world
+  // copies that meet the viewport. A date-line crossing never cuts a leg.
+  function wrappedTrack(points,view,w,h,wrap){
+    if(!points.length||w<=0||h<=0||view.zoom<=0)return [];
+    const scale=w*view.zoom/360;
+    let lon=wrap(points[0].lon-view.lon);
+    const line=points.map((point,index)=>{
+      if(index)lon+=wrap(point.lon-points[index-1].lon);
+      return [w/2+lon*scale,h/2+(view.lat-point.lat)*scale];
+    });
+    let min=Infinity,max=-Infinity;
+    for(const [x] of line){min=Math.min(min,x);max=Math.max(max,x);}
+    const period=360*scale;
+    const copies=[];
+    for(let n=Math.ceil((-2-max)/period);n<=Math.floor((w+2-min)/period);n++){
+      copies.push(line.map(([x,y])=>[x+n*period,y]));
+    }
+    return copies;
+  }
+  function rulerStats(from,to,route){
+    if(!from||!to)return null;
+    const nm=route.distance(from,to);
+    return {nm,km:nm*1.852,bearing:nm<0.005?null:Math.round(route.bearing(from,to))%360};
+  }
   function buildPath(parts,closed){
     if(typeof root.Path2D!=='function')return null;
     const path=new root.Path2D();
@@ -214,7 +238,7 @@
       dispose(){listeners.forEach(remove=>remove());}
     };
   }
-  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,background,borderLabels,panel};
+  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,wrappedTrack,rulerStats,background,borderLabels,panel};
   root.SkyLayers=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

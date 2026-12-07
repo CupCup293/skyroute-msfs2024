@@ -103,6 +103,24 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(fontState.icon,true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
+    const ruler=page.getByRole('button',{name:'Измерить расстояние'});
+    const mapCanvas=page.locator('.sky-map canvas');
+    const beforeCount=await page.locator('tbody tr').count();
+    await ruler.click();
+    await mapCanvas.click({position:{x:110,y:137}});
+    await mapCanvas.click({position:{x:230,y:208}});
+    assert.match(await page.locator('[data-ruler-result]').textContent(),/NM.*км.*ист\./);
+    assert.equal(await page.locator('tbody tr').count(),beforeCount);
+    await page.getByRole('button',{name:'Сбросить замер'}).click();
+    assert.equal(await page.locator('[data-ruler-result]').textContent(),'');
+    await ruler.click();
+    await ruler.click();
+    await mapCanvas.press('Enter');
+    await mapCanvas.press('ArrowRight');
+    await mapCanvas.press('Enter');
+    assert.match(await page.locator('[data-ruler-result]').textContent(),/NM/);
+    await mapCanvas.press('Escape');
+    assert.equal(await ruler.getAttribute('aria-pressed'),'false');
     // Saving a PLN records a file event; this catches DOM helpers being
     // accidentally invoked on the non-DOM diagnostics journal.
     const save=page.waitForEvent('download');
@@ -117,6 +135,13 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       const pixel=canvas.getContext('2d').getImageData(Math.round(canvas.width/2),Math.round(canvas.height/2),1,1).data;
       return pixel[1]>200 && pixel[2]>175 && pixel[0]<200;
     });
+    const follow=page.getByRole('button',{name:'Следить за самолётом'});
+    await follow.click();
+    assert.equal(await follow.getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>{window.testLatitude=53.375;});
+    await page.waitForFunction(()=>document.querySelector('[data-out=coords]').textContent.includes('53.375'));
+    await mapCanvas.press('ArrowLeft');
+    assert.equal(await follow.getAttribute('aria-pressed'),'false');
     await page.evaluate(()=>{window.testLatitude=Infinity;});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]').disabled);
     assert.deepEqual(errors,[]);

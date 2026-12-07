@@ -35,6 +35,17 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('[data-act="send"]').isDisabled(),true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
+    const ruler=page.getByRole('button',{name:'Измерить расстояние'});
+    const mapCanvas=page.locator('.sky-map canvas');
+    const beforeCount=await page.locator('tbody tr').count();
+    await ruler.click();
+    await mapCanvas.click({position:{x:110,y:137}});
+    await mapCanvas.click({position:{x:230,y:208}});
+    assert.match(await page.locator('[data-ruler-result]').textContent(),/NM.*км.*ист\./);
+    assert.equal(await page.locator('tbody tr').count(),beforeCount);
+    await page.getByRole('button',{name:'Сбросить замер'}).click();
+    assert.equal(await page.locator('[data-ruler-result]').textContent(),'');
+    await ruler.click();
     await application.evaluate(({dialog},p)=>{
       dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
     },savePath);

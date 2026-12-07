@@ -57,6 +57,7 @@
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
       R.writeDraft(storage,plan,view,lastAltitude);
     }
+    let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false;
     const airportSearches=new Map();
@@ -79,11 +80,19 @@
       <div class="sky-work">
         <section class="sky-map" aria-label="Карта планирования">
           <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
+          <div class="sky-ruler" data-ruler-panel hidden>
+            <span data-ruler-instruction>Выбери начало на карте</span>
+            <span data-ruler-preview aria-hidden="true"></span>
+            <output data-ruler-result role="status" aria-live="polite"></output>
+            <button data-act="ruler-clear" aria-label="Сбросить замер" disabled>Сбросить</button>
+          </div>
           <div class="sky-toolbar">
             <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
             <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
             <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
             <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
+            <button data-act="follow-plane" aria-label="Следить за самолётом" aria-pressed="false" hidden disabled>Слежение</button>
+            <button data-act="ruler" aria-label="Измерить расстояние" aria-pressed="false" title="Измерить расстояние">Линейка</button>
             <details class="sky-map-layers" data-map-layers>
               <summary aria-label="Слои карты">Слои карты</summary>
               <div class="sky-layer-controls">
@@ -501,6 +510,7 @@
       return {lon:R.wrapLon(view.lon + (x-w/2)/s),lat:Math.min(90,Math.max(-90,view.lat-(y-h/2)/s))};
     }
     function fit() {
+      setFollowing(false);
       const focused=elements();
       if(A.snapshot(plan,R))focused.push(plan.alternate);
       const next=L.fitRoute(focused,{...size(),route:R});
@@ -517,6 +527,61 @@
         trackCache={band,nodes,legs:nodes.slice(1).map((n,i)=>R.greatCircle(nodes[i],n,35/band))};
       }
       return trackCache.legs;
+    }
+    function traceMapLine(nodes,w,h){
+      for(const line of L.wrappedTrack(nodes,view,w,h,R.wrapLon)){
+        ctx.moveTo(line[0][0],line[0][1]);
+        for(let i=1;i<line.length;i++)ctx.lineTo(line[i][0],line[i][1]);
+      }
+    }
+    function rulerText(result){
+      if(!result)return '';
+      return result.nm.toFixed(result.nm<10?2:1)+' NM · '+result.km.toFixed(1)+' км'+
+        (result.bearing===null?'':' · '+String(result.bearing).padStart(3,'0')+'° ист.');
+    }
+    function syncRuler(){
+      const panel=q('[data-ruler-panel]');
+      panel.hidden=!rulerActive;
+      q('[data-act=ruler]').setAttribute('aria-pressed',String(rulerActive));
+      q('[data-act=ruler-clear]').disabled=!rulerStart;
+      q('[data-ruler-instruction]').textContent=rulerEnd?'Нажми на карту для нового замера':
+        rulerStart?'Выбери вторую точку':'Выбери начало на карте';
+      q('[data-ruler-result]').textContent=rulerText(L.rulerStats(rulerStart,rulerEnd,R));
+      q('[data-ruler-preview]').textContent='';
+      schedule();
+    }
+    function resetRuler(){
+      rulerStart=rulerEnd=rulerHover=null;
+      syncRuler();
+    }
+    function addRulerPoint(position){
+      if(!rulerStart||rulerEnd){rulerStart=position;rulerEnd=null;}
+      else rulerEnd=position;
+      rulerHover=null;
+      syncRuler();
+    }
+    function paintRuler(w,h){
+      if(!rulerActive||!rulerStart)return;
+      const end=rulerEnd||rulerHover;
+      const preview=q('[data-ruler-preview]');
+      const text=rulerEnd?'':rulerText(L.rulerStats(rulerStart,end,R));
+      if(preview.textContent!==text)preview.textContent=text;
+      ctx.save();
+      ctx.strokeStyle='#ffcb73';
+      ctx.fillStyle='#ffcb73';
+      if(end){
+        ctx.beginPath();
+        traceMapLine(R.greatCircle(rulerStart,end,30,360),w,h);
+        ctx.lineWidth=2;
+        ctx.setLineDash([6,4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      for(const point of end?[rulerStart,end]:[rulerStart]){
+        const [x,y]=project(point.lat,point.lon,w,h);
+        ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
     }
     function paint(now) {
       frame = 0;
@@ -586,15 +651,7 @@
       }
       if(q('[data-map-layers]').open)layerPanel.markers(markers.length);
       ctx.beginPath();
-      for (const leg of track(nodes,view.zoom)) {
-        let last;
-        for (const p of leg) {
-          const point = project(p.lat,p.lon,w,h);
-          if (!last || Math.abs(last[0]-point[0])>180*s) ctx.moveTo(...point);
-          else ctx.lineTo(...point);
-          last = point;
-        }
-      }
+      for (const leg of track(nodes,view.zoom)) traceMapLine(leg,w,h);
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
       ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
@@ -609,6 +666,7 @@
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
         ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
       }
+      paintRuler(w,h);
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);
         if(x>=0&&x<=w&&y>=0&&y<=h){
@@ -648,6 +706,16 @@
         }
       });
     }
+    function setFollowing(active){
+      following=active;
+      q('[data-act=follow-plane]').setAttribute('aria-pressed',String(active));
+      if(active&&aircraftFix){
+        zoomMotion=null;
+        view.lat=Math.max(-88,Math.min(88,aircraftFix.lat));
+        view.lon=R.wrapLon(aircraftFix.lon);
+        schedule();
+      }
+    }
     function refreshAircraft(){
       if(disposed||paintFailed)return;
       const next=readAircraft();
@@ -656,6 +724,9 @@
       aircraftFix=next;
       const button=q('[data-act=ownship]');
       button.disabled=!next;
+      q('[data-act=follow-plane]').disabled=!next;
+      if(!next&&following)setFollowing(false);
+      if(next&&following)setFollowing(true);
       button.title=next?'Показать мой самолёт: '+next.lat.toFixed(3)+'°, '+next.lon.toFixed(3)+'°':'Ожидание координат MSFS';
       schedule();
     }
@@ -691,6 +762,17 @@
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
     action('map-fit',fit);
+    action('ruler',()=>{
+      rulerActive=!rulerActive;resetRuler();
+      if(rulerActive)canvas.focus({preventScroll:true});
+    });
+    action('ruler-clear',resetRuler);
+    action('follow-plane',()=>{if(aircraftFix)setFollowing(!following);});
+    on(canvas,'keydown',event=>{
+      if(!rulerActive||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
+      if(event.key==='Escape'){event.preventDefault();rulerActive=false;resetRuler();}
+      if(event.key==='Enter'){event.preventDefault();addRulerPoint({lat:view.lat,lon:view.lon});}
+    });
     action('ownship',()=>{if(aircraftFix)revealPoint(aircraftFix);});
     action('go-aircraft',()=>workbench.show('aircraft',{focus:true}));
     action('send-from-pane',()=>q('[data-act=send]').click());
@@ -1027,7 +1109,8 @@
     }
     function mapHover(item){
       cursor=item?.world||null;
-      const a=item?nearestAirport(item.point.x,item.point.y,12):null;
+      if(rulerActive)rulerHover=cursor;
+      const a=item&&!rulerActive?nearestAirport(item.point.x,item.point.y,12):null;
       const tag=q('[data-map-hover]');
       const code=q('[data-map-code]');
       const name=q('[data-map-airport]');
@@ -1040,6 +1123,7 @@
     }
     function mapTap(hit){
       const {x,y,w,h}=hit;
+      if(rulerActive){addRulerPoint(unproject(x,y,w,h));return;}
       if(mode==='via'){
         try{
           const position=unproject(x,y,w,h);
@@ -1063,7 +1147,7 @@
       wheelZoom:R.wheelZoom
     },{
       readView:()=>({...view}),
-      applyView(next){Object.assign(view,next);schedule();},
+      applyView(next){if(following)setFollowing(false);Object.assign(view,next);schedule();},
       commitView:save,
       interruptZoom(){
         if(zoomMotion){zoomMotion=null;save();}
@@ -1101,6 +1185,7 @@
     }
     if(typeof readAircraft==='function'){
       q('[data-act=ownship]').hidden=false;
+      q('[data-act=follow-plane]').hidden=false;
       refreshAircraft();
       const timer=root.setInterval(refreshAircraft,1000);
       cleanups.push(()=>root.clearInterval(timer));
