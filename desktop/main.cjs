@@ -19,9 +19,11 @@ const channels=Object.freeze({
   next:'skyroute:next-document',
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
-  xplanePosition:'skyroute:xplane-position'
+  xplanePosition:'skyroute:xplane-position',
+  settings:'skyroute:settings'
 });
 let mainWindow=null;
+let preferencesWindow=null;
 let routeChannel;
 let creating=null;
 let ready=false;
@@ -86,6 +88,23 @@ async function nativeDialog(action){
   finally{dialogBusy=false;}
 }
 
+async function openSettings(){
+  if(!hasWindow())return {status:'blocked'};
+  if(preferencesWindow&&!preferencesWindow.isDestroyed()){
+    preferencesWindow.show();preferencesWindow.focus();return {status:'ok'};
+  }
+  const win=new BrowserWindow({
+    parent:mainWindow,width:460,height:380,minWidth:370,minHeight:300,
+    backgroundColor:'#111619',title:'Настройки · SkyRoute',show:false,
+    webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:false}
+  });
+  preferencesWindow=win;
+  win.setMenu(null);origin.protectWindow(win.webContents);
+  win.once('ready-to-show',()=>{if(!win.isDestroyed())win.show();});
+  win.once('closed',()=>{if(preferencesWindow===win)preferencesWindow=null;});
+  try{await win.loadURL(origin.SETTINGS);return {status:'ok'};}
+  catch(_){if(!win.isDestroyed())win.close();return {status:'error'};}
+}
 function setupIpc(){
   function handle(channel,fn){
     ipcMain.handle(channel,(event,value)=>{
@@ -98,7 +117,11 @@ function setupIpc(){
     status:'ok',version,platform:process.platform,packaged:app.isPackaged
   }));
 
-  handle(channels.xplanePosition,()=>xplane.read());
+  handle(channels.settings,openSettings);
+  handle(channels.xplanePosition,async()=>{
+    const msfs=routeChannel?.position();if(msfs)return msfs;
+    const fix=await xplane.read();return fix?{...fix,source:'X‑Plane'}:null;
+  });
 
   handle(channels.sendRoute,async plan=>{
     try{return await routeChannel.send(plan);}

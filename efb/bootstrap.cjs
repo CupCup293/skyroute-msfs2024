@@ -126,7 +126,7 @@ const version = __SKYROUTE_EFB_VERSION__;
         loadStyles(efb);
         this._isReady = true;
         if (!stopInbox && typeof host.XMLHttpRequest === 'function') {
-          stopInbox = require('./inbox.cjs').start(host, { async send(plan) {
+          stopInbox = require('./inbox.cjs').start(host, { readPosition:()=>require('./position.cjs').read(host.SimVar), async send(plan) {
             require('../app/route.js');
             const bridge = require('../app/sim.js').createBridge(host);
             try { return await bridge.send(plan); }

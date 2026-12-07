@@ -531,3 +531,25 @@ body:has(#skyroute){margin:0;background:#111619}
   .sky-map>canvas{height:clamp(380px,calc(100vh - 105px),1050px)}
   .sky-panel{max-height:clamp(380px,calc(100vh - 105px),1050px)}
 }
+
+.sky-flight-panel{margin:0 9px 7px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:5px 8px}
+.sky-flight-panel summary{cursor:pointer;font-weight:600;min-height:22px}
+.sky-flight-panel summary small{color:var(--muted);font-weight:400;margin-left:5px}
+.sky-flight-controls,.sky-flight-metrics{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:5px 0}
+.sky-flight-controls label,.sky-flight-metrics span{display:flex;align-items:center;gap:5px}
+.sky-flight-metrics span{color:var(--muted)}
+.sky-flight-metrics output{color:var(--text);font-variant-numeric:tabular-nums}
+.sky-flight-controls input{min-height:0;margin:0}
+.sky-flight-profile{display:block;width:100%;height:130px;border-radius:4px}
+.sky-flight-panel p{margin:4px 0}
+
+.sky-arrival-runway{display:grid;gap:3px;margin:6px 0}
+
+.sky-map-status{position:absolute;z-index:3;left:8px;bottom:42px;max-width:calc(100% - 16px);padding:4px 7px;
+  pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:5px;color:var(--text)}
+.sky-map-status[data-error=true]{border-color:#a96d61}
+
+.sky-settings-window{margin:0;padding:16px;min-height:100vh}
+.sky-settings-window main{max-width:560px;margin:0 auto}
+.sky-settings-window h1{font-size:18px;margin:0 0 5px}
+.sky-settings-window [data-settings-controls]{display:block;margin:16px 0}

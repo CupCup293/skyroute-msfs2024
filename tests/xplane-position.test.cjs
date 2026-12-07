@@ -16,7 +16,7 @@ test('X-Plane lookup is read-only and local, refreshes values and re-resolves ID
     const id=Number(u.pathname.split('/')[4]);
     return Response.json({data:{100:52.25,101:20.9,102:-5}[id]});
   });
-  const result={lat:52.25,lon:20.9,heading:355};
+  const result={lat:52.25,lon:20.9,heading:355,groundMps:null,mslM:null,aglM:null,paused:false,flightSec:null};
   assert.deepEqual(await reader.read(),result);
   assert.deepEqual(await reader.read(),result);
   assert.equal(lookups,1);

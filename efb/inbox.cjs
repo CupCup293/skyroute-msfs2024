@@ -14,12 +14,17 @@ function xhr(host,method,body){
   });
 }
 
-function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send}={}){
+function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition}={}){
   let stopped=false,timer;
   const schedule=()=>{if(!stopped)timer=host.setTimeout(tick,interval);};
   async function tick(){
     try{
-      if(stopped||typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
+      if(stopped)return;
+      if(typeof readPosition==='function'){
+        const fix=readPosition();
+        if(fix)await request('POST',{state:'position',fix});
+      }
+      if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
       const next=await request('GET');
       if(next.status!==200||stopped||typeof next.text!=='string'||next.text.length>32768)return;
       const job=JSON.parse(next.text);
@@ -28,7 +33,7 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       let state='error';
       try{
         const result=await send(job.plan);
-        if(result?.state==='broadcast'||result?.state==='tablet-only')state=result.state;
+        if(['broadcast','tablet-only','avionics-returned','avionics-different'].includes(result?.state))state=result.state;
       }catch(_){}
       // Never replay a claimed request, including if this final reply is lost.
       await request('POST',{id:job.id,state});

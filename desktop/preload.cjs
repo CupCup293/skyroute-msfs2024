@@ -9,7 +9,8 @@ const channels=Object.freeze({
   next:'skyroute:next-document',
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
-  xplanePosition:'skyroute:xplane-position'
+  xplanePosition:'skyroute:xplane-position',
+  settings:'skyroute:settings'
 });
 const modes=new Set(['pln','backup']);
 const commands=new Set(['open-plan','save-plan','save-backup','open-backup','fit-map','pending-document']);
@@ -39,6 +40,7 @@ if(process.isMainFrame){
          payload.text.length>1024*1024)return Promise.reject(Error('Неверные данные сохранения.'));
       return invoke(channels.save,{kind:payload.kind,text:payload.text,name:payload.name});
     },
+    settings:()=>invoke(channels.settings),
     xplanePosition:()=>invoke(channels.xplanePosition),
     sendRoute:plan=>invoke(channels.sendRoute,plan),
     nextDocument:()=>invoke(channels.next),

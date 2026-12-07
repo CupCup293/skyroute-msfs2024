@@ -21,6 +21,9 @@
     const near = (a,b) => Number.isFinite(b) && Math.abs(a-b) < 0.0001;
     return expected.departureAirport.ident === actual?.departureAirport?.ident &&
       expected.destinationAirport.ident === actual?.destinationAirport?.ident &&
+      (!expected.destinationRunway?.number||
+        root.SkyRoute.arrivalRunway(expected.destinationRunway.number+expected.destinationRunway.designator)===
+        root.SkyRoute.arrivalRunway(String(actual?.destinationRunway?.number||'')+String(actual?.destinationRunway?.designator||''))) &&
       expected.isVfr === actual?.isVfr &&
       near(expected.cruiseAltitude.altitude, actual?.cruiseAltitude?.altitude) &&
       expected.cruiseAltitude.isFlightLevel === actual?.cruiseAltitude?.isFlightLevel &&
@@ -104,6 +107,27 @@
       }catch(e){abort();throw e;}
       return {event,cancel:abort};
     }
+    async function verifyAvionics(route){
+      const source=listener;
+      if(typeof source?.call!=='function'||typeof source.on!=='function'||typeof source.off!=='function')return null;
+      let id,finish;
+      const early=new Map();
+      const reply=new Promise(resolve=>{finish=resolve;});
+      const event=(answer,replyId)=>{
+        if(typeof replyId!=='number')return;
+        if(id===undefined){if(early.size<8)early.set(replyId,answer);return;}
+        if(replyId===id)finish(answer);
+      };
+      try{
+        source.on('AvionicsRouteRequestResponse',event);
+        id=await deadline(source.call('REQUEST_AVIONICS_ROUTE'),'Avionics request timeout',1800,signal);
+        if(typeof id!=='number')return null;
+        const actual=early.has(id)?early.get(id):await deadline(reply,'Avionics response timeout',1800,signal);
+        if(!actual)return null;
+        return sameRoute(route,actual);
+      }catch(_){return null;}
+      finally{try{source.off('AvionicsRouteRequestResponse',event);}catch(_){}}
+    }
     async function send(plan, onStage = () => {}) {
       active();
       if(sending)throw Error('Маршрут уже отправляется.');
@@ -123,7 +147,7 @@
           if(attempt<3)await new Promise(resolve=>setTimeout(resolve,150));
         }
         active();
-        if(!imported)throw Error('MSFS не подтвердил, что в планшет загрузились все точки.');
+        if(!imported)throw Error('MSFS не подтвердил полный маршрут: проверь точки, аэропорт и выбранную ВПП прилёта.');
         onStage('Передача маршрута в авионику…');
         let subscription;
         const tabletOnly=why=>({state:'tablet-only',message:'Маршрут в планшете. '+why});
@@ -132,6 +156,9 @@
           if(await call('SEND_ROUTE_TO_AVIONICS',route)===false)return tabletOnly('MSFS отклонил передачу в авионику.');
           const matched=await subscription.event;active();
           if(!matched)return tabletOnly('MSFS не подтвердил рассылку в авионику.');
+          const verified=await verifyAvionics(route);active();
+          if(verified===true)return {state:'avionics-returned',message:'Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.'};
+          if(verified===false)return {state:'avionics-different',message:'Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.'};
           return {state:'broadcast',message:'Маршрут загружен, MSFS разослал его в авионику. Сверь точки в FMS перед включением NAV.'};
         }catch(e){
           active();

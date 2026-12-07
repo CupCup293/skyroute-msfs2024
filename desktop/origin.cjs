@@ -6,9 +6,11 @@ const fs=require('node:fs/promises');
 const SCHEME='skyroute';
 const HOST='desktop';
 const HOME=SCHEME+'://'+HOST+'/index.html';
+const SETTINGS=SCHEME+'://'+HOST+'/settings.html';
 
 const assets=new Map([
   ['/index.html','text/html; charset=utf-8'],
+  ['/settings.html','text/html; charset=utf-8'],
   ['/app/style.css','text/css; charset=utf-8'],
   ['/app/appearance.css','text/css; charset=utf-8'],
   ['/data/terrain.js','application/javascript; charset=utf-8'],
@@ -18,7 +20,7 @@ const assets=new Map([
 ]);
 
 for(const name of [
-  'route','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','appearance',
+  'route','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','flight-track','appearance','settings-window',
   'diagnostics','route-review','airport-search','desktop-ui','alternate','ui','preview'
 ]){
   assets.set('/app/'+name+'.js','application/javascript; charset=utf-8');
@@ -98,4 +100,4 @@ function protectWindow(contents){
   contents.on('will-redirect',event=>event.preventDefault());
 }
 
-module.exports={SCHEME,HOST,HOME,resolveAsset,isHome,isAllowedSender,handler,protectSession,protectWindow};
+module.exports={SCHEME,SETTINGS,HOST,HOME,resolveAsset,isHome,isAllowedSender,handler,protectSession,protectWindow};

@@ -101,6 +101,10 @@
     render();
     return {
       read,theme,update,
+      reload(){
+        if(disposed)return;
+        settings=load(storage);render();onChange(read(),theme());
+      },
       dispose(){
         if(disposed)return;
         disposed=true;

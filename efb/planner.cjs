@@ -2,6 +2,7 @@
 
 require('../data/world.js');
 require('../data/runways.js');
+require('../data/terrain.js');
 require('../data/map-geography.js');
 require('../app/route.js');
 require('../app/pln.js');
@@ -11,6 +12,8 @@ require('../app/sim.js');
 require('../app/workbench.js');
 require('../app/map-input.js');
 require('../app/map-layers.js');
+require('../app/map-atlas.js');
+require('../app/appearance.js');
 require('../app/diagnostics.js');
 require('../app/route-review.js');
 require('../app/airport-search.js');

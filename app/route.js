@@ -10,6 +10,10 @@
     return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) &&
       Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
   }
+  function arrivalRunway(value){
+    const match=/^(0?[1-9]|[12][0-9]|3[0-6])([LRC])?$/.exec(typeof value==='string'?value.trim().toUpperCase():'');
+    return match?String(Number(match[1])).padStart(2,'0')+(match[2]||''):'';
+  }
   function validate(plan) {
     if (!plan || !location(plan.from) || !airportCode.test(plan.from.code || '') ||
         !location(plan.to) || !airportCode.test(plan.to.code || ''))
@@ -29,6 +33,7 @@
       if (distance(nodes[i - 1], nodes[i]) < 0.05)
         throw Error('Две соседние точки совпадают или слишком близки.');
     }
+    if(plan.arrivalRunway&&!arrivalRunway(plan.arrivalRunway))throw Error('Неверное обозначение ВПП прилёта.');
     return plan;
   }
   function distance(a, b) {
@@ -69,14 +74,17 @@
         a.a.code.localeCompare(b.a.code)).slice(0, max).map(x => x.a);
   }
   const icao = (type = '', ident = '') => ({__Type:'JS_ICAO', type, region:'', airport:'', ident});
-  const runway = () => ({__Type:'JS_RunwayIdentifier', number:'', designator:''});
+  const runway = value => {
+    const code=arrivalRunway(value);
+    return {__Type:'JS_RunwayIdentifier',number:code.slice(0,2),designator:code.slice(2)};
+  };
   const pattern = () => ({__Type:'JS_VfrPatternProcedure', type:'', altitude:0, distance:0, isLeftTraffic:false});
   function toSimRoute(plan) {
     validate(plan);
     return {
       __Type:'JS_FlightPlanRoute', isVfr:plan.rules === 'VFR',
       departureAirport:icao('A', plan.from.code), destinationAirport:icao('A', plan.to.code),
-      departureRunway:runway(), destinationRunway:runway(),
+      departureRunway:runway(), destinationRunway:runway(plan.arrivalRunway),
       departure:'', departureTransition:'', arrival:'', arrivalTransition:'',
       approach:{__Type:'JS_ApproachIdentifier', type:'', runway:runway(), suffix:''},
       approachTransition:'', departureVfrPattern:pattern(), approachVfrPattern:pattern(),
@@ -111,6 +119,7 @@
         from:airportByCode.get(cleanCode(saved.from)) || null,
         to:airportByCode.get(cleanCode(saved.to)) || null,
         ...(alternate?{alternate}:{}),
+        ...(cleanCode(saved.to)&&arrivalRunway(saved.arrivalRunway)?{arrivalRunway:arrivalRunway(saved.arrivalRunway)}:{}),
         via:cleanPoints(saved.via),
         alt:validAltitude(saved.alt) ? saved.alt : DEFAULT_ALT,
         rules:saved.rules === 'IFR' ? 'IFR' : 'VFR'
@@ -124,6 +133,7 @@
       storage.setItem(DRAFT_KEY, JSON.stringify({
         version:1, from:cleanCode(plan.from?.code), to:cleanCode(plan.to?.code),
         ...(plan.alternate?{alternate:cleanCode(plan.alternate.code)}:{}),
+        ...(arrivalRunway(plan.arrivalRunway)?{arrivalRunway:arrivalRunway(plan.arrivalRunway)}:{}),
         via:cleanPoints(plan.via), alt:validAltitude(plan.alt) ? plan.alt :
           validAltitude(lastAltitude) ? lastAltitude : DEFAULT_ALT,
         rules:plan.rules === 'IFR' ? 'IFR' : 'VFR', view:normalizeView(view)
@@ -132,7 +142,8 @@
     } catch (_) { return false; }
   }
   function reverse(plan) {
-    return {...plan, from:plan.to, to:plan.from, via:plan.via.slice().reverse()};
+    const reverse={...plan,from:plan.to,to:plan.from,via:plan.via.slice().reverse()};
+    delete reverse.arrivalRunway;return reverse;
   }
   function parseCoordinate(value, limit) {
     const raw = String(value).trim();
@@ -169,11 +180,12 @@
       const snapshot={from:plan.from||null,to:plan.to||null,
         via:plan.via.map(point=>({lat:point.lat,lon:point.lon})),alt:plan.alt,rules:plan.rules};
       if(plan.alternate)snapshot.alternate=plan.alternate;
+      if(arrivalRunway(plan.arrivalRunway))snapshot.arrivalRunway=arrivalRunway(plan.arrivalRunway);
       return snapshot;
     }
     function equal(a,b){
       return a.from?.code===b.from?.code&&a.to?.code===b.to?.code&&a.alternate?.code===b.alternate?.code&&
-        a.alt===b.alt&&a.rules===b.rules&&a.via.length===b.via.length&&
+        a.alt===b.alt&&a.rules===b.rules&&a.arrivalRunway===b.arrivalRunway&&a.via.length===b.via.length&&
         a.via.every((p,i)=>p.lat===b.via[i].lat&&p.lon===b.via[i].lon);
     }
     const back=[],forward=[];
@@ -214,11 +226,18 @@
         '      <WorldPosition>'+coords+'</WorldPosition>',
         '      <ICAO><ICAOIdent>'+id+'</ICAOIdent></ICAO>','    </ATCWaypoint>'];
     }).reduce((all, nodes) => all.concat(nodes), []);
+    const ending=runway(plan.arrivalRunway);
+    const arrival=ending.number?[
+      '    <ArrivalDetails>',
+      '      <RunwayNumberFP>'+Number(ending.number)+'</RunwayNumberFP>',
+      ...(ending.designator?['      <RunwayDesignatorFP>'+({L:'LEFT',R:'RIGHT',C:'CENTER'}[ending.designator])+'</RunwayDesignatorFP>']:[]),
+      '    </ArrivalDetails>'
+    ]:[];
     return ['<?xml version="1.0" encoding="UTF-8"?>','<SimBase.Document>','  <FlightPlan.FlightPlan>',
       '    <DepartureID>'+plan.from.code+'</DepartureID>','    <DestinationID>'+plan.to.code+'</DestinationID>',
       '    <Title>'+title+'</Title>','    <Descr>SkyRoute: '+title+'</Descr>','    <FPType>'+plan.rules+'</FPType>',
       '    <CruisingAlt>'+plan.alt+'</CruisingAlt>','    <AppVersion><AppVersionMajor>12</AppVersionMajor></AppVersion>',
-      ...waypoints,'  </FlightPlan.FlightPlan>','</SimBase.Document>',''].join('\r\n');
+      ...arrival,...waypoints,'  </FlightPlan.FlightPlan>','</SimBase.Document>',''].join('\r\n');
   }
   function canvasBuffer(w,h,ratio) {
     const budget = 8500000;
@@ -241,7 +260,7 @@
     const scale=w*zoom/360;
     return {lat:clamp(anchor.lat+(y-h/2)/scale,-88,88),lon:wrapLon(anchor.lon-(x-w/2)/scale)};
   }
-  const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+  const api = {validate, arrivalRunway, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
     MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;

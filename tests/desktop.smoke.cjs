@@ -16,16 +16,18 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
   const savePath=path.join(temp,'EPWA-EPKK-MSFS2024.pln');
   const backupPath=path.join(temp,'profile.json');
   const restoredPath=path.join(temp,'restored.pln');
-  let application;
+  let application,flightLive=false,flightSamples=0;
   const xp=http.createServer((req,res)=>{
     res.setHeader('content-type','application/json');
     const endpoint=new URL(req.url,'http://127.0.0.1:8086');
     if(endpoint.pathname==='/api/v1/datarefs'){
       res.end(JSON.stringify({data:xpDatarefs.map((name,i)=>({name,id:101+i}))}));return;
     }
-    const match=/^\/api\/v1\/datarefs\/(10[1-3])\/value$/.exec(endpoint.pathname);
+    const match=/^\/api\/v1\/datarefs\/(10[1-8])\/value$/.exec(endpoint.pathname);
     if(!match){res.statusCode=404;res.end();return;}
-    res.end(JSON.stringify({data:[52.25,20.90,90][Number(match[1])-101]}));
+    const offset=Number(match[1])-101;
+    if(offset===0&&flightLive)flightSamples++;
+    res.end(JSON.stringify({data:[52.25+.0015*flightSamples,20.90,90,120,1050,900,0,flightSamples][offset]}));
   });
   try{
     await new Promise((resolve,reject)=>{xp.once('error',reject);xp.listen(8086,'127.0.0.1',resolve);});
@@ -50,16 +52,26 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('[data-act="send"]').isVisible(),true);
     assert.equal(await page.locator('[data-act="send"]').isDisabled(),true);
     const prefs=page.getByRole('button',{name:'Настройки',exact:true});
+    const opening=application.waitForEvent('window');
     await prefs.click();
-    await page.locator('[data-appearance-theme]').selectOption('light');
-    assert.equal(await page.locator('.sky-shell').getAttribute('data-sky-theme'),'light');
-    await page.locator('[data-appearance-basemap]').selectOption('terrain');
+    const settings=await opening;
+    await settings.waitForURL('skyroute://desktop/settings.html');
+    await settings.locator('[data-appearance-theme]').selectOption('light');
+    await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='light');
+    await settings.locator('[data-appearance-basemap]').selectOption('terrain');
     await page.waitForFunction(()=>document.querySelector('.sky-map > canvas').dataset.terrainReady==='true');
-    await page.locator('[data-appearance-basemap]').selectOption('minimal');
-    assert.equal(await page.locator('.sky-shell').getAttribute('data-sky-basemap'),'minimal');
-    await page.locator('[data-appearance-basemap]').selectOption('navigation');
-    await page.locator('[data-appearance-theme]').selectOption('dark');
-    await prefs.click();
+    await settings.locator('[data-appearance-basemap]').selectOption('minimal');
+    await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyBasemap==='minimal');
+    await settings.locator('[data-appearance-basemap]').selectOption('navigation');
+    await settings.locator('[data-appearance-theme]').selectOption('dark');
+    await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='dark');
+    await settings.close();
+    assert.equal(await page.locator('.sky-footer').count(),0);
+    flightLive=true;
+    await page.locator('[data-flight-panel] > summary').click();
+    await page.waitForFunction(()=>document.querySelector('[data-flight-average]').textContent.includes('kt'));
+    assert.match(await page.locator('[data-flight-altitude]').textContent(),/3445 ft/);
+    await page.locator('[data-flight-panel] > summary').click();
     assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
     assert.equal(await page.locator('select[data-fuel-profile] option[value=b38m]').textContent(),'Boeing 737 MAX 8');
     await page.getByRole('button',{name:'Пример',exact:true}).click();
@@ -182,6 +194,11 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(backup.routes[0].name,'Windows smoke');
     assert.equal(backup.routes[0].value.from,'EPWA');
     await page.getByRole('tab',{name:'Маршрут',exact:true}).click();
+    await page.getByText('Правила, высота и ВПП прилёта',{exact:true}).click();
+    const runway=page.getByRole('combobox',{name:'ВПП прилёта'});
+    const selectedRunway=await runway.locator('option').nth(1).getAttribute('value');
+    assert.ok(selectedRunway);
+    await runway.selectOption(selectedRunway);
     await page.locator('[data-act=send]').click();
     const endpoint='http://127.0.0.1:48921/skyroute/v1/route';
     const headers={'X-SkyRoute-EFB':'1',Origin:'coui://html_ui','Content-Type':'application/json'};
@@ -193,10 +210,13 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     }
     assert.equal(job?.plan.from.code,'EPWA');
     assert.equal(job?.plan.to.code,'EPKK');
+    assert.equal(job?.plan.arrivalRunway,selectedRunway);
     for(const state of ['claim','broadcast']){
       assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({id:job.id,state})})).status,204);
     }
     await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
+    assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:50.123,lon:19.702,heading:270}})})).status,204);
+    await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('50.123'));
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
   }finally{
     if(application)await application.close();

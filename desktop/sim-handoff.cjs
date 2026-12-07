@@ -9,6 +9,8 @@ const ORIGIN='coui://html_ui';
 const PATH='/skyroute/v1/route';
 const states=Object.freeze({
   broadcast:{state:'broadcast',message:'MSFS разослал маршрут в авионику. Сверь точки в FMS.'},
+  'avionics-returned':{state:'avionics-returned',message:'Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.'},
+  'avionics-different':{state:'avionics-different',message:'Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.'},
   'tablet-only':{state:'tablet-only',message:'Маршрут принят планшетом, но передача в авионику не подтверждена.'},
   error:{state:'error',message:'Плагин не смог подтвердить импорт маршрута в MSFS.'}
 });
@@ -16,10 +18,11 @@ function snapshot(plan){
   const point=p=>({lat:p?.lat,lon:p?.lon});
   const airport=p=>({...point(p),code:typeof p?.code==='string'?p.code:''});
   if(!Array.isArray(plan?.via)||plan.via.length>route.MAX_WAYPOINTS)throw Error('Неверные точки маршрута.');
-  return route.validate({from:airport(plan.from),to:airport(plan.to),via:plan.via.map(point),alt:plan.alt,rules:plan.rules});
+  return route.validate({from:airport(plan.from),to:airport(plan.to),via:plan.via.map(point),alt:plan.alt,rules:plan.rules,
+    ...(plan.arrivalRunway?{arrivalRunway:route.arrivalRunway(plan.arrivalRunway)}:{})});
 }
 function start({port=PORT,claimMs=8000,resultMs=45000}={}){
-  let pending=null,closed=false;
+  let pending=null,closed=false,lastPosition=null,lastPositionTime=0;
   function settle(result){
     if(!pending)return;
     const job=pending;pending=null;clearTimeout(job.timer);job.resolve(result);
@@ -64,6 +67,14 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
       if(invalid)return;
       let message;
       try{message=JSON.parse(body);}catch(_){return reply(400);}
+      if(message?.state==='position'){
+        const f=message.fix;
+        if(!Number.isFinite(f?.lat)||!Number.isFinite(f?.lon)||Math.abs(f.lat)>90||Math.abs(f.lon)>180)return reply(400);
+        const limit=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
+        lastPosition={lat:f.lat,lon:f.lon,heading:limit(f.heading,0,360),groundMps:limit(f.groundMps,0,1800),
+          mslM:limit(f.mslM,-1500,100000),aglM:limit(f.aglM,-10,100000),source:'MSFS'};
+        lastPositionTime=Date.now();return reply(204);
+      }
       const job=pending;
       if(!job||message?.id!==job.id)return reply(409);
       if(message.state==='claim'){
@@ -85,6 +96,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
   server.on('error',()=>{});
   return {
     ready,address:()=>server.address(),
+    position:()=>!closed&&Date.now()-lastPositionTime<=6500?lastPosition:null,
     async send(plan){
       const validated=snapshot(plan);
       if(!await ready||closed)throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');

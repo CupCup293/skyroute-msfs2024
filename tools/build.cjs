@@ -21,9 +21,10 @@ async function build() {
   const regular=await fs.readFile(path.join(fontRoot,'NotoSans-Regular.ttf'));
   const bold=await fs.readFile(path.join(fontRoot,'NotoSans-Bold.ttf'));
   const baseCss=await fs.readFile(path.join(project,'app/style.css'),'utf8');
+  const appearanceCss=await fs.readFile(path.join(project,'app/appearance.css'),'utf8');
   const tabletCss=await fs.readFile(path.join(project,'efb/tablet.css'),'utf8');
   // Inline the assets so hosts that inject a stylesheet do not need a URL base.
-  await fs.writeFile(path.join(folder,'skyroute.css'),baseCss+'\n'+tabletCss
+  await fs.writeFile(path.join(folder,'skyroute.css'),baseCss+'\n'+appearanceCss+'\n'+tabletCss
     .replace('__SKYROUTE_REGULAR__',regular.toString('base64'))
     .replace('__SKYROUTE_BOLD__',bold.toString('base64')));
   await fs.copyFile(path.join(fontRoot,'OFL-Noto-Sans.txt'),path.join(folder,'OFL-Noto-Sans.txt'));
