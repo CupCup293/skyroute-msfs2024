@@ -480,7 +480,24 @@
       }
     });
     const diagnostic=root.SkyDiagnostics.mount(workbench.panel('simulator'),
-      {inspect:nativeInspect||typeof bridge?.inspect==='function'?inspectCurrentRoute:undefined});
+      {
+        inspect:nativeInspect||typeof bridge?.inspect==='function'?inspectCurrentRoute:undefined,
+        revealArrival(airport){
+          if(lastTransmission?.stamp!==routeStamp(plan)||plan.to?.code!==airport){
+            status('Маршрут изменился. Сначала сверь текущий план.',true);
+            return false;
+          }
+          const legStart=plan.via[plan.via.length-1]||plan.from;
+          if(!legStart)return false;
+          const fitted=L.fitRoute([legStart,plan.to],{...size(),route:R});
+          if(!fitted)return false;
+          if(following)setFollowing(false);
+          zoomMotion=null;
+          Object.assign(view,fitted);
+          save(false);schedule();canvas.focus({preventScroll:true});
+          return true;
+        }
+      });
     const aircraftTitle=document.createElement('p');
     aircraftTitle.className='sky-kicker sky-aircraft-note';
     aircraftTitle.textContent='Выбор модели сразу обновляет расчёт. Параметры ниже нужны только для уточнения.';
@@ -791,7 +808,8 @@
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
       q('[data-act=send-from-pane]').disabled=send.disabled;
       diagnostic.render({connected:Boolean(bridge),desktopLink:nativeSend,routeProblem:problem,fuelEstimate:fuelResult,
-        overweight:fuelResult?.overweight>0,busy:pending||fueling});
+        overweight:fuelResult?.overweight>0,busy:pending||fueling,
+        examinedPlanIsCurrent:lastTransmission?.stamp===routeStamp(plan)});
       workbench.highlight('route',problem?'warn':'good',problem||'План проверен');
       workbench.highlight('aircraft',fuelResult?.overweight>0?'warn':null,fuelResult?.overweight>0?'Проверь массу':'');
       workbench.highlight('simulator',pending||fueling?'busy':null,pending||fueling?'Операция в процессе':'');

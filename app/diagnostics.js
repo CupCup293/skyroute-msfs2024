@@ -204,11 +204,14 @@
     report.hidden=true;
     domAppend(card,intro,healthy,foot,tools,inspectHelp,report,layout);
     domPrepend(panel,card);
+    let arrivalButton=null,arrivalIsAvailable=false;
     let statusKey='';
     let lastEntryKey='';
 
     function drawHealth(state){
       inspectButton.disabled=Boolean(state.busy||state.routeProblem);
+      arrivalIsAvailable=Boolean(!state.busy&&state.examinedPlanIsCurrent);
+      if(arrivalButton)arrivalButton.disabled=!arrivalIsAvailable;
       const summary=review(state);
       const key=JSON.stringify(summary);
       if(key===statusKey)return;
@@ -254,6 +257,7 @@
 
     function routeResult(detail){
       domReset(report);
+      arrivalButton=null;
       report.hidden=!detail;
       if(!detail)return;
       const title=elt(doc,'h3','','Последняя проверка маршрута');
@@ -293,6 +297,15 @@
         note.dataset.tone=evidence.tone;
         domAppend(note,elt(doc,'strong','sky-diagnostic-value',evidence.title),elt(doc,'p','sky-kicker',evidence.next));
         domAppend(report,note);
+        if(typeof options.revealArrival==='function'){
+          const actions=elt(doc,'div','sky-actions sky-report-actions');
+          arrivalButton=elt(doc,'button','','Показать участок до '+detail.expected.destination+' на карте SkyRoute');
+          arrivalButton.type='button';
+          arrivalButton.disabled=!arrivalIsAvailable;
+          arrivalButton.addEventListener('click',()=>options.revealArrival(detail.expected.destination));
+          domAppend(actions,arrivalButton);
+          domAppend(report,actions);
+        }
       }
     }
 

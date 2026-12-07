@@ -300,6 +300,27 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     // route readback. A broadcast must not imply either FMC import or activation.
     assert.match(await page.locator('[data-send-state]').textContent(),/Плагин не передал данные для сверки/);
     await page.getByText('От плагина нет данных для сверки',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Сверить маршрут в MSFS',exact:true}).click();
+    const inspectEndpoint=endpoint+'/inspect';
+    let inspection;
+    for(let i=0;i<30&&!inspection;i++){
+      const res=await fetch(inspectEndpoint,{headers});
+      if(res.status===200)inspection=await res.json();
+      else await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(inspection?.plan.to.code,'EPKK');
+    assert.equal((await fetch(endpoint,{headers})).status,204,'A read-only check must not queue a route to send');
+    const expected={departure:'EPWA',destination:'EPKK',arrivalRunway:selectedRunway,legs:inspection.plan.via.length};
+    const detail={code:'AVIONICS_EMPTY_ROUTE',stage:'avionics-readback',expected,tablet:expected,
+      avionics:{legs:0},tabletTerminal:'matched',avionicsTerminal:'missing'};
+    assert.equal((await fetch(inspectEndpoint,{method:'POST',headers,body:JSON.stringify({
+      id:inspection.id,state:'broadcast',diagnostic:detail
+    })})).status,204);
+    await page.getByText('EPKK есть в EFB, но ответ авионики пуст',{exact:true}).waitFor();
+    await page.getByText('Последняя промежуточная точка: отсутствует.',{exact:true}).waitFor();
+    const showArrival=page.getByRole('button',{name:'Показать участок до EPKK на карте SkyRoute',exact:true});
+    await showArrival.click();
+    assert.equal(await page.locator('.sky-map > canvas').evaluate(canvas=>canvas.ownerDocument.activeElement===canvas),true);
     assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',version:'0.4.0',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
