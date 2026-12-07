@@ -34,3 +34,19 @@ jobs:
       - run: npm run test:ui
       - run: npm run build
       - run: npm run verify:package
+
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run data:runways
+      - run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
+      - run: node --test tests/desktop.smoke.cjs

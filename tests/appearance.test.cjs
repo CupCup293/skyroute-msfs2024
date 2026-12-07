@@ -10,12 +10,12 @@ function storage(seed){
 test('appearance normalizes unsupported values and survives untrusted storage',()=>{
   assert.deepEqual(appearance.load(storage('{bad')),appearance.defaults);
   assert.deepEqual(appearance.load(storage('{"theme":"light","basemap":"fake"}')),
-    {theme:'light',basemap:'navigation'});
+    {...appearance.defaults,theme:'light'});
   assert.deepEqual(appearance.load({getItem(){throw Error('disabled');}}),appearance.defaults);
   assert.doesNotThrow(()=>appearance.save({setItem(){throw Error('disabled');}},appearance.defaults));
   const memory=storage();
   appearance.save(memory,{theme:'system',basemap:'terrain',extra:42});
-  assert.deepEqual(appearance.load(memory),{theme:'system',basemap:'terrain'});
+  assert.deepEqual(appearance.load(memory),{...appearance.defaults,theme:'system',basemap:'terrain'});
 });
 test('explicit theme overrides the system color scheme',()=>{
   assert.equal(appearance.resolveTheme('dark',true),'dark');
@@ -54,8 +54,8 @@ test('settings apply independently, follow the OS and remove listeners on dispos
   assert.deepEqual(changes[0],[{theme:'system',basemap:'terrain'},'light']);
   const mapSelect=mount.children[0].children[1].children[1];
   mapSelect.value='minimal';mapSelect.handlers.get('change')();
-  assert.deepEqual(appearance.load(persisted),{theme:'system',basemap:'minimal'});
-  const reset=mount.children[0].children[3];
+  assert.deepEqual(appearance.load(persisted),{...appearance.defaults,theme:'system',basemap:'minimal'});
+  const reset=mount.children[0].children.at(-1);
   reset.handlers.get('click')();
   assert.deepEqual(ui.read(),appearance.defaults);
   assert.equal(shell.attributes.get('data-sky-theme'),'dark');
@@ -64,4 +64,14 @@ test('settings apply independently, follow the OS and remove listeners on dispos
   assert.equal(mediaRemovals,1);
   assert.equal(mount.children.length,0);
   assert.equal(ui.update({theme:'light'}),false);
+});
+
+test('measurement settings share the same conversion and track preferences normalize independently',()=>{
+  const metric=appearance.measurements('metric'), base=appearance.measurements('aviation');
+  assert.equal(metric.distance(10),18.52);
+  assert.ok(Math.abs(metric.speed(100)-185.2)<1e-8);
+  assert.equal(metric.altitude(1000),304.8);
+  assert.equal(base.distance(10),10);
+  assert.equal(appearance.normalize({units:'metric',trackRecording:false,trackVisible:true}).trackRecording,false);
+  assert.equal(appearance.normalize({units:'bad',trackRecording:'bad'}).units,'aviation');
 });

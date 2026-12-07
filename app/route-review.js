@@ -124,21 +124,22 @@
     let data;
     let selected=-1;
     let gs;
-    let signature='';
+    let signature='',measure=null;
+    function distanceText(nm){return number(measure?measure.distance(nm):nm)+' '+(measure?.distanceUnit||'NM');}
     const number=(n,d=1)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d});
     function renderSummary(summary){
       const fingerprint=JSON.stringify({
         from:summary.from,to:summary.to,code:summary.code,issue:summary.issue,
         rules:summary.rules,alt:summary.altitude,distance:summary.distance,count:summary.legs.length,
-        warnings:summary.warnings
+        warnings:summary.warnings,unit:measure?.distanceUnit
       });
       if(signature===fingerprint)return;
       signature=fingerprint;
       checkpoint.dataset.tone=summary.code==='invalid'?'warn':summary.code?'muted':'good';
       status.textContent=summary.code==='invalid'?'Нужна правка':summary.code?'Черновик':'План готов';
       airports.textContent=summary.from+' → '+summary.to;
-      help.textContent=summary.issue||(summary.rules+' · '+number(summary.altitude,0)+' ft');
-      amount.textContent=summary.legs.length?number(summary.distance)+' NM · '+summary.legs.length+' тчк.':'Пока нет точек';
+      help.textContent=summary.issue||(summary.rules+' · '+number(measure?measure.altitude(summary.altitude):summary.altitude,0)+' '+(measure?.altitudeUnit||'ft'));
+      amount.textContent=summary.legs.length?distanceText(summary.distance)+' · '+summary.legs.length+' тчк.':'Пока нет точек';
       domReset(warning,...summary.warnings.map(value=>el(doc,'li','sky-kicker',value)));
       warning.hidden=summary.warnings.length===0;
     }
@@ -149,12 +150,12 @@
       if(!leg)return;
       headline.textContent=leg.fromId?leg.fromId+' → '+leg.id:leg.id+' · вылет';
       coordinates.value.textContent=coordinate(leg.point.lat,true)+' '+coordinate(leg.point.lon,false);
-      length.value.textContent=leg.fromId?number(leg.legDistance)+' NM':'—';
+      length.value.textContent=leg.fromId?distanceText(leg.legDistance):'—';
       course.value.textContent=leg.trueCourse===null?'—':String(leg.trueCourse).padStart(3,'0')+'°';
       elapsed.value.textContent=duration(timeFor(leg.cumulative,gs));
     }
-    function render(summary,speed){
-      data=summary;
+    function render(summary,speed,units){
+      data=summary;measure=units||null;
       gs=speed;
       if(!data.legs[selected])selected=-1;
       renderSummary(data);

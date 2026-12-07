@@ -116,3 +116,5 @@ body:has(#skyroute[data-sky-theme=light]){background:#e5ecef}
 .sky-shell[data-sky-theme=light] .sky-library-panel [data-library-status][data-error=true],
 .sky-shell[data-sky-theme=light] .sky-editor-error{color:var(--sky-error)}
 .sky-shell[data-sky-theme=light] [aria-invalid=true]{border-color:var(--sky-error)}
+
+.sky-appearance-toggle input[type=checkbox]{justify-self:end;width:auto;min-height:0;margin:0;accent-color:#69a5af}

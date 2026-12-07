@@ -2,7 +2,7 @@
   'use strict';
   const FT=3.280839895, KNOTS=3600/1852;
   function tracker(distance,{limit=2400}={}){
-    let last=null, latest=null, elapsed=0, weighted=0, flown=0, section=0;
+    let last=null, latest=null, elapsed=0, weighted=0, flown=0, section=0, recording=true;
     const points=[];
     const finite=Number.isFinite;
     function reset(){
@@ -15,6 +15,7 @@
         return;
       }
       latest=fix;
+      if(!recording)return;
       if(fix.paused){if(last)section++;last=null;return;}
       if(last&&finite(last.fix.flightSec)&&finite(fix.flightSec)&&fix.flightSec+1<last.fix.flightSec){
         reset();latest=fix;
@@ -46,9 +47,15 @@
         altitudeFt:finite(latest?.mslM)?latest.mslM*FT:null,averageKt:elapsed?weighted/elapsed*KNOTS:null,
         airborneSeconds:elapsed,distanceNm:flown};
     }
-    return {feed,stats,reset,points:()=>points};
+    function setRecording(active){
+      if(Boolean(active)===recording)return;
+      recording=Boolean(active);
+      if(last)section++;
+      last=null;
+    }
+    return {feed,stats,reset,setRecording,points:()=>points};
   }
-  function profile(canvas,points,{light=false}={}){
+  function profile(canvas,points,{light=false,measure}={}){
     const bounds=canvas.getBoundingClientRect(),w=bounds.width,h=bounds.height;
     if(w<50||h<50)return;
     const scale=Math.min(2,root.devicePixelRatio||1);
@@ -72,7 +79,7 @@
       const level=lo+(hi-lo)*i/3, py=y(level);
       ctx.beginPath();ctx.moveTo(x0,py);ctx.lineTo(x1,py);
       ctx.strokeStyle=light?'#aabdc6':'#38525e';ctx.lineWidth=1;ctx.stroke();
-      ctx.fillStyle=light?'#304e60':'#bacbd3';ctx.fillText(Math.round(level*FT)+' ft',4,py+4);
+      ctx.fillStyle=light?'#304e60':'#bacbd3';ctx.fillText(Math.round(measure?measure.altitude(level*FT):level*FT)+' '+(measure?.altitudeUnit||'ft'),4,py+4);
     }
     for(const [key,color,fill] of [['terrainM',light?'#816947':'#bda778',true],['mslM',light?'#145e78':'#95e4ef',false]]){
       let prior=null;ctx.beginPath();
@@ -84,8 +91,8 @@
       }
       ctx.strokeStyle=color;ctx.lineWidth=fill?2.5:2;ctx.stroke();
     }
-    ctx.fillStyle=light?'#304e60':'#bacbd3';ctx.fillText(minNm.toFixed(1)+' NM',x0,h-5);
-    ctx.textAlign='right';ctx.fillText(data[data.length-1].nm.toFixed(1)+' NM',x1,h-5);ctx.textAlign='left';
+    ctx.fillStyle=light?'#304e60':'#bacbd3';ctx.fillText((measure?measure.distance(minNm):minNm).toFixed(1)+' '+(measure?.distanceUnit||'NM'),x0,h-5);
+    ctx.textAlign='right';ctx.fillText((measure?measure.distance(data[data.length-1].nm):data[data.length-1].nm).toFixed(1)+' '+(measure?.distanceUnit||'NM'),x1,h-5);ctx.textAlign='left';
   }
   const api={tracker,profile};
   root.SkyFlightTrack=api;

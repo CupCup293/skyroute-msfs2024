@@ -167,7 +167,7 @@
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
       <details class="sky-table" open aria-label="Точки маршрута">
         <summary class="sky-table-head"><span>Точки маршрута</span><output data-out="stats"></output></summary>
-        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
+        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th data-leg-unit>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
       </details>
           <section class="sky-airport-card" data-airport-card hidden aria-label="Превью аэропорта">
             <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
@@ -247,6 +247,7 @@
         <div class="sky-flight-controls">
           <label><input type="checkbox" data-show-flight-path checked> Показывать трек на карте</label>
           <button data-act="clear-track">Сбросить трек</button>
+          <span class="sky-kicker" data-flight-recording></span>
         </div>
         <div class="sky-flight-metrics">
           <span>Путевая <output data-flight-ground>—</output></span>
@@ -263,9 +264,22 @@
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
     let airportCard=null;
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
-      shell:el,storage,onChange(){drawAirportCard();schedule();}
+      shell:el,storage,onChange(){applyTrackPreferences();drawAirportCard();syncRuler();render();schedule();}
     });
     const terrain=root.SkyAtlas?.terrain(root,schedule);
+    function measure(){
+      return root.SkyAppearance?.measurements(appearance?.read().units)||{
+        distanceUnit:'NM',speedUnit:'kt',altitudeUnit:'ft',distance:n=>n,speed:n=>n,altitude:n=>n};
+    }
+    function applyTrackPreferences(){
+      const settings=appearance?.read();
+      if(!flightTrack||!settings)return;
+      q('[data-show-flight-path]').checked=settings.trackVisible;
+      flightTrack.setRecording(settings.trackRecording);
+      const note=q('[data-flight-recording]');
+      if(note)note.textContent=settings.trackRecording?'Запись включена':'Запись выключена';
+    }
+    applyTrackPreferences();
     function drawAirportCard(){
       if(!airportCard)return;
       const runways=root.SkyRunways?.[airportCard.code]||[];
@@ -528,7 +542,9 @@
       const tbody=q('tbody');
       const focused=document.activeElement?.dataset?.pointIndex;
       renderFuel(info.distance,info.issue);
-      routeReview.render(info,fuelResult?.gs);
+      const units=measure();
+      q('[data-leg-unit]').textContent='Отрезок, '+units.distanceUnit;
+      routeReview.render(info,fuelResult?.gs,units);
       const selected=info.legs.findIndex(leg=>leg.point===selectedPoint);
       if(selected<0)selectedPoint=null;
       if(movingPoint&&!plan.via.includes(movingPoint))movingPoint=null;
@@ -569,7 +585,7 @@
         domAppend(row,pointInfo);
         const viaIndex=plan.via.indexOf(p);
         textCell(row,p.lat.toFixed(3)+'° / '+p.lon.toFixed(3)+'°');
-        textCell(row,leg.fromId?leg.legDistance.toFixed(1):'—');
+        textCell(row,leg.fromId?units.distance(leg.legDistance).toFixed(1):'—');
         textCell(row,leg.trueCourse===null?'—':String(leg.trueCourse).padStart(3,'0')+'°');
         const cell=document.createElement('td');
         if(viaIndex>=0){
@@ -594,7 +610,7 @@
       domReset(tbody,...rows);
       if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
       q('[data-out=stats]').textContent=info.legs.length?
-        info.legs.length+' тчк. · '+info.distance.toFixed(1)+' NM':'Нет точек';
+        info.legs.length+' тчк. · '+units.distance(info.distance).toFixed(1)+' '+units.distanceUnit:'Нет точек';
       const problem=info.issue;
       const send = q('[data-act=send]');
       send.disabled = pending || !canSend || Boolean(problem) || Boolean(editingAirport);
@@ -653,7 +669,9 @@
     }
     function rulerText(result){
       if(!result)return '';
-      return result.nm.toFixed(result.nm<10?2:1)+' NM · '+result.km.toFixed(1)+' км'+
+      const nautical=result.nm.toFixed(result.nm<10?2:1)+' NM';
+      const metric=result.km.toFixed(1)+' км';
+      return (measure().distanceUnit==='км'?metric+' · '+nautical:nautical+' · '+metric)+
         (result.bearing===null?'':' · '+String(result.bearing).padStart(3,'0')+'° ист.');
     }
     function syncPointTools(){
@@ -773,9 +791,13 @@
       const stats=flightTrack.stats();
       q('[data-flight-source]').textContent=xplaneFix?.source||'Симулятор';
       const write=(key,value,suffix)=>{q('[data-flight-'+key+']').textContent=Number.isFinite(value)?Math.round(value)+suffix:'—';};
-      write('ground',stats.groundKt,' kt');write('average',stats.averageKt,' kt');write('altitude',stats.altitudeFt,' ft');
-      q('[data-flight-distance]').textContent=stats.distanceNm.toFixed(1)+' NM';
-      root.SkyFlightTrack.profile(q('.sky-flight-profile'),flightTrack.points(),{light:appearance?.theme()==='light'});
+      const units=measure();
+      const adapt=(value,convert)=>Number.isFinite(value)?convert(value):null;
+      write('ground',adapt(stats.groundKt,units.speed),' '+units.speedUnit);
+      write('average',adapt(stats.averageKt,units.speed),' '+units.speedUnit);
+      write('altitude',adapt(stats.altitudeFt,units.altitude),' '+units.altitudeUnit);
+      q('[data-flight-distance]').textContent=units.distance(stats.distanceNm).toFixed(1)+' '+units.distanceUnit;
+      root.SkyFlightTrack.profile(q('.sky-flight-profile'),flightTrack.points(),{light:appearance?.theme()==='light',measure:units});
     }
     function paint(now) {
       frame = 0;
@@ -886,10 +908,11 @@
       }
       const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
       const lengths=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
-      const nm=lengths.reduce((best,n)=>n<=100*nmPerPixel?n:best,0.1);
+      const units=measure(),perPixel=units.distance(nmPerPixel);
+      const scaleUnits=lengths.reduce((best,n)=>n<=100*perPixel?n:best,0.1);
       const bar=q('[data-out=scale]');
-      bar.style.width=Math.round(nm/nmPerPixel)+'px';
-      bar.textContent=nm+' NM';
+      bar.style.width=Math.min(w,Math.round(scaleUnits/perPixel))+'px';
+      bar.textContent=scaleUnits+' '+units.distanceUnit;
       const p=cursor || view;
       q('[data-out=coords]').textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
         (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
@@ -994,7 +1017,10 @@
     });
     action('ctx-airport',()=>{const airport=mapMenuTarget?.airport;closeMapMenu();if(airport)showAirportCard(airport);});
     on(q('[data-flight-panel]'),'toggle',()=>{drawFlightPanel();schedule();});
-    on(q('[data-show-flight-path]'),'change',schedule);
+    on(q('[data-show-flight-path]'),'change',event=>{
+      if(appearance)appearance.update({trackVisible:event.target.checked});
+      else schedule();
+    });
     action('clear-track',()=>{flightTrack?.reset();drawFlightPanel();schedule();});
     action('airport-card-close',()=>{airportCard=null;q('[data-airport-card]').hidden=true;});
     action('airport-card-center',()=>{if(airportCard)revealPoint(airportCard);});
