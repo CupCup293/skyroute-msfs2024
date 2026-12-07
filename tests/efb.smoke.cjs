@@ -103,6 +103,12 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(fontState.icon,true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
+    // Saving a PLN records a file event; this catches DOM helpers being
+    // accidentally invoked on the non-DOM diagnostics journal.
+    const save=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Сохранить .PLN',exact:true}).click();
+    assert.match((await save).suggestedFilename(),/\.pln$/i);
+    assert.match(await page.locator('.sky-status').textContent(),/Файл \.PLN сохранён/);
     const marker=page.getByRole('button',{name:'Показать мой самолёт'});
     await marker.click();
     assert.match(await marker.getAttribute('title'),/52\.166.*20\.967/);

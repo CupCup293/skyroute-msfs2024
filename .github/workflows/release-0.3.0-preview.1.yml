@@ -41,8 +41,10 @@ jobs:
         with:
           path: ~\\AppData\\Local\\electron-builder\\Cache
           key: skyroute-win-builder-electron45-nsis3
-      - run: npm run build:win
+      - name: Package the Windows app for smoke tests
+        run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
       - run: node --test tests/desktop.smoke.cjs
+      - run: npm run build:win
       - run: |
           $p = 'dist/windows/SkyRoute-2024-0.3.0-preview.1-windows-x64.exe'
           if (!(Test-Path $p) -or (Get-Item $p).Length -lt 10000000) { throw 'Missing or invalid EXE' }

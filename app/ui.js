@@ -477,7 +477,7 @@
       q('[data-act=export]').disabled = Boolean(problem || editingAirport);
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
       q('[data-act=send-from-pane]').disabled=send.disabled;
-      diagnostic.render({connected:canSend,routeProblem:problem,fuelEstimate:fuelResult,
+      diagnostic.render({connected:Boolean(bridge),desktopLink:nativeSend,routeProblem:problem,fuelEstimate:fuelResult,
         overweight:fuelResult?.overweight>0,busy:pending||fueling});
       workbench.highlight('route',problem?'warn':'good',problem||'План проверен');
       workbench.highlight('aircraft',fuelResult?.overweight>0?'warn':null,fuelResult?.overweight>0?'Проверь массу':'');

@@ -64,15 +64,17 @@
 
   function review(state){
     const connected=Boolean(state.connected);
+    const desktopLink=Boolean(state.desktopLink);
+    const canSend=connected||desktopLink;
     const routeProblem=Boolean(state.routeProblem);
     const fuelEstimate=Boolean(state.fuelEstimate);
     const busy=Boolean(state.busy);
     const health=[
       {
         title:'Режим работы',
-        value:connected?'Планшет MSFS 2024':'Автономный просмотр',
+        value:desktopLink?'Windows → плагин MSFS':connected?'Планшет MSFS 2024':'Автономный просмотр',
         tone:connected?'good':'muted',
-        explanation:connected
+        explanation:canSend
           ?'Команды отправляются через интерфейс запущенного симулятора.'
           :'Карта, маршруты и расчёт работают без игры и без сети.'
       },
@@ -86,8 +88,8 @@
       },
       {
         title:'Импорт в авионику',
-        value:connected?(routeProblem?'Нет готового маршрута':'Доступна команда'):'Только внутри MSFS',
-        tone:connected&&!routeProblem?'good':'muted',
+        value:canSend?(routeProblem?'Нет готового маршрута':'Доступна команда'):'Только внутри MSFS',
+        tone:canSend&&!routeProblem?'good':'muted',
         explanation:'Даже после рассылки проверь список точек в FMS. Кнопка не включает автопилот.'
       },
       {
@@ -100,7 +102,7 @@
     ];
     const next=busy
       ?'Не запускай новую команду до окончания проверки.'
-      :!connected
+      :!canSend
       ?'Для проверки в самолёте открой SkyRoute на планшете MSFS.'
       :routeProblem
       ?'Открой «Маршрут» и проверь план.'
@@ -192,7 +194,7 @@
     }
 
     function mark(channel,phase,detail){
-      domAppend(trace,channel,phase,detail);
+      trace.append(channel,phase,detail);
       drawHistory();
     }
 
