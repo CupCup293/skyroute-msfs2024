@@ -18,6 +18,17 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     await page.route('https://skyroute.test/',route=>route.fulfill({
       contentType:'text/html',body:'<!doctype html><main id="tablet"></main>'
     }));
+    const telemetry=[];
+    await page.route('http://127.0.0.1:48921/skyroute/v1/route',async route=>{
+      const req=route.request();
+      if(req.method()==='POST')telemetry.push(req.postDataJSON());
+      await route.fulfill({status:204,headers:{
+        'Access-Control-Allow-Origin':'https://skyroute.test',
+        'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers':'Content-Type, X-SkyRoute-EFB',
+        'Access-Control-Allow-Private-Network':'true'
+      }});
+    });
     await page.goto('https://skyroute.test/');
     await page.evaluate(()=>{
       // Test actual app mounting with DOM conveniences unavailable.
@@ -215,6 +226,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const controls=await page.locator('.sky-map-tools').boundingBox();
     const narrowCanvas=await mapCanvas.boundingBox();
     assert.ok(controls.x+controls.width<=narrowCanvas.x+narrowCanvas.width+1);
+    assert.ok(telemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001),'package relays MSFS position');
     assert.deepEqual(errors,[]);
     await page.evaluate(async()=>{
       window.tabletView.destroy();

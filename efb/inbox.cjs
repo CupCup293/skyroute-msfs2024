@@ -15,14 +15,15 @@ function xhr(host,method,body){
 }
 
 function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition}={}){
-  let stopped=false,timer;
-  const schedule=()=>{if(!stopped)timer=host.setTimeout(tick,interval);};
+  let stopped=false,timer,retryDelay=interval;
+  const schedule=()=>{if(!stopped)timer=host.setTimeout(tick,retryDelay);};
   async function tick(){
     try{
       if(stopped)return;
       if(typeof readPosition==='function'){
         const fix=readPosition();
         if(fix)await request('POST',{state:'position',fix});
+        retryDelay=interval;
       }
       if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
       const next=await request('GET');
@@ -37,7 +38,7 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       }catch(_){}
       // Never replay a claimed request, including if this final reply is lost.
       await request('POST',{id:job.id,state});
-    }catch(_){}finally{schedule();}
+    }catch(_){retryDelay=5000;}finally{schedule();}
   }
   schedule();
   return ()=>{stopped=true;if(timer!==undefined)host.clearTimeout(timer);};
