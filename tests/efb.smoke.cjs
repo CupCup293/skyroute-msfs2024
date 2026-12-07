@@ -18,17 +18,6 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     await page.route('https://skyroute.test/',route=>route.fulfill({
       contentType:'text/html',body:'<!doctype html><main id="tablet"></main>'
     }));
-    const telemetry=[];
-    await page.route('http://127.0.0.1:48921/skyroute/v1/route',async route=>{
-      const req=route.request();
-      if(req.method()==='POST')telemetry.push(req.postDataJSON());
-      await route.fulfill({status:204,headers:{
-        'Access-Control-Allow-Origin':'https://skyroute.test',
-        'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers':'Content-Type, X-SkyRoute-EFB',
-        'Access-Control-Allow-Private-Network':'true'
-      }});
-    });
     await page.goto('https://skyroute.test/');
     await page.evaluate(()=>{
       // Test actual app mounting with DOM conveniences unavailable.
@@ -48,6 +37,19 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       drop(NodeList.prototype,Symbol.iterator);
       window.restoreLegacy=()=>saved.forEach(([p,k,d])=>Object.defineProperty(p,k,d));
       window.testLatitude=52.1657;
+      window.testTelemetry=[];
+      // Coherent's local HTTP bridge is replaced in the simulated shell.
+      // Windows smoke tests exercise the real listener independently.
+      window.XMLHttpRequest=class {
+        open(method,url){this.method=method;this.url=url;}
+        setRequestHeader(){}
+        send(body){
+          if(this.url!=='http://127.0.0.1:48921/skyroute/v1/route')throw Error('Unexpected telemetry URL');
+          if(this.method==='POST')window.testTelemetry.push(JSON.parse(body));
+          this.status=204;this.responseText='';
+          Promise.resolve().then(()=>this.onload?.());
+        }
+      };
       window.SimVar={GetSimVarValue(name){
         if(name==='PLANE LATITUDE')return window.testLatitude;
         if(name==='PLANE LONGITUDE')return 20.9671;
@@ -226,7 +228,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const controls=await page.locator('.sky-map-tools').boundingBox();
     const narrowCanvas=await mapCanvas.boundingBox();
     assert.ok(controls.x+controls.width<=narrowCanvas.x+narrowCanvas.width+1);
-    assert.ok(telemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001),'package relays MSFS position');
+    assert.ok(await page.evaluate(()=>window.testTelemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001)),'package relays MSFS position');
     assert.deepEqual(errors,[]);
     await page.evaluate(async()=>{
       window.tabletView.destroy();
