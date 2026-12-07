@@ -121,7 +121,17 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.deepEqual(fontState.loaded,[['loaded'],['loaded']]);
     assert.match(fontState.style,/SkyRoute Noto Sans/);
     assert.equal(fontState.icon,true);
-    await page.getByRole('button',{name:'Пример',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Пример',exact:true}).count(),0);
+    for(const [role,code] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      const input=page.getByRole('combobox',{name:role,exact:true});
+      await input.fill(code);await input.press('Enter');
+    }
+    await page.getByRole('button',{name:'Ввести координаты…',exact:true}).click();
+    await page.locator('[data-coord=lat]').fill('51.38');
+    await page.locator('[data-coord=lon]').fill('20.60');
+    await page.getByRole('button',{name:'Готово',exact:true}).click();
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
     const ruler=page.getByRole('button',{name:'Измерить расстояние'});
     const mapCanvas=page.locator('.sky-map canvas');
@@ -203,6 +213,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     // Saving a PLN records a file event; this catches DOM helpers being
     // accidentally invoked on the non-DOM diagnostics journal.
     const save=page.waitForEvent('download');
+    await page.locator('[data-file-menu] summary').click();
     await page.getByRole('button',{name:'Сохранить .PLN',exact:true}).click();
     assert.match((await save).suggestedFilename(),/\.pln$/i);
     assert.match(await page.locator('.sky-status').textContent(),/Файл \.PLN сохранён/);

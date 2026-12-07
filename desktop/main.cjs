@@ -120,7 +120,10 @@ function setupIpc(){
   handle(channels.settings,openSettings);
   handle(channels.xplanePosition,async()=>{
     const msfs=routeChannel?.position();if(msfs)return msfs;
-    const fix=await xplane.read();return fix?{...fix,source:'X‑Plane'}:null;
+    const fix=await xplane.read();
+    if(fix)return {...fix,source:'X‑Plane'};
+    const ready=await routeChannel?.ready;
+    return {linkStatus:ready?routeChannel.contact():'port-unavailable'};
   });
 
   handle(channels.sendRoute,async plan=>{

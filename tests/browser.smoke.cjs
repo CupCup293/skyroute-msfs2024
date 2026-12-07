@@ -39,7 +39,23 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     assert.ok(dpr>1.98&&dpr<=2);
     assert.equal(await page.locator('[data-act="send"]').isVisible(),false);
     assert.equal(await page.getByText('Отправка доступна в SkyRoute для Windows и MSFS',{exact:true}).isVisible(),true);
-    await page.getByRole('button',{name:'Пример',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Пример',exact:true}).count(),0);
+    for(const [role,code] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      const input=page.getByRole('combobox',{name:role,exact:true});
+      await input.fill(code);await input.press('Enter');
+    }
+    await page.getByRole('button',{name:'Ввести координаты…',exact:true}).click();
+    await page.locator('[data-coord=lat]').fill('51.38');
+    await page.locator('[data-coord=lon]').fill('20.60');
+    await page.getByRole('button',{name:'Готово',exact:true}).click();
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Найти аэропорт',exact:true}).click();
+    const finder=page.getByRole('combobox',{name:'Поиск аэропорта',exact:true});
+    await finder.fill('EPKT');await finder.press('Enter');
+    assert.match(await page.locator('[data-airport-title]').textContent(),/EPKT/);
+    assert.equal(await page.locator('tbody tr').count(),3);
+    assert.match(await page.locator('[data-field=to] input').inputValue(),/EPKK/);
+    await page.getByRole('button',{name:'Закрыть превью аэропорта',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     const fuelBeforeAlternate=await page.locator('[data-brief=fuel]').textContent();
     await page.getByText('Запасной аэродром',{exact:true}).click();
@@ -113,6 +129,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await library.getByRole('button',{name:'Открыть',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),4);
     const downloaded=page.waitForEvent('download');
+    await page.locator('[data-file-menu] summary').click();
     await page.getByRole('button',{name:'Сохранить .PLN'}).click();
     const pln=await downloaded;
     assert.equal(pln.suggestedFilename(),'EPWA-EPKK-MSFS2024.pln');

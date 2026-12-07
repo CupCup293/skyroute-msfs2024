@@ -22,7 +22,7 @@ function snapshot(plan){
     ...(plan.arrivalRunway?{arrivalRunway:route.arrivalRunway(plan.arrivalRunway)}:{})});
 }
 function start({port=PORT,claimMs=8000,resultMs=45000}={}){
-  let pending=null,closed=false,lastPosition=null,lastPositionTime=0;
+  let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0;
   function settle(result){
     if(!pending)return;
     const job=pending;pending=null;clearTimeout(job.timer);job.resolve(result);
@@ -50,6 +50,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
     // A regular web page cannot put this header on a cross-origin simple request.
     if(req.headers[HEADER]!=='1')return reply(403);
     if(req.method==='GET'){
+      lastContact=Date.now();
       const job=pending;
       if(!job||job.claimed)return reply(204);
       return reply(200,{id:job.id,plan:job.plan});
@@ -69,11 +70,12 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
       try{message=JSON.parse(body);}catch(_){return reply(400);}
       if(message?.state==='position'){
         const f=message.fix;
+        if(f===null){lastContact=lastHeartbeat=Date.now();lastPosition=null;return reply(204);}
         if(!Number.isFinite(f?.lat)||!Number.isFinite(f?.lon)||Math.abs(f.lat)>90||Math.abs(f.lon)>180)return reply(400);
         const limit=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
         lastPosition={lat:f.lat,lon:f.lon,heading:limit(f.heading,0,360),groundMps:limit(f.groundMps,0,1800),
           mslM:limit(f.mslM,-1500,100000),aglM:limit(f.aglM,-10,100000),source:'MSFS'};
-        lastPositionTime=Date.now();return reply(204);
+        lastContact=lastHeartbeat=lastPositionTime=Date.now();return reply(204);
       }
       const job=pending;
       if(!job||message?.id!==job.id)return reply(409);
@@ -97,6 +99,12 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
   return {
     ready,address:()=>server.address(),
     position:()=>!closed&&Date.now()-lastPositionTime<=6500?lastPosition:null,
+    contact:()=>{
+      const now=Date.now();
+      if(lastHeartbeat&&now-lastHeartbeat<=10000)return 'waiting-flight';
+      if(lastContact&&now-lastContact<=10000)return 'waiting-data';
+      return 'not-connected';
+    },
     async send(plan){
       const validated=snapshot(plan);
       if(!await ready||closed)throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');

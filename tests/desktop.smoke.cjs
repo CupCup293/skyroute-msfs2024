@@ -38,6 +38,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-desktop-build]').waitFor();
     const ownship=page.getByRole('button',{name:'Показать мой самолёт',exact:true});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('52.250'));
+    await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('X‑Plane'));
     await ownship.click();
     assert.equal(page.url(),'skyroute://desktop/index.html');
     const isolation=await page.evaluate(async()=>{
@@ -91,7 +92,23 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-flight-panel] > summary').click();
     assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
     assert.equal(await page.locator('select[data-fuel-profile] option[value=b38m]').textContent(),'Boeing 737 MAX 8');
-    await page.getByRole('button',{name:'Пример',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Пример',exact:true}).count(),0);
+    for(const [role,code] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      const input=page.getByRole('combobox',{name:role,exact:true});
+      await input.fill(code);await input.press('Enter');
+    }
+    await page.getByRole('button',{name:'Ввести координаты…',exact:true}).click();
+    await page.locator('[data-coord=lat]').fill('51.38');
+    await page.locator('[data-coord=lon]').fill('20.60');
+    await page.getByRole('button',{name:'Готово',exact:true}).click();
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Найти аэропорт',exact:true}).click();
+    const finder=page.getByRole('combobox',{name:'Поиск аэропорта',exact:true});
+    await finder.fill('EPKT');await finder.press('Enter');
+    assert.match(await page.locator('[data-airport-title]').textContent(),/EPKT/);
+    assert.equal(await page.locator('tbody tr').count(),3);
+    assert.match(await page.locator('[data-field=to] input').inputValue(),/EPKK/);
+    await page.getByRole('button',{name:'Закрыть превью аэропорта',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     const ruler=page.getByRole('button',{name:'Измерить расстояние'});
     const mapCanvas=page.locator('.sky-map canvas');
@@ -180,6 +197,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await application.evaluate(({dialog},p)=>{
       dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
     },savePath);
+    await page.locator('[data-file-menu] summary').click();
     await page.getByRole('button',{name:'Сохранить .PLN',exact:true}).click();
     await page.locator('.sky-status').filter({hasText:'Файл .PLN сохранён'}).waitFor().catch(async error=>{
       throw Error('PLN save status: '+await page.locator('.sky-status').textContent(),{cause:error});
@@ -192,6 +210,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[p]});
     },restoredPath);
     await page.getByRole('button',{name:'Очистить маршрут',exact:true}).click();
+    await page.locator('[data-file-menu] summary').click();
     await page.getByRole('button',{name:'Открыть .PLN',exact:true}).click();
     await page.locator('[data-pln-stage]').waitFor();
     assert.equal(await page.locator('tbody tr').count(),0);
@@ -233,8 +252,12 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     }
     await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
     assert.match(await page.locator('[data-send-state]').textContent(),/FMC не подтверждён/);
-    assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:50.123,lon:19.702,heading:270}})})).status,204);
-    await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('50.123'));
+    assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
+    await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
+    await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
+    await page.locator('[data-sim-badge]').click();
+    await page.getByRole('button',{name:'Найти мой самолёт',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт на карте'));
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
   }finally{
     if(application)await application.close();
