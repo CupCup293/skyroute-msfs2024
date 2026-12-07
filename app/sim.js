@@ -22,7 +22,7 @@
     'EFB_WRITE_FAILED', 'EFB_WRITE_REJECTED', 'EFB_READBACK_FAILED', 'EFB_ROUTE_MISMATCH',
     'AVIONICS_SYNC_UNAVAILABLE', 'AVIONICS_SEND_FAILED', 'AVIONICS_SEND_REJECTED', 'AVIONICS_SYNC_TIMEOUT',
     'AVIONICS_READBACK_UNAVAILABLE', 'AVIONICS_EMPTY_ROUTE', 'AVIONICS_ROUTE_MATCHED', 'AVIONICS_ROUTE_MISMATCH',
-    'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE', 'INSPECT_UNAVAILABLE'
+    'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE', 'INSPECT_UNAVAILABLE', 'APPROACH_NOT_AVAILABLE'
   ]);
   const stages = Object.freeze(['validation','listener','tablet-write','tablet-readback','avionics-sync','avionics-readback','handoff']);
   const mismatches = Object.freeze(['DEPARTURE','DESTINATION','ARRIVAL_RUNWAY','ARRIVAL_PROCEDURE','APPROACH','RULES','CRUISE_ALTITUDE','LEG_COUNT','LEG_ORDER_OR_POSITION']);
@@ -200,7 +200,7 @@
       listeners.clear();
     }};
   }
-  function createBridge(host, {ms = 5000, preserveArrival = false} = {}) {
+  function createBridge(host, {ms = 5000, preserveArrival = false, getApproaches} = {}) {
     let listener, ready, sending = false;
     const lifecycle = routeLifecycle();
     const signal=lifecycle.signal;
@@ -281,6 +281,18 @@
       }catch(_){return null;}
       finally{try{source.off('AvionicsRouteRequestResponse',event);}catch(_){}}
     }
+    async function applySelectedApproach(route,selection){
+      const key=root.SkyRoute.approachKey(selection);
+      if(!key||typeof getApproaches!=='function')throw Error('Список заходов MSFS недоступен.');
+      const choices=await deadline(Promise.resolve().then(()=>getApproaches(route.destinationAirport.ident)),
+        'MSFS не вернул опубликованные заходы.',Math.min(ms,4200),signal);
+      const selected=Array.isArray(choices)&&choices.find(item=>root.SkyRoute.approachKey(item)===key);
+      if(!selected)throw Error('В текущей базе MSFS нет выбранного захода. Обнови список перед отправкой.');
+      const runway=runwayIdentifier({number:selected.runway.slice(0,2),designator:selected.runway.slice(2)});
+      return {...route,destinationRunway:runway,
+        approach:{__Type:'JS_ApproachIdentifier',type:selected.type,suffix:selected.suffix,runway},
+        approachTransition:''};
+    }
     async function send(plan, onStage = () => {}) {
       let expected=null, tablet=null, avionics=null, diff=null, avionicsReadbacks=0;
       let tabletTerminal,avionicsTerminal;
@@ -311,7 +323,11 @@
         stage='listener';code='LISTENER_UNAVAILABLE';
         onStage('Подключение к планировщику MSFS…');
         await connect();active();
-        if(preserveArrival){
+        if(plan.arrivalApproach){
+          code='APPROACH_NOT_AVAILABLE';
+          route=await applySelectedApproach(route,plan.arrivalApproach);
+          expected=shape(route);
+        }else if(preserveArrival){
           let prior;
           try {
             prior=await deadline(host.Coherent.call('GET_EFB_ROUTE'),'EFB previous route unavailable',1400,signal);
@@ -414,7 +430,10 @@
         const efbRoute=await call('GET_EFB_ROUTE');
         // Incorporate simulator-selected procedures only when the trip
         // and incoming leg are compatible. Inspect never edits the tablet.
-        if(preserveArrival)planned=preserveSelectedArrival(planned,efbRoute);
+        if(plan.arrivalApproach){
+          code='APPROACH_NOT_AVAILABLE';
+          planned=await applySelectedApproach(planned,plan.arrivalApproach);
+        }else if(preserveArrival)planned=preserveSelectedArrival(planned,efbRoute);
         expected=shape(planned);
         tablet=shape(efbRoute);
         tabletTerminal=terminalPoint(planned,efbRoute);

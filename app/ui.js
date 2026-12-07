@@ -281,6 +281,10 @@
           <details class="sky-performance" data-route-settings>
             <summary>Правила, высота и ВПП прилёта</summary>
             <label class="sky-arrival-runway">ВПП прилёта <select data-arrival-runway aria-label="ВПП прилёта"></select></label>
+            <label class="sky-arrival-runway" data-approach-row hidden>Заход из MSFS
+              <select data-arrival-approach aria-label="Заход из MSFS"></select>
+            </label>
+            <p class="sky-kicker" data-approach-note hidden></p>
             <div class="sky-fields"><label>Правила<select data-field="rules" aria-label="Правила"><option>VFR</option><option>IFR</option></select></label>
               <label>Высота, ft<input type="number" min="100" max="60000" step="1" value="6500" data-field="alt"></label>
             </div>
@@ -329,11 +333,11 @@
         runwaySession=simPluginVersion;
         runwayEpoch++;
         if(liveRunways.size){
-          liveRunways.clear();runwayOptionsFor=null;syncArrivalRunways();drawAirportCard();schedule();
+          liveRunways.clear();runwayOptionsFor=null;syncArrivalRunways();syncArrivalApproaches();drawAirportCard();schedule();
         }
       }
       if(!runwaySession||runwayRequest)return;
-      const candidates=new Set([airportCard?.code]);
+      const candidates=new Set([airportCard?.code,plan.to?.code]);
       if(layers.runways&&view.zoom>=55){
         // Resolve nearby visible airports first, not the entire offline atlas.
         const {w,h}=size(),margin=45;
@@ -362,7 +366,9 @@
         const changed=strips!==null&&JSON.stringify(strips)!==JSON.stringify(previous?.strips);
         if(!previous&&liveRunways.size>=80)liveRunways.delete(liveRunways.keys().next().value);
         liveRunways.delete(code);
-        liveRunways.set(code,{strips:strips??previous?.strips,next:Date.now()+(strips===null?20000:120000)});
+        const approaches=Array.isArray(reply?.approaches)?R.approachOptions(reply.approaches):previous?.approaches;
+        liveRunways.set(code,{strips:strips??previous?.strips,approaches,next:Date.now()+(strips===null?20000:120000)});
+        if(plan.to?.code===code)syncArrivalApproaches();
         if(changed){
           if(airportCard?.code===code)drawAirportCard();
           if(plan.to?.code===code){runwayOptionsFor=null;syncArrivalRunways();}
@@ -616,7 +622,7 @@
       }
     }
     function setAirport(kind, a, move) {
-      if(kind==='to'&&plan.to?.code!==a?.code)delete plan.arrivalRunway;
+      if(kind==='to'&&plan.to?.code!==a?.code){delete plan.arrivalRunway;delete plan.arrivalApproach;}
       plan[kind] = a;
       dropConflictingAlternate();
       editingAirport = null;
@@ -716,7 +722,36 @@
       field.value=plan.arrivalRunway||'';
       field.disabled=field.options.length<=1;
     }
-    function routeStamp(p){return JSON.stringify([p.from?.code,p.to?.code,p.alt,p.rules,p.arrivalRunway,p.via.map(point=>[point.lat,point.lon])]);}
+    let approachOptionKey='';
+    function syncArrivalApproaches(){
+      const code=plan.to?.code;
+      const source=liveRunways.get(code)?.approaches;
+      const active=R.approachKey(plan.arrivalApproach);
+      const field=q('[data-arrival-approach]'),row=q('[data-approach-row]'),note=q('[data-approach-note]');
+      row.hidden=!code||plan.rules!=='IFR'||!runwayLookup;
+      note.hidden=row.hidden;
+      if(row.hidden)return;
+      const choices=(source||[]).filter(item=>!plan.arrivalRunway||item.runway===plan.arrivalRunway);
+      const key=JSON.stringify([code,choices,active]);
+      if(key!==approachOptionKey){
+        approachOptionKey=key;
+        const options=new Map([['','Как в планшете MSFS']]);
+        for(const item of choices)options.set(R.approachKey(item),[item.type,item.runway,item.suffix].filter(Boolean).join(' '));
+        if(active&&!options.has(active))options.set(active,'Выбранный заход недоступен');
+        domReset(field,...Array.from(options,([value,label])=>{
+          const option=document.createElement('option');
+          option.value=value;option.textContent=label;
+          return option;
+        }));
+      }
+      field.value=active||'';
+      field.disabled=pending||(!active&&!choices.length);
+      note.textContent=choices.length?'Только при прямой отправке в MSFS. Переход не выбирается автоматически.':
+        Array.isArray(source)?'Для этой полосы MSFS не вернул опубликованных заходов.':
+        'Для списка заходов нужен запущенный MSFS с обновлённым плагином.';
+    }
+    function routeStamp(p){return JSON.stringify([p.from?.code,p.to?.code,p.alt,p.rules,p.arrivalRunway,
+      R.approachKey(p.arrivalApproach),p.via.map(point=>[point.lat,point.lon])]);}
     function pointActions(count){
       const idx=plan.via.indexOf(selectedPoint);
       q('[data-route-empty]').hidden=count>0;
@@ -728,7 +763,7 @@
       }
     }
     function render() {
-      syncArrivalRunways();
+      syncArrivalRunways();syncArrivalApproaches();
       const sendState=q('[data-send-state]');
       sendState.hidden=!canSend||!lastTransmission;
       if(lastTransmission)sendState.textContent=pending?'Передаю в MSFS…':lastTransmission.stamp===routeStamp(plan)?lastTransmission.label:'Есть неотправленные изменения';
@@ -1367,7 +1402,7 @@
       if(pending||fueling||editingAirport||editingPoint)return;
       const snapshot=history[direction]();
       if(!snapshot)return;
-      delete plan.alternate;delete plan.arrivalRunway;
+      delete plan.alternate;delete plan.arrivalRunway;delete plan.arrivalApproach;
       Object.assign(plan,snapshot);
       selectedPoint=movingPoint=null;inserting=false;
       alternatePanel.sync();syncAirports();nextMapMode();
@@ -1460,7 +1495,7 @@
             if(pending||fueling)throw Error('Дождись завершения текущего действия.');
             const restored=C.openRoute(R,entry.value,airportByCode);
             closeEditor(false);editingAirport=null;zoomMotion=null;
-            delete plan.alternate;
+            delete plan.alternate;delete plan.arrivalRunway;delete plan.arrivalApproach;
             Object.assign(plan,restored.plan,{via:Waypoints.normalizeNames(restored.plan.via)});Object.assign(view,restored.view);
             alternatePanel.sync();syncAirports();nextMapMode();
             q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
@@ -1562,7 +1597,7 @@
       if(!plnCandidate||pending||fueling||bridge)return;
       const imported=plnCandidate;
       clearPln();closeEditor(false);editingAirport=null;zoomMotion=null;
-      delete plan.alternate;delete plan.arrivalRunway;
+      delete plan.alternate;delete plan.arrivalRunway;delete plan.arrivalApproach;
       Object.assign(plan,imported.plan,{via:Waypoints.normalizeNames(imported.plan.via)});
       alternatePanel.sync();syncAirports();nextMapMode();
       q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
@@ -1668,14 +1703,14 @@
     });
     action('clear',() => {
       closeEditor(false);
-      plan.via=[]; plan.from=plan.to=null; delete plan.alternate;delete plan.arrivalRunway; editingAirport=null;
+      plan.via=[]; plan.from=plan.to=null; delete plan.alternate;delete plan.arrivalRunway;delete plan.arrivalApproach; editingAirport=null;
       alternatePanel.sync();syncAirports(); nextMapMode(); status(bridge?'Маршрут очищен.':'Предпросмотр · офлайн');
       save(); render();
     });
     action('reverse',() => {
       if (!plan.from || !plan.to || editingAirport) return;
       closeEditor(false);
-      delete plan.arrivalRunway;Object.assign(plan,R.reverse(plan));dropConflictingAlternate();
+      delete plan.arrivalRunway;delete plan.arrivalApproach;Object.assign(plan,R.reverse(plan));dropConflictingAlternate();
       syncAirports(); nextMapMode(); save(); render();
     });
     action('coordinate', e => openEditor(plan.via.length,e.currentTarget));
@@ -1752,13 +1787,26 @@
     });
     on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(false); render(); });
     on(q('[data-field=alt]'),'change',()=>{save();render();});
+    on(q('[data-arrival-approach]'),'change',event=>{
+      const choices=liveRunways.get(plan.to?.code)?.approaches||[];
+      const selected=choices.find(item=>R.approachKey(item)===event.target.value&&
+        (!plan.arrivalRunway||plan.arrivalRunway===item.runway));
+      if(selected)plan.arrivalApproach=selected;
+      else delete plan.arrivalApproach;
+      save();render();
+    });
     on(q('[data-arrival-runway]'),'change',event=>{
       const runway=R.arrivalRunway(event.target.value);
       if(runway)plan.arrivalRunway=runway;
       else delete plan.arrivalRunway;
+      if(runway&&plan.arrivalApproach?.runway!==runway)delete plan.arrivalApproach;
       save();render();
     });
-    on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; save(); render(); });
+    on(q('[data-field=rules]'),'change',e => {
+      plan.rules=e.target.value;
+      if(plan.rules!=='IFR')delete plan.arrivalApproach;
+      save();render();
+    });
     function nearestAirport(x,y,radius){
       let airport=null,best=radius;
       for(const marker of markers){

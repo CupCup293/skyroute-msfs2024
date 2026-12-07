@@ -14,6 +14,28 @@
     const match=/^(0?[1-9]|[12][0-9]|3[0-6])([LRC])?$/.exec(typeof value==='string'?value.trim().toUpperCase():'');
     return match?String(Number(match[1])).padStart(2,'0')+(match[2]||''):'';
   }
+  function approachSelection(value){
+    const type=typeof value?.type==='string'?value.type.trim().toUpperCase():'';
+    const runway=arrivalRunway(value?.runway),suffix=typeof value?.suffix==='string'?value.suffix.trim().toUpperCase():'';
+    if(!/^[A-Z0-9][A-Z0-9 /.-]{0,15}$/.test(type)||!runway||!/^[A-Z0-9]{0,5}$/.test(suffix))return null;
+    return {type,runway,suffix};
+  }
+  function approachKey(value){
+    const a=approachSelection(value);
+    return a?[a.type,a.runway,a.suffix].join('|'):'';
+  }
+  function approachOptions(values){
+    const result=[];
+    if(!Array.isArray(values)||values.length>128)return result;
+    const seen=new Set();
+    for(const entry of values){
+      const selection=approachSelection(entry),key=approachKey(selection);
+      if(!key||seen.has(key))continue;
+      seen.add(key);
+      result.push(selection);
+    }
+    return result.sort((a,b)=>a.runway.localeCompare(b.runway)||a.type.localeCompare(b.type)||a.suffix.localeCompare(b.suffix));
+  }
   function validate(plan) {
     if (!plan || !location(plan.from) || !airportCode.test(plan.from.code || '') ||
         !location(plan.to) || !airportCode.test(plan.to.code || ''))
@@ -34,6 +56,11 @@
         throw Error('Две соседние точки совпадают или слишком близки.');
     }
     if(plan.arrivalRunway&&!arrivalRunway(plan.arrivalRunway))throw Error('Неверное обозначение ВПП прилёта.');
+    if(plan.arrivalApproach){
+      const choice=approachSelection(plan.arrivalApproach);
+      if(!choice||plan.rules!=='IFR'||(plan.arrivalRunway&&arrivalRunway(plan.arrivalRunway)!==choice.runway))
+        throw Error('Выбери опубликованный заход, совместимый с ВПП прилёта и IFR.');
+    }
     return plan;
   }
   function distance(a, b) {
@@ -147,7 +174,7 @@
   }
   function reverse(plan) {
     const reverse={...plan,from:plan.to,to:plan.from,via:plan.via.slice().reverse()};
-    delete reverse.arrivalRunway;return reverse;
+    delete reverse.arrivalRunway;delete reverse.arrivalApproach;return reverse;
   }
   function parseCoordinate(value, limit) {
     const raw = String(value).trim();
@@ -185,11 +212,13 @@
         via:plan.via.map(point=>({lat:point.lat,lon:point.lon,...waypointName(point)})),alt:plan.alt,rules:plan.rules};
       if(plan.alternate)snapshot.alternate=plan.alternate;
       if(arrivalRunway(plan.arrivalRunway))snapshot.arrivalRunway=arrivalRunway(plan.arrivalRunway);
+      if(approachSelection(plan.arrivalApproach))snapshot.arrivalApproach=approachSelection(plan.arrivalApproach);
       return snapshot;
     }
     function equal(a,b){
       return a.from?.code===b.from?.code&&a.to?.code===b.to?.code&&a.alternate?.code===b.alternate?.code&&
-        a.alt===b.alt&&a.rules===b.rules&&a.arrivalRunway===b.arrivalRunway&&a.via.length===b.via.length&&
+        a.alt===b.alt&&a.rules===b.rules&&a.arrivalRunway===b.arrivalRunway&&
+        approachKey(a.arrivalApproach)===approachKey(b.arrivalApproach)&&a.via.length===b.via.length&&
         a.via.every((p,i)=>p.lat===b.via[i].lat&&p.lon===b.via[i].lon&&p.name===b.via[i].name);
     }
     const back=[],forward=[];
@@ -264,7 +293,7 @@
     const scale=w*zoom/360;
     return {lat:clamp(anchor.lat+(y-h/2)/scale,-88,88),lon:wrapLon(anchor.lon-(x-w/2)/scale)};
   }
-  const api = {validate, arrivalRunway, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+  const api = {validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
     MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;

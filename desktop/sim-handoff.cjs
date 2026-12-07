@@ -10,6 +10,7 @@ const HEADER='x-skyroute-efb';
 const ORIGIN='coui://html_ui';
 const PATH='/skyroute/v1/route';
 const INSPECT_PATH=PATH+'/inspect';
+const APPROACH_PATH=PATH+'/approach';
 const states=Object.freeze({
   broadcast:{state:'broadcast',message:'MSFS разослал маршрут в авионику. Сверь точки в FMS.'},
   'avionics-returned':{state:'avionics-returned',message:'Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.'},
@@ -22,7 +23,8 @@ function snapshot(plan){
   const airport=p=>({...point(p),code:typeof p?.code==='string'?p.code:''});
   if(!Array.isArray(plan?.via)||plan.via.length>route.MAX_WAYPOINTS)throw Error('Неверные точки маршрута.');
   return route.validate({from:airport(plan.from),to:airport(plan.to),via:plan.via.map(point),alt:plan.alt,rules:plan.rules,
-    ...(plan.arrivalRunway?{arrivalRunway:route.arrivalRunway(plan.arrivalRunway)}:{})});
+    ...(plan.arrivalRunway?{arrivalRunway:route.arrivalRunway(plan.arrivalRunway)}:{}),
+    ...(plan.arrivalApproach?{arrivalApproach:route.approachSelection(plan.arrivalApproach)||true}:{})});
 }
 function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
   let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0,pluginVersion='',sequence=0;
@@ -57,7 +59,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     const diagnostic=sim.normalizeDiagnostic({...reply,expected});
     const message=(diagnostic?.code==='AVIONICS_EMPTY_ROUTE'
       ?'Планшет принял план, но авионика вернула пустой маршрут. Проверь DEST в FMC.'
-      :result.message)+sim.destinationHint(diagnostic);
+      :diagnostic?.code==='APPROACH_NOT_AVAILABLE'?'MSFS не подтвердил выбранный заход. План не отправлен.':result.message)+sim.destinationHint(diagnostic);
     record('route.result',{operation:job.operation,state:result.state,diagnostic});
     job.resolve({...result,message,diagnostic});
   }
@@ -74,7 +76,8 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     }
     const isRunways=req.url===runway.PATH;
     const isInspect=req.url===INSPECT_PATH;
-    if((req.url!==PATH&&!isRunways&&!isInspect)||req.headers.host!=='127.0.0.1:'+actualPort||
+    const isApproach=req.url===APPROACH_PATH;
+    if((req.url!==PATH&&!isRunways&&!isInspect&&!isApproach)||req.headers.host!=='127.0.0.1:'+actualPort||
       (origin!==undefined&&origin!==ORIGIN))return reply(403);
     if(req.method==='OPTIONS'&&origin===ORIGIN){
       res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
@@ -101,7 +104,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       }
       lastContact=Date.now();
       const job=pending;
-      if(!job||job.claimed)return reply(204);
+      if(!job||job.claimed||job.selectedApproach!==isApproach)return reply(204);
       return reply(200,{id:job.id,plan:job.plan});
     }
     if(req.method!=='POST'||req.headers['content-type']!=='application/json')return reply(405);
@@ -122,7 +125,10 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
         if(!job?.sent||job.code!==message.code)return reply(409);
         const strips=message.strips===null?null:runway.sanitize(message.strips);
         if(message.strips!==null&&strips===null)return reply(400);
-        finishRunways(job,strips===null?null:{source:'MSFS',strips});
+        const approaches=Array.isArray(message.approaches)&&message.approaches.length<=128
+          ?route.approachOptions(message.approaches):null;
+        finishRunways(job,strips===null&&approaches===null?null:{source:'MSFS',strips,
+          ...(approaches===null?{}:{approaches})});
         return reply(204);
       }
       if(isInspect){
@@ -155,7 +161,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
         lastContact=lastHeartbeat=lastPositionTime=Date.now();return reply(204);
       }
       const job=pending;
-      if(!job||message?.id!==job.id)return reply(409);
+      if(!job||message?.id!==job.id||job.selectedApproach!==isApproach)return reply(409);
       if(message.state==='claim'){
         if(job.claimed)return reply(409);
         job.claimed=true;
@@ -227,7 +233,8 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       return new Promise(resolve=>{
         const timer=setTimeout(()=>settle({state:'error',message:'Плагин MSFS не ответил. Проверь, что симулятор запущен с новым плагином SkyRoute и полёт открыт.',diagnostic:{code:'PLUGIN_UNREACHABLE',stage:'handoff'}}),claimMs);
         const operation=++sequence;
-        pending={id:randomUUID(),plan:validated,expected,operation,claimed:false,resolve,timer};
+        pending={id:randomUUID(),plan:validated,expected,operation,claimed:false,resolve,timer,
+          selectedApproach:Boolean(validated.arrivalApproach)};
         record('route.queued',{operation,expected});
       });
     },
@@ -238,4 +245,4 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     }
   };
 }
-module.exports={start,PORT,ORIGIN,PATH,INSPECT_PATH};
+module.exports={start,PORT,ORIGIN,PATH,INSPECT_PATH,APPROACH_PATH};

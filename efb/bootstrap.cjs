@@ -41,7 +41,7 @@ const version = __SKYROUTE_EFB_VERSION__;
   }
   function routeService(){
     require('../app/route.js');
-    return routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true});
+    return routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true,getApproaches:code=>readApproaches?.(code)});
   }
   function inspectRoute(plan){return routeService().inspect(plan);}
   function sendRoute(plan,onStage){
@@ -49,11 +49,11 @@ const version = __SKYROUTE_EFB_VERSION__;
     // The tablet and desktop share one listener and operation lock.
     return routeService().send(plan,onStage);
   }
-  let readRunways;
+  let readRunways,readApproaches;
   function startRelay(){
     if(!stopInbox&&typeof host.XMLHttpRequest==='function'){
       stopInbox=require('./inbox.cjs').start(host,{
-        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute,inspect:inspectRoute,readRunways
+        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute,inspect:inspectRoute,readRunways,readApproaches
       });
     }
   }
@@ -100,7 +100,7 @@ const version = __SKYROUTE_EFB_VERSION__;
           if (!this.unmount) {
             this.unmount = require('./planner.cjs')(element, host, error => {
               this.showMapError('EFB-DRAW', error);
-            },routeAvailable()?{send:sendRoute,inspect:inspectRoute}:undefined);
+            },routeAvailable()?{send:sendRoute,inspect:inspectRoute,approaches:readApproaches}:undefined);
           }
         } catch (error) {
           this.showMapError('EFB-MOUNT', error);
@@ -144,6 +144,7 @@ const version = __SKYROUTE_EFB_VERSION__;
       async _install(props) {
         this.bus = props.bus;
         readRunways=require('./runways.cjs').create(sdk,this.bus);
+        readApproaches=require('./approaches.cjs').create(sdk,this.bus);
         this.unitsSettingsManager = props.unitsSettingManager;
         this.efbSettingsManager = props.efbSettingsManager;
         this.notificationManager = props.notificationManager;
