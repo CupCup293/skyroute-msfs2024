@@ -392,7 +392,12 @@
         ?'MSFS: '+(runways.length?'ВПП на схеме: '+runways.length:'нет ВПП в данных симулятора.')
         :runways.length?'Офлайн-схема · ВПП: '+runways.length:'Нет координат ВПП в офлайн-базе.';
       const source=q('[data-airport-source]');
-      if(fromMSFS)source.textContent='Геометрия из MSFS. Текстуры и рулёжки не копируются.';
+      if(fromMSFS){
+        const hasExtensions=runways.some(strip=>strip.length===21&&strip.slice(17).some(length=>length>0));
+        source.textContent=hasExtensions
+          ?'Геометрия из MSFS. Концевые площадки показаны по длине из MSFS и ширине ВПП.'
+          :'Геометрия из MSFS. Текстуры и рулёжки не копируются.';
+      }
       else if(runwayRequest===airportCard.code)source.textContent='Запрашиваю ВПП у MSFS. Пока показаны офлайн-данные, если они есть.';
       else if(runwaySession&&liveRunways.has(airportCard.code))source.textContent='MSFS не вернул геометрию. Офлайн-схема может отличаться от сцены.';
       else source.textContent='Источник: офлайн-база OurAirports. Сцена MSFS может отличаться.';

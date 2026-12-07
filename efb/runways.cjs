@@ -22,21 +22,24 @@ function runwayStrip(raw,sdk){
   const names=String(raw.designation||'').split('-');
   function label(index,designator){
     const part=names[index]?.trim();
-    if(!/^\d{1,2}[LRCW]?$/.test(part||''))return '';
+    if(!/^\d{1,2}[LRCWAB]?$/.test(part||''))return '';
     const number=parseInt(part,10);
     if(number<1||number>36)return '';
-    const suffix=part.match(/[LRCW]$/)?.[0]||
+    const suffix=part.match(/[LRCWAB]$/)?.[0]||
       sdk.RunwayUtils?.getDesignatorLetter?.(designator)||'';
-    return String(number).padStart(2,'0')+(/^[LRCW]$/.test(suffix)?suffix:'');
+    return String(number).padStart(2,'0')+(/^[LRCWAB]$/.test(suffix)?suffix:'');
   }
   const threshold=n=>Number.isFinite(n)&&n>=0&&n<length?n:0;
   const da=threshold(raw.primaryThresholdLength),db=threshold(raw.secondaryThresholdLength);
   const surface=String(sdk.RunwaySurfaceType?.[raw.surface]||'').toLowerCase();
-  const kind=/water/.test(surface)?'W':/ice|snow/.test(surface)?'I':/grass|turf/.test(surface)?'G':
-    /dirt|gravel|sand|clay/.test(surface)?'D':/concrete/.test(surface)?'C':/asphalt|bitumin|tarmac/.test(surface)?'A':'';
+  const kind=/water|lake|ocean|pond|river/.test(surface)?'W':/ice|snow/.test(surface)?'I':/grass|turf/.test(surface)?'G':
+    /dirt|gravel|sand|clay/.test(surface)?'D':/concrete|cement/.test(surface)?'C':/asphalt|bitumin|tarmac/.test(surface)?'A':'';
+  const extension=value=>Number.isFinite(value)&&value>0&&value<=5000?value:0;
   return [...a,...b,label(0,raw.designatorCharPrimary),label(1,raw.designatorCharSecondary),width,kind,length,
     da+db<length?da:0,da+db<length?db:0,course,reverse,Number(raw.lighting>0),
-    Number(raw.primaryClosed===true),Number(raw.secondaryClosed===true),1];
+    Number(raw.primaryClosed===true),Number(raw.secondaryClosed===true),1,
+    extension(raw.primaryOverrunLength),extension(raw.primaryBlastpadLength),
+    extension(raw.secondaryOverrunLength),extension(raw.secondaryBlastpadLength)];
 }
 
 function create(sdk,bus){

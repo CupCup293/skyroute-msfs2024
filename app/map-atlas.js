@@ -56,7 +56,7 @@
     W:{dark:'#376677',light:'#83bfd1'},I:{dark:'#769aaf',light:'#c3dbe5'}
   };
   const n=(v,limit)=>Number.isFinite(v)&&v>0&&v<=limit?v:0;
-  const ident=s=>typeof s==='string'&&/^[0-9]{1,2}[LRCW]?$/.test(s)?s:'';
+  const ident=s=>typeof s==='string'&&/^[0-9]{1,2}[LRCWAB]?$/.test(s)?s:'';
   const heading=v=>Number.isFinite(v)&&v>=0&&v<360?v:null;
   function runwayGeometry(r){
     if(!Array.isArray(r)||!finitePoint(r[0],r[1])||!finitePoint(r[2],r[3]))return null;
@@ -80,13 +80,31 @@
     const takeA=n(r[9],displacementMaximum),takeB=n(r[10],displacementMaximum);
     const thresholdA=takeA+takeB<displacementMaximum?takeA/measureLength:0;
     const thresholdB=takeA+takeB<displacementMaximum?1-takeB/measureLength:1;
-    return {tipA,tipB,corners,length,width,publishedLength,thresholdA,thresholdB,
+    const auxiliary=[];
+    if(fromMSFS&&publishedLength&&r.length===21){
+      const cross=t=>[
+        [latA+(latB-latA)*t+dLat,lonA+(lonB-lonA)*t+dLon],
+        [latA+(latB-latA)*t-dLat,lonA+(lonB-lonA)*t-dLon]
+      ];
+      function add(side,startMetres,endMetres,kind){
+        if(endMetres<=startMetres)return;
+        const origin=side<0?0:1;
+        const t=origin+side*startMetres/publishedLength,u=origin+side*endMetres/publishedLength;
+        const [a,b]=cross(t),[c,d]=cross(u);
+        auxiliary.push({kind,corners:[a,c,d,b]});
+      }
+      const overrunA=n(r[17],5000),padA=n(r[18],5000),overrunB=n(r[19],5000),padB=n(r[20],5000);
+      add(-1,0,overrunA,'overrun');add(-1,overrunA,overrunA+padA,'blastpad');
+      add(1,0,overrunB,'overrun');add(1,overrunB,overrunB+padB,'blastpad');
+    }
+    return {tipA,tipB,corners,auxiliary,length,width,publishedLength,thresholdA,thresholdB,
       first:ident(r[4]),last:ident(r[5]),headA:heading(r[11]),headB:heading(r[12]),
       surface:typeof r[7]==='string'&&Object.prototype.hasOwnProperty.call(surfaces,r[7])?r[7]:'',
       lit:r[13]===1,closedA:r[14]===1,closedB:r[15]===1,fromMSFS};
   }
   function transformRunway(runway,project){
-    return {...runway,a:project(runway.tipA),b:project(runway.tipB),corners:runway.corners.map(project)};
+    return {...runway,a:project(runway.tipA),b:project(runway.tipB),corners:runway.corners.map(project),
+      auxiliary:runway.auxiliary.map(item=>({...item,corners:item.corners.map(project)}))};
   }
   const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -103,7 +121,38 @@
     const x=points.map(p=>p[0]),y=points.map(p=>p[1]);
     return [Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)];
   }
+  function boundsPoints(runway){
+    return [...runway.corners,...runway.auxiliary.flatMap(item=>item.corners)];
+  }
+  function drawAuxiliary(ctx,r,theme){
+    if(!r.auxiliary.length)return;
+    const light=theme==='light';
+    ctx.save();
+    try{
+      ctx.lineWidth=.8;
+      for(const {kind,corners} of r.auxiliary){
+        const [inL,outL,outR,inR]=corners;
+        const length=distance(inL,outL),width=distance(inL,inR);
+        if(length<2||width<1.5)continue;
+        polygon(ctx,corners);
+        ctx.fillStyle=kind==='blastpad'?(light?'#a99d79':'#665c42'):(light?'#9ca1a5':'#474b50');
+        ctx.fill();
+        ctx.strokeStyle=light?'#5c5644':'#837758';
+        ctx.stroke();
+        if(kind!=='blastpad'||width<5||length<8)continue;
+        ctx.strokeStyle=light?'#6a4907':'#ffc65a';
+        const chevrons=Math.min(12,Math.max(1,Math.floor(length/10)));
+        for(let i=0;i<chevrons;i++){
+          const base=(i+.18)/chevrons,point=(i+.70)/chevrons;
+          const left=along(inL,outL,base),right=along(inR,outR,base);
+          const tip=along(along(inL,outL,point),along(inR,outR,point),.5);
+          ctx.beginPath();ctx.moveTo(left[0],left[1]);ctx.lineTo(tip[0],tip[1]);ctx.lineTo(right[0],right[1]);ctx.stroke();
+        }
+      }
+    }finally{ctx.restore();}
+  }
   function drawSurface(ctx,r,theme){
+    drawAuxiliary(ctx,r,theme);
     const [a,b]=[r.a,r.b],length=distance(a,b);
     if(length<2)return false;
     const palette=C[theme]||C.dark,light=theme==='light';
@@ -197,7 +246,7 @@
     for(const copy of [-1,0,1]){
       const project=([lat,lon])=>[w/2+(lon+offset+copy*360-view.lon)*scale,h/2+(view.lat-lat)*scale];
       const draw=transformRunway(r,project);
-      const [x0,y0,x1,y1]=box(draw.corners);
+      const [x0,y0,x1,y1]=box(boundsPoints(draw));
       if(x0<=w+28&&x1>=-28&&y0<=h+28&&y1>=-28)results.push(draw);
     }
     return results;
@@ -222,7 +271,7 @@
     const local=([lat,lon])=>[wrap(lon-airport.lon)*cos*METRES,(airport.lat-lat)*METRES];
     const lines=(Array.isArray(runways)?runways:[]).map(runwayGeometry).filter(Boolean);
     if(!lines.length)return null;
-    const points=lines.reduce((all,r)=>all.concat(r.corners.map(local)),[]);
+    const points=lines.reduce((all,r)=>all.concat(boundsPoints(r).map(local)),[]);
     const [loX,loY,hiX,hiY]=box(points);
     const midX=(loX+hiX)/2,midY=(loY+hiY)/2;
     const scale=Math.min((w-48)/Math.max(500,hiX-loX),(h-42)/Math.max(500,hiY-loY));

@@ -24,8 +24,10 @@ test('uses simulator runway bearings and dimensions, with true surface ends dist
   assert.equal(geo.closedB,true);
   assert.equal(geo.surface,'C');
   assert.equal(geo.fromMSFS,true);
+  assert.deepEqual(geo.auxiliary,[]);
   assert.ok(Math.abs((strip[0]+strip[2])/2-fixture.latitude)<1e-5);
   assert.deepEqual(sanitize([strip]),[strip]);
+  assert.deepEqual(sanitize([strip.slice(0,17)]),[strip.slice(0,17)]);
   assert.equal(sanitize([[...strip,{extra:'not part of protocol'}]]),null);
   const crossing=runwayStrip({...fixture,latitude:0,longitude:179.999,direction:90},enumSdk);
   assert.ok(crossing[1]>179.9&&crossing[3]<-179.9);
@@ -64,4 +66,25 @@ test('serves a correlated read-only runway reply, separately from route and tele
   assert.deepEqual(await b,{source:'MSFS',strips:[strip]});
   assert.equal((await reply({...job,strips:[]})).status,409);
   assert.equal(relay.position(),null);
+});
+
+test('MSFS overruns and blast pads are outside the runway and do not move its thresholds',()=>{
+  const base=runwayStrip(fixture,enumSdk);
+  const extended=runwayStrip({...fixture,primaryOverrunLength:125,primaryBlastpadLength:70,
+    secondaryBlastpadLength:95},enumSdk);
+  const r=atlas.runwayGeometry(extended), original=atlas.runwayGeometry(base);
+  assert.deepEqual(r.tipA,original.tipA);
+  assert.deepEqual(r.tipB,original.tipB);
+  assert.equal(r.thresholdA,original.thresholdA);
+  assert.equal(r.thresholdB,original.thresholdB);
+  assert.equal(r.publishedLength,2370);
+  assert.deepEqual(r.auxiliary.map(x=>x.kind),['overrun','blastpad','blastpad']);
+  assert.ok(r.auxiliary[1].corners[1][0]>r.tipA[0]);
+  assert.ok(r.auxiliary[2].corners[1][0]<r.tipB[0]);
+  assert.deepEqual(sanitize([extended]),[extended]);
+  assert.equal(sanitize([[...extended.slice(0,20),-1]]),null);
+  const wet=runwayStrip({...fixture,surface:42,designation:'13A-31B'},{RunwaySurfaceType:{42:'Lake'}});
+  assert.equal(wet[7],'W');
+  assert.equal(wet[4],'13A');
+  assert.equal(wet[5],'31B');
 });
