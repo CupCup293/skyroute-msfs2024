@@ -13,7 +13,12 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const errors=[];
     page.on('pageerror',error=>errors.push(String(error)));
     page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
-    await page.setContent('<main id="tablet"></main>');
+    // Serve the fixture from a simulated origin so localStorage is available
+    // just as it is in the tablet; no real network request is made.
+    await page.route('https://skyroute.test/',route=>route.fulfill({
+      contentType:'text/html',body:'<!doctype html><main id="tablet"></main>'
+    }));
+    await page.goto('https://skyroute.test/');
     await page.evaluate(()=>{
       // Test actual app mounting with DOM conveniences unavailable.
       const saved=[];
