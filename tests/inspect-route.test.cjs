@@ -39,13 +39,15 @@ test('check reads the current tablet and instrument without dispatching a route'
   assert.deepEqual(h.calls,['GET_EFB_ROUTE','REQUEST_AVIONICS_ROUTE']);
   assert.equal(h.events.size,0);
 });
-test('check distinguishes the wrong EFB plan and stops without writing or requesting avionics',async t=>{
-  const h=harness(route.toSimRoute({...plan,to:{code:'UUEE',lat:55.97,lon:37.41}}),null);
+test('check distinguishes the wrong EFB plan while reading the aircraft independently',async t=>{
+  const h=harness(route.toSimRoute({...plan,to:{code:'UUEE',lat:55.97,lon:37.41}}),route.toSimRoute(plan));
   t.after(()=>h.bridge.dispose());
   const r=await h.bridge.inspect(plan);
   assert.equal(r.diagnostic.code,'EFB_ROUTE_MISMATCH');
   assert.ok(r.diagnostic.mismatches.includes('DESTINATION'));
-  assert.deepEqual(h.calls,['GET_EFB_ROUTE']);
+  assert.equal(r.diagnostic.avionics.destination,'UUDL');
+  assert.equal(r.diagnostic.avionicsTerminal,'matched');
+  assert.deepEqual(h.calls,['GET_EFB_ROUTE','REQUEST_AVIONICS_ROUTE']);
 });
 test('read-only desktop check has its own queue, inaccessible to a legacy send client',async t=>{
   const relay=start({port:0});t.after(()=>relay.close());
@@ -67,4 +69,16 @@ test('read-only desktop check has its own queue, inaccessible to a legacy send c
   assert.equal(read.diagnostic.tablet.destination,'UUDL');
   assert.equal(read.diagnostic.avionics.destination,null);
   assert.equal((await fetch(base+PATH,{headers})).status,204);
+});
+
+test('last point is not inferred from the destination or an unrecognized fix',()=>{
+  const wanted=route.toSimRoute(plan),legs=wanted.enroute;
+  const diagnose=enroute=>sim.terminalPoint(wanted,{...wanted,enroute});
+  assert.equal(diagnose([legs[0]]),'missing');
+  assert.equal(diagnose([...legs,{fixIcao:wanted.destinationAirport}]),'matched');
+  assert.equal(diagnose([legs[1],legs[0]]),'earlier');
+  assert.equal(diagnose([legs[0],{hasLatLon:false,fixIcao:{type:'W',ident:'ABC'}}]),'unavailable');
+  assert.equal(diagnose([legs[0],{...legs[1],lon:legs[1].lon+1}]),'different');
+  assert.equal(diagnose(undefined),'unavailable');
+  assert.equal(sim.terminalPoint({...wanted,enroute:[]},wanted),'none');
 });

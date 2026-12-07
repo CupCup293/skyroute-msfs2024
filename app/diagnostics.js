@@ -95,6 +95,7 @@
     return {phase:'partial',detail:'broadcast',label:'Маршрут разослан · ответ прибора не подтверждён'};
   }
 
+  const lastPointLabels=Object.freeze({matched:'совпала',earlier:'есть, но не в конце',missing:'отсутствует',different:'отличается',unavailable:'координаты не подтверждены'});
   function arrivalEvidence(detail){
     if(!detail||!detail.expected?.destination)return null;
     const airport=detail.expected.destination;
@@ -263,18 +264,21 @@
         ?elt(doc,'p','sky-kicker','Этот плагин сообщил итог без данных маршрута. Обнови плагин, чтобы увидеть аэропорт прилёта в ответе MSFS.')
         :null;
       const readbacks=elt(doc,'dl','sky-diagnostic-checks');
-      function row(label,data){
+      function row(label,data,terminal){ 
         const column=elt(doc,'div','sky-diagnostic-item');
         const text=data?((data.departure||'—')+' → '+(data.destination||'—')+
           (data.arrivalRunway?' · ВПП '+data.arrivalRunway:'')+
           (data.arrival?' · схема '+data.arrival:'')+(data.approach?' · заход '+data.approach:'')+
           (Number.isInteger(data.legs)?' · промежуточных точек: '+data.legs:'')):'Ответ не получен';
-        domAppend(column,elt(doc,'dt','',label),elt(doc,'dd','',text));
+        const value=elt(doc,'dd','',text);
+        if(data&&Object.prototype.hasOwnProperty.call(lastPointLabels,terminal))
+          domAppend(value,elt(doc,'span','sky-kicker','Последняя промежуточная точка: '+lastPointLabels[terminal]+'.'));
+        domAppend(column,elt(doc,'dt','',label),value);
         domAppend(readbacks,column);
       }
       row('SkyRoute',detail.expected);
-      row('Планшет MSFS',detail.tablet);
-      row('Авионика',detail.avionics);
+      row('Планшет MSFS',detail.tablet,detail.tabletTerminal);
+      row('Авионика',detail.avionics,detail.avionicsTerminal);
       domAppend(report,title,code);
       if(oldPlugin)domAppend(report,oldPlugin);
       else domAppend(report,readbacks);

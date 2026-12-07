@@ -109,6 +109,33 @@
       arrival:routeToken(route.arrival,20)
     });
   }
+  const pointStatuses=['matched','earlier','missing','different','unavailable','none'];
+  function sameCoordinate(wanted,seen){
+    return wanted?.hasLatLon===true&&seen?.hasLatLon===true&&Number.isFinite(wanted.lat)&&
+      Number.isFinite(wanted.lon)&&Number.isFinite(seen.lat)&&Number.isFinite(seen.lon)&&
+      Math.abs(wanted.lat-seen.lat)<.0001&&Math.abs(root.SkyRoute.wrapLon(wanted.lon-seen.lon))<.0001;
+  }
+  function terminalPoint(expected,actual){
+    if(!Array.isArray(expected?.enroute)||!expected.enroute.length)return 'none';
+    const target=expected.enroute[expected.enroute.length-1];
+    if(target?.hasLatLon!==true||!Array.isArray(actual?.enroute))return 'unavailable';
+    const actualLegs=actual.enroute.filter(leg=>leg?.isPpos!==true);
+    if(!actualLegs.length)return 'missing';
+    // SDK carries the destination separately. Only ignore a repeated
+    // airport when the typed destination is also positively identified.
+    const last=actualLegs[actualLegs.length-1];
+    const end=actual.destinationAirport;
+    if(last?.hasLatLon!==true&&last?.hasPointBearingDistance!==true&&last?.fixIcao?.type==='A'&&
+       end?.type==='A'&&last.fixIcao.ident===end.ident&&end.ident&&(!last.via)){
+      actualLegs.pop();
+    }
+    const candidate=actualLegs[actualLegs.length-1];
+    if(sameCoordinate(target,candidate))return 'matched';
+    if(actualLegs.slice(0,-1).some(leg=>sameCoordinate(target,leg)))return 'earlier';
+    if(!candidate||actualLegs.length<expected.enroute.length)return 'missing';
+    if(candidate.hasLatLon!==true)return 'unavailable';
+    return 'different';
+  }
   function normalizeDiagnostic(value) {
     if(!value||!codes.includes(value.code)||!stages.includes(value.stage))return null;
     const fields=Array.isArray(value.mismatches)?mismatches.filter(key=>value.mismatches.includes(key)):[];
@@ -116,6 +143,8 @@
       avionics:safeShape(value.avionics),mismatches:fields,
       firstDifferentLeg:Number.isInteger(value.firstDifferentLeg)&&value.firstDifferentLeg>=1&&value.firstDifferentLeg<=60
         ? value.firstDifferentLeg : null,
+      ...(pointStatuses.includes(value.tabletTerminal)?{tabletTerminal:value.tabletTerminal}:{}),
+      ...(pointStatuses.includes(value.avionicsTerminal)?{avionicsTerminal:value.avionicsTerminal}:{}),
       ...(Number.isInteger(value.avionicsReadbacks)&&value.avionicsReadbacks>=1&&value.avionicsReadbacks<=3?
         {avionicsReadbacks:value.avionicsReadbacks}:{})};
   }
@@ -254,8 +283,9 @@
     }
     async function send(plan, onStage = () => {}) {
       let expected=null, tablet=null, avionics=null, diff=null, avionicsReadbacks=0;
+      let tabletTerminal,avionicsTerminal;
       let code='ROUTE_INVALID', stage='validation';
-      const diagnostic=()=>normalizeDiagnostic({code,stage,expected,tablet,avionics,avionicsReadbacks,...diff});
+      const diagnostic=()=>normalizeDiagnostic({code,stage,expected,tablet,avionics,avionicsReadbacks,tabletTerminal,avionicsTerminal,...diff});
       const result=(state,message)=>{
         const detail=diagnostic();
         return {state,message:message+destinationHint(detail),diagnostic:detail};
@@ -299,6 +329,7 @@
         for(let attempt=0;attempt<4;attempt++){
           const actual=await call('GET_EFB_ROUTE');
           tablet=shape(actual);
+          tabletTerminal=terminalPoint(route,actual);
           diff=compareRoute(route,actual);
           if(!diff.mismatches.length)break;
           if(attempt<3)await new Promise(resolve=>setTimeout(resolve,150));
@@ -342,6 +373,7 @@
             diff=compareRoute(route,verified);
           }
           avionics=shape(verified);
+          avionicsTerminal=terminalPoint(route,verified);
           if(!avionics?.departure&&!avionics?.destination&&avionics?.legs===0){
             code='AVIONICS_EMPTY_ROUTE';
             diff=null;
@@ -364,9 +396,10 @@
     }
     async function inspect(plan){
       let expected=null,tablet=null,avionics=null,diff=null,count=0;
+      let tabletTerminal,avionicsTerminal;
       let code='ROUTE_INVALID',stage='validation';
       const result=(state,message)=>({state,message,diagnostic:normalizeDiagnostic({
-        code,stage,expected,tablet,avionics,avionicsReadbacks:count,...diff
+        code,stage,expected,tablet,avionics,avionicsReadbacks:count,tabletTerminal,avionicsTerminal,...diff
       })});
       let owns=false;
       try{
@@ -384,16 +417,22 @@
         if(preserveArrival)planned=preserveSelectedArrival(planned,efbRoute);
         expected=shape(planned);
         tablet=shape(efbRoute);
-        diff=compareRoute(planned,efbRoute);
-        if(diff.mismatches.length){
-          code='EFB_ROUTE_MISMATCH';
-          return result('error','Текущий план в планшете отличается от плана SkyRoute.');
-        }
-        code='AVIONICS_READBACK_UNAVAILABLE';stage='avionics-readback';diff=null;
+        tabletTerminal=terminalPoint(planned,efbRoute);
+        const tabletDiff=compareRoute(planned,efbRoute);
+        code='AVIONICS_READBACK_UNAVAILABLE';stage='avionics-readback';
         const actual=await verifyAvionics();active();
+        if(actual){
+          count=1;
+          avionics=shape(actual);
+          avionicsTerminal=terminalPoint(planned,actual);
+        }
+        // Reading the aircraft has no effect on the flight plan, so an EFB
+        // mismatch must not hide independent evidence from the aircraft.
+        if(tabletDiff.mismatches.length){
+          code='EFB_ROUTE_MISMATCH';stage='tablet-readback';diff=tabletDiff;
+          return result('error','План в планшете отличается от SkyRoute. Ответ авионики показан отдельно.');
+        }
         if(!actual)return result('tablet-only','EFB совпадает, прибор не вернул маршрут.');
-        count=1;
-        avionics=shape(actual);
         if(!avionics?.departure&&!avionics?.destination&&avionics?.legs===0){
           code='AVIONICS_EMPTY_ROUTE';
           return result('broadcast','EFB совпадает, но ответ авионики пуст. Проверь DEST в FMC.');
@@ -412,6 +451,6 @@
     }
     return {send,inspect,dispose};
   }
-  root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint,preserveSelectedArrival};
+  root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint,preserveSelectedArrival,terminalPoint};
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SkySim;
 })(globalThis);
