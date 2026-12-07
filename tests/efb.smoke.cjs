@@ -109,7 +109,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet .sky-map > canvas').waitFor({state:'visible'});
     // Wait for the background relay's first tick before moving the mock aircraft.
-    await page.waitForFunction(()=>window.testTelemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001),null,{timeout:6500});
+    await page.waitForFunction(()=>window.testTelemetry.some(entry=>entry?.state==='position'&&typeof entry.version==='string'&&Math.abs((entry.fix?.lat||0)-52.1657)<.00001),null,{timeout:6500});
     const fontState=await page.evaluate(async()=>{
       const button=document.querySelector('[data-act=ownship]');
       const faces=await Promise.all([

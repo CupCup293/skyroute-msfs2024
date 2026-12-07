@@ -14,7 +14,7 @@ function xhr(host,method,body){
   });
 }
 
-function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition}={}){
+function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition,version}={}){
   let stopped=false,timer,retryDelay=interval;
   const schedule=()=>{if(!stopped)timer=host.setTimeout(tick,retryDelay);};
   async function tick(){
@@ -22,7 +22,7 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       if(stopped)return;
       if(typeof readPosition==='function'){
         const fix=readPosition();
-        if(fix)await request('POST',{state:'position',fix});
+        await request('POST',{state:'position',fix:fix||null,version});
         retryDelay=interval;
       }
       if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;

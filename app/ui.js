@@ -17,7 +17,7 @@
     const nativeSend=nativeMode&&typeof nativeBridge.sendRoute==='function';
     const canSend=Boolean(bridge||nativeSend);
     const xplaneRead=nativeMode&&typeof nativeBridge.xplanePosition==='function';
-    let xplaneFix=null, flightSource=null,simLinkStatus='not-connected';
+    let xplaneFix=null, flightSource=null,simLinkStatus='not-connected',simPluginVersion='';
     const flightTrack=xplaneRead?root.SkyFlightTrack?.tracker(R.distance):null;
     const readAircraft=typeof simAircraft==='function'?simAircraft:xplaneRead?()=>xplaneFix:null;
     let nativeFiles;
@@ -66,6 +66,12 @@
     let runwayHits=[],mapMenuTarget=null;
     let statusTimer;
     let lastTransmission=null;
+    let dockWidth=330,dockHidden=false;
+    try{
+      const dock=JSON.parse(storage?.getItem('skyroute.dock.v1')||'null');
+      if(Number.isFinite(dock?.width))dockWidth=Math.min(520,Math.max(262,dock.width));
+      dockHidden=dock?.hidden===true;
+    }catch(_){}
     let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false,waypointsExpanded=false;
@@ -92,6 +98,7 @@
           <button data-act="redo-route" title="Повторить правку (Ctrl+Shift+Z)" aria-label="Повторить правку маршрута" disabled>Повторить</button>
         </div>
         <button data-act="fit">Показать маршрут</button>
+        <button data-act="dock-toggle" aria-label="Боковая панель маршрута" aria-expanded="true">Панель</button>
         <button class="sky-settings-button" data-act="appearance" aria-expanded="false">Настройки</button>
         <button class="sky-send" data-act="send" ${canSend?'':'hidden'} disabled>Отправить в MSFS</button>
         <span class="sky-transfer-hint" data-send-state hidden></span>
@@ -185,6 +192,8 @@
             <strong data-map-code></strong><span data-map-airport></span>
           </div>
         </section>
+        <div class="sky-dock-split" tabindex="0" role="separator" aria-orientation="vertical"
+          aria-label="Ширина панели маршрута" aria-valuemin="262" aria-valuemax="520" aria-valuenow="330"></div>
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
@@ -296,6 +305,16 @@
       `;
     const q = sel => el.querySelector(sel);
     const canvas = q('.sky-map > canvas'), ctx = canvas.getContext('2d');
+    const dockPanel=q('.sky-panel'),dockSplit=q('.sky-dock-split');
+    function applyDock(saveSetting=false){
+      el.style.setProperty('--sky-dock-width',dockWidth+'px');
+      el.dataset.dockHidden=String(dockHidden);
+      dockPanel.hidden=dockSplit.hidden=dockHidden;
+      dockSplit.setAttribute('aria-valuenow',String(dockWidth));
+      q('[data-act=dock-toggle]').setAttribute('aria-expanded',String(!dockHidden));
+      if(saveSetting){try{storage?.setItem('skyroute.dock.v1',JSON.stringify({width:dockWidth,hidden:dockHidden}));}catch(_){}}
+      schedule();
+    }
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
     let airportCard=null,browsedAirport=null;
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
@@ -325,6 +344,7 @@
       if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:appearance?.theme()||'dark'});
     }
     function showAirportCard(airport){
+      if(dockHidden){dockHidden=false;applyDock(true);}
       airportCard=airport;workbench.show('route');q('[data-airport-card]').hidden=false;drawAirportCard();
       const card=q('[data-airport-card]');
       const panel=q('.sky-panel');
@@ -819,12 +839,13 @@
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);
         const source=aircraftFix.source||'Симулятор';
+        const plugin=aircraftFix.pluginVersion?' Плагин '+aircraftFix.pluginVersion+'.':'';
         const visible=x>=0&&x<=w&&y>=0&&y<=h;
         title=source+(visible?' · самолёт на карте':' · самолёт вне экрана');
-        detail=visible?'Координаты поступают.':'Нажми «Найти мой самолёт», чтобы центрировать карту.';
+        detail=(visible?'Координаты поступают.':'Нажми «Найти мой самолёт», чтобы центрировать карту.')+plugin;
       }else if(simLinkStatus==='waiting-flight'){
         title='MSFS · ожидаю координаты';
-        detail='Плагин на связи. Открой полёт и дождись загрузки самолёта.';
+        detail='Плагин'+(simPluginVersion?' '+simPluginVersion:'')+' на связи. Открой полёт и дождись загрузки самолёта.';
       }else if(simLinkStatus==='waiting-data'){
         title='MSFS · нет позиции';
         detail='Плагин отвечает, но положение не поступает. Для координат нужен SkyRoute 0.3.1 или новее в Community.';
@@ -887,7 +908,7 @@
       ctx.lineJoin='round';ctx.lineCap='round';
       const theme=appearance?.theme()||'dark', light=theme==='light';
       const basemap=appearance?.read().basemap||'navigation';
-      ctx.fillStyle = light?'#c5dae0':'#11171b'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = light?'#c5dae0':theme==='graphite'?'#181c1d':'#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
       const hasTerrain=basemap==='terrain'&&terrain?.draw(ctx,view,w,h,{theme});
       canvas.dataset.terrainReady=String(Boolean(hasTerrain));
@@ -945,7 +966,7 @@
       ctx.beginPath();
       for (const leg of track(nodes,view.zoom)) traceMapLine(leg,w,h);
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
-      ctx.strokeStyle=light?'#286c8d':'#9dc4df';ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle=light?'#286c8d':theme==='graphite'?'#c3d6c9':'#9dc4df';ctx.lineWidth=2;ctx.stroke();
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
       ctx.font='600 11px '+labelFont;
       for(const {p,x,y,label} of nodeLabels) {
@@ -1083,6 +1104,32 @@
       else if(event.key==='Escape'&&filesMenu.open){event.preventDefault();filesMenu.open=false;filesMenu.querySelector('summary').focus();}
     });
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
+    applyDock();
+    action('dock-toggle',()=>{dockHidden=!dockHidden;applyDock(true);});
+    let dragDock=null;
+    on(dockSplit,'pointerdown',event=>{
+      if(event.button!==0||dragDock)return;
+      event.preventDefault();dockSplit.focus({preventScroll:true});
+      dragDock={id:event.pointerId,x:event.clientX,width:dockPanel.getBoundingClientRect().width};
+      try{dockSplit.setPointerCapture(event.pointerId);}catch(_){}
+    });
+    on(dockSplit,'pointermove',event=>{
+      if(dragDock?.id!==event.pointerId)return;
+      dockWidth=Math.round(Math.min(520,Math.max(262,dragDock.width+dragDock.x-event.clientX)));
+      applyDock();
+    });
+    function finishDock(event){
+      if(dragDock?.id!==event.pointerId)return;
+      dragDock=null;applyDock(true);
+    }
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])on(dockSplit,event,finishDock);
+    on(dockSplit,'keydown',event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      event.preventDefault();
+      dockWidth=event.key==='Home'?262:event.key==='End'?520:
+        Math.min(520,Math.max(262,dockWidth+(event.key==='ArrowLeft'?16:-16)));
+      applyDock(true);
+    });
     action('airport-search-open',()=>openAirportSearch(browseHost.hidden));
     action('airport-search-close',()=>openAirportSearch(false));
     action('expand-waypoints',()=>{
@@ -1760,6 +1807,7 @@
           const fix=await nativeBridge.xplanePosition();
           xplaneFix=fix&&Number.isFinite(fix.lat)&&Number.isFinite(fix.lon)?fix:null;
           simLinkStatus=fix?.linkStatus||'not-connected';
+          simPluginVersion=fix?.pluginVersion||'';
         }catch(_){xplaneFix=null;}
         finally{reading=false;}
         if(!disposed){

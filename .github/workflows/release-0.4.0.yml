@@ -1,0 +1,90 @@
+name: Build and publish SkyRoute 0.4.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.4.0.yml']
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm run data:runways
+      - run: npm test && npm run build && npm run verify:package
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node --test tests/efb.smoke.cjs
+      - run: |
+          cd dist
+          zip -qr SkyRoute-2024-0.4.0-MSFS-EFB.zip skyroute-msfs2024
+          unzip -t SkyRoute-2024-0.4.0-MSFS-EFB.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dist/SkyRoute-2024-0.4.0-MSFS-EFB.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run data:runways
+      - name: Cache Electron Builder downloads
+        uses: actions/cache@v4
+        with:
+          path: ~\\AppData\\Local\\electron-builder\\Cache
+          key: skyroute-win-builder-electron45-nsis3
+      - name: Package the Windows app for smoke tests
+        run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
+      - run: node --test tests/desktop.smoke.cjs
+      - run: npm run build:win
+      - run: |
+          $p = 'dist/windows/SkyRoute-2024-0.4.0-windows-x64.exe'
+          if (!(Test-Path $p) -or (Get-Item $p).Length -lt 10000000) { throw 'Missing or invalid EXE' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/SkyRoute-2024-0.4.0-windows-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: [plugin, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.4.0
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          exe=SkyRoute-2024-0.4.0-windows-x64.exe
+          efb=SkyRoute-2024-0.4.0-MSFS-EFB.zip
+          sha256sum "$exe" "$efb" > SHA256SUMS.txt
+          gh release create "$TAG" "$exe" "$efb" SHA256SUMS.txt --draft --latest --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 0.4.0 for Windows and MSFS 2024" \
+            --notes 'Adds the Graphite theme, a resizable and hideable route dock, and updated MSFS companion status. The companion reports its actual version and can distinguish an active plugin without an aircraft fix from a disconnected one. Install the matching EXE and Community package; automatic EXEC/INSERT is not included.'
+          id=$(gh release view "$TAG" --json databaseId,isDraft | jq -er 'select(.isDraft) | .databaseId')
+          draft=$(gh api "repos/$GH_REPO/releases/$id")
+          for f in "$exe" "$efb" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$f" --arg digest "$digest" 'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' <<< "$draft"
+          done
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false -f make_latest=true |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == false and (.assets | length == 3)) | [.assets[] | [.browser_download_url,.digest]]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'

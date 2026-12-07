@@ -123,7 +123,7 @@ function setupIpc(){
     const fix=await xplane.read();
     if(fix)return {...fix,source:'X‑Plane'};
     const ready=await routeChannel?.ready;
-    return {linkStatus:ready?routeChannel.contact():'port-unavailable'};
+    return {linkStatus:ready?routeChannel.contact():'port-unavailable',pluginVersion:ready?routeChannel.pluginVersion():''};
   });
 
   handle(channels.sendRoute,async plan=>{

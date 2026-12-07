@@ -49,6 +49,16 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('X‑Plane'));
     await ownship.click();
     assert.equal(page.url(),'skyroute://desktop/index.html');
+    const dock=page.getByRole('button',{name:'Боковая панель маршрута'});
+    const splitter=page.getByRole('separator',{name:'Ширина панели маршрута'});
+    await splitter.press('ArrowLeft');
+    assert.equal(await splitter.getAttribute('aria-valuenow'),'346');
+    await dock.click();
+    assert.equal(await page.locator('.sky-panel').isVisible(),false);
+    assert.equal(await dock.getAttribute('aria-expanded'),'false');
+    await dock.click();
+    assert.equal(await splitter.getAttribute('aria-valuenow'),'346');
+    assert.equal(await page.locator('.sky-panel').isVisible(),true);
     const isolation=await page.evaluate(async()=>{
       const info=await globalThis.SkyDesktop.info();
       return {info,hasNode:typeof window.require!=='undefined',rawIpc:typeof window.ipcRenderer!=='undefined'};
@@ -292,11 +302,12 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     }
     await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
     assert.match(await page.locator('[data-send-state]').textContent(),/FMC не подтверждён/);
-    assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
+    assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',version:'0.4.0',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
     await capture(page,'graphite-offscreen');
     await page.locator('[data-sim-badge]').click();
+    assert.match(await page.locator('[data-sim-instructions]').textContent(),/0\.4\.0/);
     await page.getByRole('button',{name:'Найти мой самолёт',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт на карте'));
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});

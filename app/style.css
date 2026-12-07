@@ -581,3 +581,17 @@ body:has(#skyroute){margin:0;background:#111619}
   background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 12px #111b238c}
 .sky-connection-popup p{margin:0 0 7px}
 @media(max-width:550px){.sky-connection-popup{left:auto;right:0}}
+
+.sky-dock-split{display:none}
+@media(min-width:681px){
+  .sky-shell:not([data-dock-hidden=true]) .sky-work{
+    grid-template-columns:minmax(0,1fr) 8px minmax(262px,var(--sky-dock-width,330px));
+    grid-template-columns:minmax(0,1fr) 8px minmax(262px,min(var(--sky-dock-width,330px),45%));
+    gap:0;
+  }
+  .sky-shell[data-dock-hidden=true] .sky-work{grid-template-columns:minmax(0,1fr)}
+  .sky-dock-split{display:block;position:relative;cursor:col-resize;touch-action:none;outline-offset:-1px}
+  .sky-dock-split::after{content:'';position:absolute;left:2px;right:2px;top:calc(50% - 12px);height:24px;
+    background:var(--line);border-radius:3px}
+  .sky-dock-split:hover::after,.sky-dock-split:focus-visible::after{background:var(--accent)}
+}

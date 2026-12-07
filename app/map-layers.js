@@ -172,8 +172,8 @@
           ctx.restore();
         }
       }
-      const light=layers.theme==='light';
-      layer(shores,coastPath,true,layers.terrain?null:light?'#e7e8df':'#252b2e',light?'#879e9c':'#495359',1,()=>{coastPath=null;});
+      const light=layers.theme==='light',graphite=layers.theme==='graphite';
+      layer(shores,coastPath,true,layers.terrain?null:light?'#e7e8df':graphite?'#2a2d2b':'#252b2e',light?'#879e9c':graphite?'#535c56':'#495359',1,()=>{coastPath=null;});
       if(layers.borders&&view.zoom>=2.8&&borders.length)
         layer(borders,borderPath,false,null,light?'#7b8490a6':'#708391a6',.85,()=>{borderPath=null;});
     }
