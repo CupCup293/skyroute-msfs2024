@@ -1,0 +1,118 @@
+/* Visual preferences stay local to SkyRoute rather than altering the EFB shell. */
+.sky-appearance-controls{
+  display:grid;gap:8px;min-width:0;padding:9px;
+  border:1px solid var(--line);border-radius:7px;background:var(--panel);
+}
+.sky-appearance-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-weight:500;
+}
+.sky-appearance-row select{min-width:0;max-width:65%}
+.sky-appearance-hint{margin:0;color:var(--muted);font-size:11px}
+.sky-shell .sky-appearance-reset{justify-self:start}
+
+.sky-shell[data-sky-theme=light]{
+  color-scheme:light;
+  --frame:#e5ecef; --panel:#f8fafb; --line:#a9bac1; --soft-line:#d3dfe4;
+  --text:#192a32; --muted:#415862; --accent:#205871; --select:#cee2ec;
+  --sky-surface:#eef4f7; --sky-control:#f3f7f9; --sky-hover:#dfedf4;
+  --sky-outline:#7b98a4; --sky-focus:#17698e; --sky-selection:#cde4f0;
+  --sky-error:#8a3525; --sky-good:#205b3a; --sky-warn:#793d16;
+}
+body:has(#skyroute[data-sky-theme=light]){background:#e5ecef}
+.sky-shell[data-sky-theme=light] .sky-header,
+.sky-shell[data-sky-theme=light] .sky-footer,
+.sky-shell[data-sky-theme=light] .sky-workbench-tabs,
+.sky-shell[data-sky-theme=light] .sky-workbench-shortcuts,
+.sky-shell[data-sky-theme=light] .sky-map-coords,
+.sky-shell[data-sky-theme=light] .sky-legs th,
+.sky-shell[data-sky-theme=light] .sky-legs tbody tr:nth-child(even){
+  color:var(--text);background:var(--sky-surface);
+}
+.sky-shell[data-sky-theme=light] button,
+.sky-shell[data-sky-theme=light] input,
+.sky-shell[data-sky-theme=light] select,
+.sky-shell[data-sky-theme=light] .sky-map-layers summary{
+  color:var(--text);background:var(--sky-control);border-color:var(--sky-outline);
+}
+.sky-shell[data-sky-theme=light] input{background:#fff}
+.sky-shell[data-sky-theme=light] button:hover:not(:disabled),
+.sky-shell[data-sky-theme=light] .sky-map-context button:hover:not(:disabled){
+  background:var(--sky-hover);border-color:var(--sky-focus);
+}
+.sky-shell[data-sky-theme=light] input:focus,
+.sky-shell[data-sky-theme=light] select:focus,
+.sky-shell[data-sky-theme=light] button:focus-visible,
+.sky-shell[data-sky-theme=light] .sky-map-layers summary:focus-visible,
+.sky-shell[data-sky-theme=light] .sky-map canvas:focus{
+  outline-color:var(--sky-focus);
+}
+.sky-shell[data-sky-theme=light] .sky-send{
+  background:#205871;border-color:#1a4558;color:#fff;
+}
+.sky-shell[data-sky-theme=light] .sky-send:hover:not(:disabled){background:#17475d}
+.sky-shell[data-sky-theme=light] .sky-brief,
+.sky-shell[data-sky-theme=light] .sky-performance,
+.sky-shell[data-sky-theme=light] .sky-import,
+.sky-shell[data-sky-theme=light] .sky-route-check,
+.sky-shell[data-sky-theme=light] .sky-leg-inspector,
+.sky-shell[data-sky-theme=light] .sky-diagnostics,
+.sky-shell[data-sky-theme=light] .sky-sim-actions,
+.sky-shell[data-sky-theme=light] .sky-layer-controls,
+.sky-shell[data-sky-theme=light] .sky-map-context,
+.sky-shell[data-sky-theme=light] .sky-map-hover,
+.sky-shell[data-sky-theme=light] .sky-point-tools,
+.sky-shell[data-sky-theme=light] .sky-options,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-next{
+  color:var(--text);background:var(--panel);border-color:var(--line);
+}
+.sky-shell[data-sky-theme=light] .sky-ruler{
+  color:#513718;background:#fff3dc;border-color:#a27941;
+}
+.sky-shell[data-sky-theme=light] .sky-leg-fields dt,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-item dt,
+.sky-shell[data-sky-theme=light] .sky-input label,
+.sky-shell[data-sky-theme=light] .sky-fields label,
+.sky-shell[data-sky-theme=light] .sky-fuel-inputs label,
+.sky-shell[data-sky-theme=light] .sky-brief label,
+.sky-shell[data-sky-theme=light] .sky-brief-summary span,
+.sky-shell[data-sky-theme=light] .sky-airport-empty,
+.sky-shell[data-sky-theme=light] .sky-status-eyebrow,
+.sky-shell[data-sky-theme=light] .sky-attrib,
+.sky-shell[data-sky-theme=light] .sky-map-layers summary::after{
+  color:var(--muted);
+}
+.sky-shell[data-sky-theme=light] .sky-route-airports,
+.sky-shell[data-sky-theme=light] .sky-route-amount,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-value{color:var(--text)}
+.sky-shell[data-sky-theme=light] .sky-map-scale{
+  color:#173645;background:#eef5f8;border-color:#6f8998;
+}
+.sky-shell[data-sky-theme=light] .sky-brief-summary div,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-item,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-entry,
+.sky-shell[data-sky-theme=light] .sky-layer-footer{border-color:var(--soft-line)}
+.sky-shell[data-sky-theme=light] .sky-workbench-tab,
+.sky-shell[data-sky-theme=light] .sky-point-info,
+.sky-shell[data-sky-theme=light] .sky-map-context button{
+  background:transparent;border-color:transparent;color:var(--accent);
+}
+.sky-shell[data-sky-theme=light] [aria-pressed=true],
+.sky-shell[data-sky-theme=light] .sky-workbench-tab[aria-selected=true],
+.sky-shell[data-sky-theme=light] .sky-options [aria-selected=true],
+.sky-shell[data-sky-theme=light] .sky-legs tr[data-selected=true]{
+  color:var(--text);background:var(--sky-selection);border-color:var(--sky-focus);
+}
+.sky-shell[data-sky-theme=light] .sky-desktop-build{color:#244d62;background:#d3e6ee}
+.sky-shell[data-sky-theme=light] .sky-route-check[data-tone=good] strong,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-item[data-tone=good] .sky-diagnostic-value,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-entry[data-phase=ok] strong{color:var(--sky-good)}
+.sky-shell[data-sky-theme=light] .sky-route-check[data-tone=warn] strong,
+.sky-shell[data-sky-theme=light] .sky-route-warnings,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-item[data-tone=warn] .sky-diagnostic-value,
+.sky-shell[data-sky-theme=light] .sky-diagnostic-entry[data-phase=blocked] strong{color:var(--sky-warn)}
+.sky-shell[data-sky-theme=light] [data-error=true],
+.sky-shell[data-sky-theme=light] .sky-alternate .sky-kicker[data-error=true],
+.sky-shell[data-sky-theme=light] .sky-library-panel [data-library-status][data-error=true],
+.sky-shell[data-sky-theme=light] .sky-editor-error{color:var(--sky-error)}
+.sky-shell[data-sky-theme=light] [aria-invalid=true]{border-color:var(--sky-error)}
