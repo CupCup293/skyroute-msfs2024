@@ -9,6 +9,7 @@ const channels=Object.freeze({
   next:'skyroute:next-document',
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
+  inspectRoute:'skyroute:inspect-route',
   xplanePosition:'skyroute:xplane-position',
   msfsRunways:'skyroute:msfs-runways',
   settings:'skyroute:settings',
@@ -60,6 +61,7 @@ if(process.isMainFrame){
     xplanePosition:()=>invoke(channels.xplanePosition),
     msfsRunways:code=>invoke(channels.msfsRunways,code),
     sendRoute:plan=>invoke(channels.sendRoute,plan),
+    inspectRoute:plan=>invoke(channels.inspectRoute,plan),
     nextDocument:()=>invoke(channels.next),
     onMenu:menu
   }));

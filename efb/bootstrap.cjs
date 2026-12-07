@@ -39,19 +39,21 @@ const version = __SKYROUTE_EFB_VERSION__;
   function routeAvailable(){
     return typeof host.RegisterViewListener==='function'&&typeof host.Coherent?.call==='function';
   }
+  function routeService(){
+    require('../app/route.js');
+    return routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true});
+  }
+  function inspectRoute(plan){return routeService().inspect(plan);}
   function sendRoute(plan,onStage){
     if(!routeAvailable())throw Error('Маршруты MSFS ещё недоступны. Открой полёт и попробуй снова.');
-    require('../app/route.js');
-    // Both the tablet UI and the desktop inbox use one listener. Concurrent
-    // attempts are rejected by the same bridge instead of racing the EFB plan.
-    routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true});
-    return routeBridge.send(plan,onStage);
+    // The tablet and desktop share one listener and operation lock.
+    return routeService().send(plan,onStage);
   }
   let readRunways;
   function startRelay(){
     if(!stopInbox&&typeof host.XMLHttpRequest==='function'){
       stopInbox=require('./inbox.cjs').start(host,{
-        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute,readRunways
+        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute,inspect:inspectRoute,readRunways
       });
     }
   }
@@ -98,7 +100,7 @@ const version = __SKYROUTE_EFB_VERSION__;
           if (!this.unmount) {
             this.unmount = require('./planner.cjs')(element, host, error => {
               this.showMapError('EFB-DRAW', error);
-            },routeAvailable()?{send:sendRoute}:undefined);
+            },routeAvailable()?{send:sendRoute,inspect:inspectRoute}:undefined);
           }
         } catch (error) {
           this.showMapError('EFB-MOUNT', error);

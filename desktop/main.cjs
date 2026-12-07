@@ -21,6 +21,7 @@ const channels=Object.freeze({
   next:'skyroute:next-document',
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
+  inspectRoute:'skyroute:inspect-route',
   xplanePosition:'skyroute:xplane-position',
   msfsRunways:'skyroute:msfs-runways',
   settings:'skyroute:settings',
@@ -191,6 +192,7 @@ function setupIpc(){
     return {linkStatus,pluginVersion};
   });
 
+  handle(channels.inspectRoute,plan=>routeChannel?.inspect(plan)||null);
   handle(channels.sendRoute,async plan=>{
     try{return await routeChannel.send(plan);}
     catch(error){return {state:'error',message:error.message};}

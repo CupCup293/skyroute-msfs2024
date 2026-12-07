@@ -22,7 +22,7 @@
     'EFB_WRITE_FAILED', 'EFB_WRITE_REJECTED', 'EFB_READBACK_FAILED', 'EFB_ROUTE_MISMATCH',
     'AVIONICS_SYNC_UNAVAILABLE', 'AVIONICS_SEND_FAILED', 'AVIONICS_SEND_REJECTED', 'AVIONICS_SYNC_TIMEOUT',
     'AVIONICS_READBACK_UNAVAILABLE', 'AVIONICS_EMPTY_ROUTE', 'AVIONICS_ROUTE_MATCHED', 'AVIONICS_ROUTE_MISMATCH',
-    'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE'
+    'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE', 'INSPECT_UNAVAILABLE'
   ]);
   const stages = Object.freeze(['validation','listener','tablet-write','tablet-readback','avionics-sync','avionics-readback','handoff']);
   const mismatches = Object.freeze(['DEPARTURE','DESTINATION','ARRIVAL_RUNWAY','ARRIVAL_PROCEDURE','APPROACH','RULES','CRUISE_ALTITUDE','LEG_COUNT','LEG_ORDER_OR_POSITION']);
@@ -362,7 +362,55 @@
         throw rejected(error);
       }finally{if(ownsSend)sending=false;}
     }
-    return {send,dispose};
+    async function inspect(plan){
+      let expected=null,tablet=null,avionics=null,diff=null,count=0;
+      let code='ROUTE_INVALID',stage='validation';
+      const result=(state,message)=>({state,message,diagnostic:normalizeDiagnostic({
+        code,stage,expected,tablet,avionics,avionicsReadbacks:count,...diff
+      })});
+      let owns=false;
+      try{
+        let planned=root.SkyRoute.toSimRoute(plan);
+        expected=shape(planned);
+        code='ROUTE_BUSY';
+        if(sending)return result('error','Дождись завершения текущего обмена с MSFS.');
+        sending=owns=true;
+        code='LISTENER_UNAVAILABLE';stage='listener';
+        await connect();active();
+        code='EFB_READBACK_FAILED';stage='tablet-readback';
+        const efbRoute=await call('GET_EFB_ROUTE');
+        // Incorporate simulator-selected procedures only when the trip
+        // and incoming leg are compatible. Inspect never edits the tablet.
+        if(preserveArrival)planned=preserveSelectedArrival(planned,efbRoute);
+        expected=shape(planned);
+        tablet=shape(efbRoute);
+        diff=compareRoute(planned,efbRoute);
+        if(diff.mismatches.length){
+          code='EFB_ROUTE_MISMATCH';
+          return result('error','Текущий план в планшете отличается от плана SkyRoute.');
+        }
+        code='AVIONICS_READBACK_UNAVAILABLE';stage='avionics-readback';diff=null;
+        const actual=await verifyAvionics();active();
+        if(!actual)return result('tablet-only','EFB совпадает, прибор не вернул маршрут.');
+        count=1;
+        avionics=shape(actual);
+        if(!avionics?.departure&&!avionics?.destination&&avionics?.legs===0){
+          code='AVIONICS_EMPTY_ROUTE';
+          return result('broadcast','EFB совпадает, но ответ авионики пуст. Проверь DEST в FMC.');
+        }
+        diff=compareRoute(planned,actual);
+        if(diff.mismatches.length){
+          code='AVIONICS_ROUTE_MISMATCH';
+          return result('avionics-different','Ответ авионики отличается. Проверь DEST и LEGS в FMC.');
+        }
+        code='AVIONICS_ROUTE_MATCHED';
+        return result('avionics-returned','Ответ авионики совпадает с планом. Активность маршрута сверяй в FMC.');
+      }catch(_){
+        if(signal.aborted)code='BRIDGE_CLOSED';
+        return result('error','Не удалось прочитать текущий маршрут MSFS.');
+      }finally{if(owns)sending=false;}
+    }
+    return {send,inspect,dispose};
   }
   root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint,preserveSelectedArrival};
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SkySim;

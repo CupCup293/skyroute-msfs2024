@@ -9,6 +9,7 @@ const PORT=48921;
 const HEADER='x-skyroute-efb';
 const ORIGIN='coui://html_ui';
 const PATH='/skyroute/v1/route';
+const INSPECT_PATH=PATH+'/inspect';
 const states=Object.freeze({
   broadcast:{state:'broadcast',message:'MSFS разослал маршрут в авионику. Сверь точки в FMS.'},
   'avionics-returned':{state:'avionics-returned',message:'Авионика вернула переданный маршрут. Активность маршрута сверяй в FMC.'},
@@ -25,7 +26,7 @@ function snapshot(plan){
 }
 function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
   let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0,pluginVersion='',sequence=0;
-  let lastRunwayPoll=0;
+  let lastRunwayPoll=0,inspectJob=null;
   const runwayJobs=new Map();
   function finishRunways(job,result){
     if(runwayJobs.get(job.id)!==job)return;
@@ -33,6 +34,17 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     clearTimeout(job.timer);
     job.resolve(result);
   }
+  function finishInspect(result){
+    if(!inspectJob)return;
+    const job=inspectJob;
+    inspectJob=null;
+    clearTimeout(job.timer);
+    job.resolve(result);
+  }
+  function inspectFailure(code,message,expected=null){
+    return {state:'error',message,diagnostic:sim.normalizeDiagnostic({code,stage:'handoff',expected})};
+  }
+
   function settle(result){
     if(!pending)return;
     const job=pending;pending=null;clearTimeout(job.timer);
@@ -61,7 +73,8 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       res.end(body===undefined?undefined:JSON.stringify(body));
     }
     const isRunways=req.url===runway.PATH;
-    if((req.url!==PATH&&!isRunways)||req.headers.host!=='127.0.0.1:'+actualPort||
+    const isInspect=req.url===INSPECT_PATH;
+    if((req.url!==PATH&&!isRunways&&!isInspect)||req.headers.host!=='127.0.0.1:'+actualPort||
       (origin!==undefined&&origin!==ORIGIN))return reply(403);
     if(req.method==='OPTIONS'&&origin===ORIGIN){
       res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
@@ -73,6 +86,12 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     // A regular web page cannot put this header on a cross-origin simple request.
     if(req.headers[HEADER]!=='1')return reply(403);
     if(req.method==='GET'){
+      if(isInspect){
+        const job=inspectJob;
+        if(!job||job.sent)return reply(204);
+        job.sent=true;
+        return reply(200,{id:job.id,plan:job.plan});
+      }
       if(isRunways){
         lastRunwayPoll=Date.now();
         const job=Array.from(runwayJobs.values()).find(item=>!item.sent);
@@ -104,6 +123,25 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
         const strips=message.strips===null?null:runway.sanitize(message.strips);
         if(message.strips!==null&&strips===null)return reply(400);
         finishRunways(job,strips===null?null:{source:'MSFS',strips});
+        return reply(204);
+      }
+      if(isInspect){
+        const job=inspectJob;
+        if(!job?.sent||job.id!==message?.id)return reply(409);
+        if(!Object.prototype.hasOwnProperty.call(states,message.state))return reply(400);
+        const remote=sim.normalizeDiagnostic(message.diagnostic);
+        const base=job.expected;
+        const matches=remote?.expected?.departure===base.departure&&remote?.expected?.destination===base.destination&&
+          remote?.expected?.legs===base.legs;
+        const expected={...base,...(matches?{arrival:remote.expected.arrival,approach:remote.expected.approach,
+          arrivalRunway:base.arrivalRunway||remote.expected.arrivalRunway}:null)};
+        const diagnostic=sim.normalizeDiagnostic({...remote,expected})||
+          sim.normalizeDiagnostic({code:'PLUGIN_RESULT_UNDETAILED',stage:'handoff',expected});
+        const text=diagnostic.code==='AVIONICS_EMPTY_ROUTE'?'Ответ авионики пуст. Проверь DEST в FMC.':
+          diagnostic.code==='EFB_ROUTE_MISMATCH'?'План штатного EFB отличается от SkyRoute.':
+          diagnostic.code==='AVIONICS_READBACK_UNAVAILABLE'?'План EFB совпадает, прибор не вернул маршрут.':
+          message.state==='error'?'Не удалось прочитать текущий маршрут MSFS.':states[message.state].message;
+        finishInspect({state:message.state,message:text,diagnostic});
         return reply(204);
       }
       if(message?.state==='position'){
@@ -159,6 +197,20 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       runwayJobs.set(job.id,job);
       return job.promise;
     },
+    async inspect(plan){
+      let validated;
+      try{validated=snapshot(plan);}
+      catch(error){return inspectFailure('ROUTE_INVALID',error.message);}
+      const expected=sim.shape(route.toSimRoute(validated));
+      if(!await ready||closed)return inspectFailure('DESKTOP_CHANNEL_UNAVAILABLE','Локальный канал MSFS недоступен.',expected);
+      if(inspectJob||pending)return inspectFailure('ROUTE_BUSY','Дождись завершения текущего обмена с MSFS.',expected);
+      return new Promise(resolve=>{
+        const timer=setTimeout(()=>finishInspect(inspectFailure('INSPECT_UNAVAILABLE',
+          inspectJob?.sent?'MSFS не ответил на проверку. Маршрут не отправлялся.':
+            'Плагин не принял запрос проверки. Нужен запущенный полёт и обновлённый плагин.',expected)),9000);
+        inspectJob={id:randomUUID(),plan:validated,expected,sent:false,resolve,timer};
+      });
+    },
     async send(plan){
       let validated;
       try{validated=snapshot(plan);}
@@ -168,7 +220,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
         record('route.rejected',{code:'DESKTOP_CHANNEL_UNAVAILABLE',expected});
         throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');
       }
-      if(pending){
+      if(pending||inspectJob){
         record('route.rejected',{code:'ROUTE_BUSY',expected});
         throw Error('Маршрут уже передаётся.');
       }
@@ -180,10 +232,10 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       });
     },
     close(){
-      closed=true;settle({state:'error',message:'SkyRoute закрыт.',diagnostic:{code:'BRIDGE_CLOSED',stage:'handoff'}});
+      closed=true;finishInspect(inspectFailure('BRIDGE_CLOSED','SkyRoute закрыт.'));settle({state:'error',message:'SkyRoute закрыт.',diagnostic:{code:'BRIDGE_CLOSED',stage:'handoff'}});
       for(const job of runwayJobs.values())finishRunways(job,null);
       server.close();server.closeAllConnections?.();
     }
   };
 }
-module.exports={start,PORT,ORIGIN,PATH};
+module.exports={start,PORT,ORIGIN,PATH,INSPECT_PATH};

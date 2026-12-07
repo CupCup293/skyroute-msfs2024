@@ -1,5 +1,6 @@
 'use strict';
 const endpoint='http://127.0.0.1:48921/skyroute/v1/route';
+const inspectEndpoint=endpoint+'/inspect';
 const {PATH,UUID,airportCode}=require('../desktop/runway-channel-data.cjs');
 
 function xhr(host,method,body,url=endpoint){
@@ -15,7 +16,7 @@ function xhr(host,method,body,url=endpoint){
   });
 }
 
-function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition,version,readRunways,requestRunways=(method,body)=>xhr(host,method,body,'http://127.0.0.1:48921'+PATH)}={}){
+function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,inspect,readPosition,version,readRunways,requestInspect=(method,body)=>xhr(host,method,body,inspectEndpoint),requestRunways=(method,body)=>xhr(host,method,body,'http://127.0.0.1:48921'+PATH)}={}){
   let stopped=false;
   // The simulator can take tens of seconds to acknowledge a route. Keeping
   // telemetry on its own schedule prevents the desktop marker from going stale.
@@ -50,6 +51,16 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
     }catch(_){}finally{host.clearTimeout(timer);}
     if(!stopped)await requestRunways('POST',{id:job.id,code:job.code,strips:strips??null});
   }):null;
+  const stopInspect=typeof inspect==='function'?repeat(async()=>{
+    if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
+    const next=await requestInspect('GET');
+    if(next.status!==200||stopped||typeof next.text!=='string'||next.text.length>32768)return;
+    const job=JSON.parse(next.text);
+    if(typeof job?.id!=='string'||!UUID.test(job.id)||!job.plan)return;
+    let result=null;
+    try{result=await inspect(job.plan);}catch(_){}
+    if(!stopped)await requestInspect('POST',{id:job.id,state:result?.state||'error',diagnostic:result?.diagnostic||null});
+  }):null;
   const stopRoutes=repeat(async()=>{
       if(typeof send!=='function'||typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
       const next=await request('GET');
@@ -66,6 +77,6 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       // Never replay a claimed request, including if this final reply is lost.
       await request('POST',{id:job.id,state,diagnostic});
   });
-  return ()=>{stopped=true;stopTelemetry?.();stopRunways?.();stopRoutes();};
+  return ()=>{stopped=true;stopTelemetry?.();stopRunways?.();stopInspect?.();stopRoutes();};
 }
 module.exports={start};

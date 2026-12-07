@@ -16,6 +16,7 @@
     const nativeBridge=root.SkyDesktop;
     const nativeMode=root.SkyDesktopUI.isDesktop(nativeBridge);
     const nativeSend=nativeMode&&typeof nativeBridge.sendRoute==='function';
+    const nativeInspect=nativeMode&&typeof nativeBridge.inspectRoute==='function';
     const canSend=Boolean(bridge||nativeSend);
     const xplaneRead=nativeMode&&typeof nativeBridge.xplanePosition==='function';
     let xplaneFix=null, simLinkStatus='not-connected',simPluginVersion='';
@@ -478,7 +479,8 @@
         save();render();
       }
     });
-    const diagnostic=root.SkyDiagnostics.mount(workbench.panel('simulator'));
+    const diagnostic=root.SkyDiagnostics.mount(workbench.panel('simulator'),
+      {inspect:nativeInspect||typeof bridge?.inspect==='function'?inspectCurrentRoute:undefined});
     const aircraftTitle=document.createElement('p');
     aircraftTitle.className='sky-kicker sky-aircraft-note';
     aircraftTitle.textContent='Выбор модели сразу обновляет расчёт. Параметры ниже нужны только для уточнения.';
@@ -1670,6 +1672,33 @@
           'Файл .PLN сохранён для планшета MSFS.');
       }catch(e){if(!disposed)status(e.message,true);}
     });
+    async function inspectCurrentRoute(){
+      if(disposed||pending||fueling||Review.summarize(R,plan).issue)return;
+      const snapshot={...plan,via:plan.via.slice()};
+      const sentStamp=routeStamp(snapshot);
+      const trace=diagnostic.start('route');
+      pending=true;render();
+      status('Читаю текущий маршрут MSFS, ничего не отправляю…');
+      try{
+        const result=nativeInspect?await nativeBridge.inspectRoute(snapshot):await bridge.inspect(snapshot);
+        if(disposed)return;
+        if(routeStamp(plan)!==sentStamp){
+          diagnostic.finish(trace,'partial','unknown');
+          status('План изменился во время проверки. Сверь новую версию ещё раз.',true);
+          return;
+        }
+        const outcome=root.SkyDiagnostics.transferOutcome(result);
+        diagnostic.routeResult(result?.diagnostic||null);
+        diagnostic.finish(trace,outcome.phase,outcome.detail);
+        lastTransmission={stamp:sentStamp,label:outcome.label};
+        status(result?.message||'Проверка маршрута недоступна.',outcome.phase!=='ok');
+      }catch(_){
+        if(!disposed){
+          diagnostic.finish(trace,'blocked','unknown');
+          status('Не удалось прочитать текущий маршрут MSFS.',true);
+        }
+      }finally{pending=false;if(!disposed)render();}
+    }
     action('send',async () => {
       if (!canSend || pending) return;
       workbench.show('simulator');

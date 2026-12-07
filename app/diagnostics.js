@@ -189,14 +189,25 @@
     const history=elt(doc,'ol','sky-diagnostic-entries');
     const empty=elt(doc,'p','sky-kicker','В этом сеансе ещё не было операций.');
     domAppend(layout,elt(doc,'h3','','Последние действия'),empty,history);
+    const tools=elt(doc,'div','sky-actions sky-inspect-actions');
+    const inspectButton=elt(doc,'button','','Сверить маршрут в MSFS');
+    inspectButton.type='button';
+    inspectButton.hidden=typeof options.inspect!=='function';
+    inspectButton.setAttribute('aria-describedby','sky-inspect-explanation');
+    const inspectHelp=elt(doc,'p','sky-kicker','Только читает EFB и авионику. Маршрут повторно не отправляется.');
+    inspectHelp.id='sky-inspect-explanation';
+    inspectHelp.hidden=inspectButton.hidden;
+    inspectButton.addEventListener('click',()=>options.inspect?.());
+    domAppend(tools,inspectButton);
     const report=elt(doc,'section','sky-route-diagnostic');
     report.hidden=true;
-    domAppend(card,intro,healthy,foot,report,layout);
+    domAppend(card,intro,healthy,foot,tools,inspectHelp,report,layout);
     domPrepend(panel,card);
     let statusKey='';
     let lastEntryKey='';
 
     function drawHealth(state){
+      inspectButton.disabled=Boolean(state.busy||state.routeProblem);
       const summary=review(state);
       const key=JSON.stringify(summary);
       if(key===statusKey)return;
