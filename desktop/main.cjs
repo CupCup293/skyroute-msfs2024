@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const origin=require('./origin.cjs');
 const files=require('./files.cjs');
 const geometry=require('./window-state.cjs');
+const simHandoff=require('./sim-handoff.cjs');
 
 const version=require('../package.json').version;
 const base=path.join(__dirname,'..');
@@ -15,9 +16,11 @@ const channels=Object.freeze({
   open:'skyroute:open-document',
   save:'skyroute:save-document',
   next:'skyroute:next-document',
-  menu:'skyroute:menu'
+  menu:'skyroute:menu',
+  sendRoute:'skyroute:send-route'
 });
 let mainWindow=null;
+let routeChannel;
 let creating=null;
 let ready=false;
 let dialogBusy=false;
@@ -92,6 +95,11 @@ function setupIpc(){
   handle(channels.info,()=>({
     status:'ok',version,platform:process.platform,packaged:app.isPackaged
   }));
+
+  handle(channels.sendRoute,async plan=>{
+    try{return await routeChannel.send(plan);}
+    catch(error){return {state:'error',message:error.message};}
+  });
 
   handle(channels.open,kind=>nativeDialog(async owner=>{
     const format=files.formatFor(kind);
@@ -248,7 +256,9 @@ if(!locked){
     if(ready&&!hasWindow())newWindow().catch(()=>{});
     else if(ready)bringToFront();
   });
+  app.on('will-quit',()=>routeChannel?.close());
   app.whenReady().then(async()=>{
+    routeChannel=simHandoff.start();
     protocol.handle(origin.SCHEME,origin.handler(base));
     origin.protectSession(session.defaultSession);
     setupIpc();

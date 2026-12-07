@@ -31,10 +31,25 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(isolation.info.packaged,true);
     assert.equal(isolation.hasNode,false);
     assert.equal(isolation.rawIpc,false);
-    assert.equal(await page.locator('[data-act="send"]').isVisible(),false);
-    assert.equal(await page.getByText('Отправка из планшета MSFS',{exact:true}).isVisible(),true);
+    assert.equal(await page.locator('[data-act="send"]').isVisible(),true);
+    assert.equal(await page.locator('[data-act="send"]').isDisabled(),true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
+    await page.locator('[data-act=send]').click();
+    const endpoint='http://127.0.0.1:48921/skyroute/v1/route';
+    const headers={'X-SkyRoute-EFB':'1',Origin:'coui://html_ui','Content-Type':'application/json'};
+    let job;
+    for(let i=0;i<30&&!job;i++){
+      const res=await fetch(endpoint,{headers});
+      if(res.status===200)job=await res.json();
+      else await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(job?.plan.from.code,'EPWA');
+    assert.equal(job?.plan.to.code,'EPKK');
+    for(const state of ['claim','broadcast']){
+      assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({id:job.id,state})})).status,204);
+    }
+    await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
     await application.evaluate(({dialog},p)=>{
       dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
     },savePath);

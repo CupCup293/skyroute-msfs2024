@@ -13,6 +13,7 @@ const version = __SKYROUTE_EFB_VERSION__;
   const state = host[bootKey] = { phase: 'waiting' };
   let AppClass;
   let cssRequested = false;
+  let stopInbox;
 
   function report(message, error) {
     console.error('[SkyRouteApp ' + version + '] ' + message, error);
@@ -124,6 +125,15 @@ const version = __SKYROUTE_EFB_VERSION__;
         if (typeof props.favoriteIndex === 'number') this._favoriteIndex = props.favoriteIndex;
         loadStyles(efb);
         this._isReady = true;
+        if (!stopInbox && typeof host.XMLHttpRequest === 'function') {
+          stopInbox = require('./inbox.cjs').start(host, { async send(plan) {
+            require('../app/route.js');
+            const bridge = require('../app/sim.js').createBridge(host);
+            try { return await bridge.send(plan); }
+            finally { bridge.dispose(); }
+          }});
+          host.addEventListener?.('pagehide', () => stopInbox?.(), {once:true});
+        }
         try {
           if (typeof host.Coherent?.trigger === 'function') {
             host.Coherent.trigger('EFB_APP_INSTALLED', displayName, internalName);

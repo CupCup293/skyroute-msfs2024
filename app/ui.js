@@ -14,6 +14,8 @@
     const F = root.SkyFuel, C = root.SkyCatalog, A=root.SkyAlternate;
     const nativeBridge=root.SkyDesktop;
     const nativeMode=root.SkyDesktopUI.isDesktop(nativeBridge);
+    const nativeSend=nativeMode&&typeof nativeBridge.sendRoute==='function';
+    const canSend=Boolean(bridge||nativeSend);
     let nativeFiles;
     let alternatePanel;
     const aircraftNames={piston:'Cessna 172 Skyhawk',turboprop:'Daher TBM 930',jet:'Airbus A320neo'};
@@ -69,8 +71,8 @@
         <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
         <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
         <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
-        <button class="sky-send" data-act="send" ${bridge?'':'hidden'} disabled>Отправить в MSFS</button>
-        ${bridge?'':'<span class="sky-transfer-hint">Отправка из планшета MSFS</span>'}</div></header>
+        <button class="sky-send" data-act="send" ${canSend?'':'hidden'} disabled>Отправить в MSFS</button>
+        ${canSend?'':'<span class="sky-transfer-hint">Отправка доступна в SkyRoute для Windows и MSFS</span>'}</div></header>
       <div class="sky-import sky-actions" data-pln-stage hidden role="group" aria-label="Подтверждение открытия PLN">
         <span data-pln-summary></span><button data-act="pln-apply">Открыть маршрут</button><button data-act="pln-cancel">Отмена</button>
       </div>
@@ -469,13 +471,13 @@
         info.legs.length+' тчк. · '+info.distance.toFixed(1)+' NM':'Нет точек';
       const problem=info.issue;
       const send = q('[data-act=send]');
-      send.disabled = pending || !bridge || Boolean(problem) || Boolean(editingAirport);
-      send.title = !bridge ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
+      send.disabled = pending || !canSend || Boolean(problem) || Boolean(editingAirport);
+      send.title = !canSend ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
       q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
       q('[data-act=export]').disabled = Boolean(problem || editingAirport);
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
       q('[data-act=send-from-pane]').disabled=send.disabled;
-      diagnostic.render({connected:Boolean(bridge),routeProblem:problem,fuelEstimate:fuelResult,
+      diagnostic.render({connected:canSend,routeProblem:problem,fuelEstimate:fuelResult,
         overweight:fuelResult?.overweight>0,busy:pending||fueling});
       workbench.highlight('route',problem?'warn':'good',problem||'План проверен');
       workbench.highlight('aircraft',fuelResult?.overweight>0?'warn':null,fuelResult?.overweight>0?'Проверь массу':'');
@@ -993,13 +995,16 @@
       }catch(e){if(!disposed)status(e.message,true);}
     });
     action('send',async () => {
-      if (!bridge || pending) return;
+      if (!canSend || pending) return;
       workbench.show('simulator');
       const trace=diagnostic.start('route');
       pending=true;render();
       const snapshot={...plan,via:plan.via.slice()};
       try {
-        const result=await bridge.send(snapshot,message=>{if(!disposed)status(message);});
+        status(nativeSend?'Ожидаю плагин MSFS…':'Подключаюсь к MSFS…');
+        const result=nativeSend?await nativeBridge.sendRoute(snapshot):
+          await bridge.send(snapshot,message=>{if(!disposed)status(message);});
+        if(result?.state==='error'||!result?.state)throw Error(result?.message||'Канал отправки недоступен.');
         if(!disposed){
           const ok=result.state==='broadcast';
           diagnostic.finish(trace,ok?'ok':'partial',ok?'avionics':'tablet');

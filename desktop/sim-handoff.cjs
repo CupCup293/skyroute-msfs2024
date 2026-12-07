@@ -1,0 +1,103 @@
+'use strict';
+const http=require('node:http');
+const {randomUUID}=require('node:crypto');
+const route=require('../app/route.js');
+
+const PORT=48921;
+const HEADER='x-skyroute-efb';
+const ORIGIN='coui://html_ui';
+const PATH='/skyroute/v1/route';
+const states=Object.freeze({
+  broadcast:{state:'broadcast',message:'MSFS разослал маршрут в авионику. Сверь точки в FMS.'},
+  'tablet-only':{state:'tablet-only',message:'Маршрут принят планшетом, но передача в авионику не подтверждена.'},
+  error:{state:'error',message:'Плагин не смог подтвердить импорт маршрута в MSFS.'}
+});
+function snapshot(plan){
+  const point=p=>({lat:p?.lat,lon:p?.lon});
+  const airport=p=>({...point(p),code:typeof p?.code==='string'?p.code:''});
+  if(!Array.isArray(plan?.via)||plan.via.length>route.MAX_WAYPOINTS)throw Error('Неверные точки маршрута.');
+  return route.validate({from:airport(plan.from),to:airport(plan.to),via:plan.via.map(point),alt:plan.alt,rules:plan.rules});
+}
+function start({port=PORT,claimMs=8000,resultMs=45000}={}){
+  let pending=null,closed=false;
+  function settle(result){
+    if(!pending)return;
+    const job=pending;pending=null;clearTimeout(job.timer);job.resolve(result);
+  }
+  const server=http.createServer({requestTimeout:3000,headersTimeout:3000,maxHeaderSize:4096},(req,res)=>{
+    const origin=req.headers.origin;
+    const actualPort=server.address()?.port;
+    function reply(status,body){
+      res.statusCode=status;
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Content-Type','application/json; charset=utf-8');
+      if(origin===ORIGIN)res.setHeader('Access-Control-Allow-Origin',ORIGIN);
+      res.end(body===undefined?undefined:JSON.stringify(body));
+    }
+    if(req.url!==PATH||req.headers.host!=='127.0.0.1:'+actualPort||
+      (origin!==undefined&&origin!==ORIGIN))return reply(403);
+    if(req.method==='OPTIONS'&&origin===ORIGIN){
+      res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers','Content-Type, X-SkyRoute-EFB');
+      if(req.headers['access-control-request-private-network']==='true')
+        res.setHeader('Access-Control-Allow-Private-Network','true');
+      return reply(204);
+    }
+    // A regular web page cannot put this header on a cross-origin simple request.
+    if(req.headers[HEADER]!=='1')return reply(403);
+    if(req.method==='GET'){
+      const job=pending;
+      if(!job||job.claimed)return reply(204);
+      return reply(200,{id:job.id,plan:job.plan});
+    }
+    if(req.method!=='POST'||req.headers['content-type']!=='application/json')return reply(405);
+    req.setEncoding('utf8');
+    let body='',invalid=false;
+    req.on('error',()=>{});
+    req.on('data',part=>{
+      if(invalid)return;
+      body+=part;
+      if(body.length>1024){invalid=true;reply(413);}
+    });
+    req.on('end',()=>{
+      if(invalid)return;
+      let message;
+      try{message=JSON.parse(body);}catch(_){return reply(400);}
+      const job=pending;
+      if(!job||message?.id!==job.id)return reply(409);
+      if(message.state==='claim'){
+        if(job.claimed)return reply(409);
+        job.claimed=true;
+        clearTimeout(job.timer);
+        job.timer=setTimeout(()=>settle({state:'error',message:'MSFS принял запрос, но результат не дошёл. Проверь FMS перед повторной отправкой.'}),resultMs);
+        return reply(204);
+      }
+      if(!job.claimed||!Object.prototype.hasOwnProperty.call(states,message.state))return reply(409);
+      settle(states[message.state]);
+      return reply(204);
+    });
+  });
+  const ready=new Promise(resolve=>{
+    server.once('error',()=>resolve(false));
+    server.listen({host:'127.0.0.1',port,exclusive:true},()=>resolve(true));
+  });
+  server.on('error',()=>{});
+  return {
+    ready,address:()=>server.address(),
+    async send(plan){
+      const validated=snapshot(plan);
+      if(!await ready||closed)throw Error('Локальный канал MSFS недоступен. Перезапусти SkyRoute.');
+      if(pending)throw Error('Маршрут уже передаётся.');
+      return new Promise(resolve=>{
+        const timer=setTimeout(()=>settle({state:'error',message:'Плагин MSFS не ответил. Проверь, что симулятор запущен с новым плагином SkyRoute и полёт открыт.'}),claimMs);
+        pending={id:randomUUID(),plan:validated,claimed:false,resolve,timer};
+      });
+    },
+    close(){
+      closed=true;settle({state:'error',message:'SkyRoute закрыт.'});
+      server.close();server.closeAllConnections?.();
+    }
+  };
+}
+module.exports={start,PORT,ORIGIN,PATH};

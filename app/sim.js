@@ -31,9 +31,25 @@
           near(0,root.SkyRoute.wrapLon(leg.lon-a.lon));
       });
   }
+  function routeLifecycle() {
+    // Older simulator webviews may lack AbortController. Only this module
+    // consumes the signal, so no browser globals need to be patched.
+    const listeners=new Set();
+    const signal={
+      aborted:false,
+      addEventListener(type,fn){if(type==='abort')listeners.add(fn);},
+      removeEventListener(type,fn){if(type==='abort')listeners.delete(fn);}
+    };
+    return {signal,abort(){
+      if(signal.aborted)return;
+      signal.aborted=true;
+      for(const listener of Array.from(listeners))listener();
+      listeners.clear();
+    }};
+  }
   function createBridge(host, {ms = 5000} = {}) {
     let listener, ready, sending = false;
-    const lifecycle = new AbortController();
+    const lifecycle = routeLifecycle();
     const signal=lifecycle.signal;
     const closed=()=>Error('Экран SkyRoute закрыт; отправка остановлена.');
     function active(){if(signal.aborted)throw closed();}

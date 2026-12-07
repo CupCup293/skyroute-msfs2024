@@ -7,7 +7,8 @@ const channels=Object.freeze({
   open:'skyroute:open-document',
   save:'skyroute:save-document',
   next:'skyroute:next-document',
-  menu:'skyroute:menu'
+  menu:'skyroute:menu',
+  sendRoute:'skyroute:send-route'
 });
 const modes=new Set(['pln','backup']);
 const commands=new Set(['open-plan','save-plan','save-backup','open-backup','fit-map','pending-document']);
@@ -37,6 +38,7 @@ if(process.isMainFrame){
          payload.text.length>1024*1024)return Promise.reject(Error('Неверные данные сохранения.'));
       return invoke(channels.save,{kind:payload.kind,text:payload.text,name:payload.name});
     },
+    sendRoute:plan=>invoke(channels.sendRoute,plan),
     nextDocument:()=>invoke(channels.next),
     onMenu:menu
   }));

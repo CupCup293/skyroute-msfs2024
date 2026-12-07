@@ -33,8 +33,7 @@ function readAircraft(sim) {
 module.exports = function mountPlanner(element, host, onMapError) {
   // A working tablet UI doesn't imply this aircraft exposes route/avionics APIs.
   const canSend = typeof host.RegisterViewListener === 'function' &&
-    typeof host.Coherent?.call === 'function' &&
-    typeof host.AbortController === 'function';
+    typeof host.Coherent?.call === 'function';
   return host.SkyUI.mount(element, {
     world: host.SkyWorld,
     labelFont: '"SkyRoute Noto Sans", sans-serif',
