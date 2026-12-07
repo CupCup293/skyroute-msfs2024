@@ -1,0 +1,141 @@
+name: Build and publish SkyRoute 0.4.6 Windows
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.4.6.yml']
+concurrency:
+  group: skyroute-release-0.4.6
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run data:runways
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - run: npm run build && npm run verify:package
+      - run: node --test tests/efb.smoke.cjs
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run data:runways
+      - run: npm test
+      - name: Cache Electron Builder downloads
+        uses: actions/cache@v4
+        with:
+          path: ~\\AppData\\Local\\electron-builder\\Cache
+          key: skyroute-win-builder-electron45-nsis3
+      - run: npm run build:desktop-bundle
+      - name: Package the Windows app for smoke tests
+        run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
+      - run: node --test tests/desktop.smoke.cjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: desktop-ui-screenshots
+          path: dist/windows/ux/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - run: npm run build:win
+      - name: Run the one-file EXE and verify plugin upgrade in a disposable Community
+        shell: pwsh
+        run: |
+          $exe = Get-Item -LiteralPath 'dist/windows/SkyRoute-2024-0.4.6-windows-x64.exe'
+          if ($exe.Length -lt 10000000) { throw 'Missing or invalid EXE' }
+          $embedded = 'dist/windows/win-unpacked/resources/msfs-community/skyroute-msfs2024'
+          $manifest = Get-Content -LiteralPath (Join-Path $embedded 'manifest.json') -Raw | ConvertFrom-Json
+          if ($manifest.package_version -ne '0.4.6' -or $manifest.title -like '*Preview') { throw 'Embedded plugin is not the stable 0.4.6 package' }
+          $fixture = Join-Path $env:RUNNER_TEMP ('skyroute-portable-' + [guid]::NewGuid().ToString('N'))
+          $roaming = Join-Path $fixture 'Roaming'
+          $local = Join-Path $fixture 'Local'
+          $packages = Join-Path $roaming 'Microsoft Flight Simulator 2024/Packages'
+          $community = Join-Path $packages 'Community'
+          $target = Join-Path $community 'skyroute-msfs2024'
+          New-Item -ItemType Directory -Path $target,$local -Force | Out-Null
+          '{"title":"SkyRoute 2024","creator":"SkyRoute","package_version":"0.4.4"}' | Set-Content -LiteralPath (Join-Path $target 'manifest.json')
+          'original' | Set-Content -LiteralPath (Join-Path $target 'backup-probe.txt')
+          $info = [System.Diagnostics.ProcessStartInfo]::new($exe.FullName)
+          $info.UseShellExecute = $false
+          $info.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+          $info.Environment['APPDATA'] = $roaming
+          $info.Environment['LOCALAPPDATA'] = $local
+          $process = [System.Diagnostics.Process]::Start($info)
+          try {
+            $ready = $false
+            for ($n=0; $n -lt 45; $n++) {
+              try {
+                $active = Get-Content -LiteralPath (Join-Path $target 'manifest.json') -Raw | ConvertFrom-Json
+                if ($active.package_version -eq '0.4.6') { $ready=$true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (!$ready) { throw 'The portable EXE did not install its plugin in the fixture' }
+            $layout = Get-Content -LiteralPath (Join-Path $embedded 'layout.json') -Raw | ConvertFrom-Json
+            foreach ($member in $layout.content) {
+              $installed = Get-FileHash -LiteralPath (Join-Path $target $member.path)
+              $packaged = Get-FileHash -LiteralPath (Join-Path $embedded $member.path)
+              if ($installed.Hash -ne $packaged.Hash) { throw 'Installed plugin differs from the embedded payload' }
+            }
+            $backups = @(Get-ChildItem -LiteralPath $packages -Directory -Filter 'SkyRoute-backup-*')
+            if ($backups.Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $backups[0].FullName 'previous/backup-probe.txt'))) { throw 'Previous package was not backed up' }
+            Write-Output 'Portable EXE upgraded bundled EFB to stable 0.4.6 and backed up 0.4.4'
+          } finally {
+            if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit(5000) | Out-Null }
+            $process.Dispose()
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/SkyRoute-2024-0.4.6-windows-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: [verify, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.4.6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - run: |
+          set -euo pipefail
+          exe=SkyRoute-2024-0.4.6-windows-x64.exe
+          sha256sum "$exe" > SHA256SUMS.txt
+          gh release create "$TAG" "$exe" SHA256SUMS.txt --draft --latest --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 0.4.6 for Windows and MSFS 2024" \
+            --notes 'One portable Windows EXE includes the matching MSFS 2024 Community plugin and installs or upgrades it offline. Open SkyRoute with MSFS closed; if the simulator is running, the updater waits. The old plugin is backed up outside Community. Drag a waypoint with the left button; right opens its menu and middle pans. Route diagnostics reread a delayed avionics response without sending the plan again. The missing final leg to UUDL in a live Boeing has not been confirmed fixed.'
+          id=$(gh release view "$TAG" --json databaseId,isDraft | jq -er 'select(.isDraft) | .databaseId')
+          draft=$(gh api "repos/$GH_REPO/releases/$id")
+          for f in "$exe" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$f" --arg digest "$digest" 'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' <<< "$draft"
+          done
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false -f make_latest=true |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == false and (.assets | length == 2)) | [.assets[] | [.browser_download_url,.digest]]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'
+
