@@ -13,7 +13,7 @@ const version = __SKYROUTE_EFB_VERSION__;
   const state = host[bootKey] = { phase: 'waiting' };
   let AppClass;
   let cssRequested = false;
-  let stopInbox;
+  let stopInbox,routeBridge,listeningForPage=false;
 
   function report(message, error) {
     console.error('[SkyRouteApp ' + version + '] ' + message, error);
@@ -34,6 +34,29 @@ const version = __SKYROUTE_EFB_VERSION__;
     } catch (error) {
       report('Stylesheet failed', error);
     }
+  }
+
+  function routeAvailable(){
+    return typeof host.RegisterViewListener==='function'&&typeof host.Coherent?.call==='function';
+  }
+  function sendRoute(plan,onStage){
+    if(!routeAvailable())throw Error('Маршруты MSFS ещё недоступны. Открой полёт и попробуй снова.');
+    require('../app/route.js');
+    // Both the tablet UI and the desktop inbox use one listener. Concurrent
+    // attempts are rejected by the same bridge instead of racing the EFB plan.
+    routeBridge=routeBridge||require('../app/sim.js').createBridge(host);
+    return routeBridge.send(plan,onStage);
+  }
+  function startRelay(){
+    if(!stopInbox&&typeof host.XMLHttpRequest==='function'){
+      stopInbox=require('./inbox.cjs').start(host,{
+        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute
+      });
+    }
+  }
+  function stopRelay(){
+    stopInbox?.();stopInbox=undefined;
+    routeBridge?.dispose();routeBridge=undefined;
   }
 
   function createApp(sdk, efb) {
@@ -74,7 +97,7 @@ const version = __SKYROUTE_EFB_VERSION__;
           if (!this.unmount) {
             this.unmount = require('./planner.cjs')(element, host, error => {
               this.showMapError('EFB-DRAW', error);
-            });
+            },routeAvailable()?{send:sendRoute}:undefined);
           }
         } catch (error) {
           this.showMapError('EFB-MOUNT', error);
@@ -125,14 +148,11 @@ const version = __SKYROUTE_EFB_VERSION__;
         if (typeof props.favoriteIndex === 'number') this._favoriteIndex = props.favoriteIndex;
         loadStyles(efb);
         this._isReady = true;
-        if (!stopInbox && typeof host.XMLHttpRequest === 'function') {
-          stopInbox = require('./inbox.cjs').start(host, { version, readPosition:()=>require('./position.cjs').read(host.SimVar), async send(plan) {
-            require('../app/route.js');
-            const bridge = require('../app/sim.js').createBridge(host);
-            try { return await bridge.send(plan); }
-            finally { bridge.dispose(); }
-          }});
-          host.addEventListener?.('pagehide', () => stopInbox?.(), {once:true});
+        startRelay();
+        if(!listeningForPage){
+          listeningForPage=true;
+          host.addEventListener?.('pagehide',stopRelay);
+          host.addEventListener?.('pageshow',startRelay);
         }
         try {
           if (typeof host.Coherent?.trigger === 'function') {
@@ -172,23 +192,24 @@ const version = __SKYROUTE_EFB_VERSION__;
   }
 
   function register(attempt) {
-    const efb = host.EFB_API;
-    const sdk = typeof msfssdk === 'undefined' ? host.msfssdk : msfssdk;
-    if (typeof efb?.use === 'function' && typeof sdk?.DisplayComponent === 'function' &&
-        typeof sdk.FSComponent?.createRef === 'function' && typeof sdk.Subject?.create === 'function' &&
-        Boolean(efb.bus)) {
-      try {
+    try {
+      const efb = host.EFB_API;
+      const sdk = typeof msfssdk === 'undefined' ? host.msfssdk : msfssdk;
+      // The bus getter itself can throw before the host initializes it.
+      if (typeof efb?.use === 'function' && typeof sdk?.DisplayComponent === 'function' &&
+          typeof sdk.FSComponent?.createRef === 'function' && typeof sdk.Subject?.create === 'function' &&
+          Boolean(efb.bus)) {
         AppClass = AppClass || createApp(sdk, efb);
         efb.use(AppClass);
         state.phase = 'submitted';
         checkPublished(efb, 1);
         return;
-      } catch (error) {
-        if (!/bus has not been initialized/i.test(String(error))) {
-          state.phase = 'failed';
-          report('Registration failed', error);
-          return;
-        }
+      }
+    } catch (error) {
+      if (!/bus (has not been|is not|not yet) initialized/i.test(String(error))) {
+        state.phase = 'failed';
+        report('Registration failed', error);
+        return;
       }
     }
     if (attempt === 150) {

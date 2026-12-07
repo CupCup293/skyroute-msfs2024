@@ -1,0 +1,107 @@
+name: Build and publish SkyRoute 0.4.4 Windows and MSFS
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.4.4.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run data:runways
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - run: npm run build && npm run verify:package
+      - run: node --test tests/efb.smoke.cjs
+      - run: |
+          cd dist
+          zip -qr SkyRoute-2024-0.4.4-MSFS-EFB.zip skyroute-msfs2024
+          unzip -t SkyRoute-2024-0.4.4-MSFS-EFB.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dist/SkyRoute-2024-0.4.4-MSFS-EFB.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run data:runways
+      - run: npm test
+      - name: Cache Electron Builder downloads
+        uses: actions/cache@v4
+        with:
+          path: ~\\AppData\\Local\\electron-builder\\Cache
+          key: skyroute-win-builder-electron45-nsis3
+      - run: npm run build:desktop-ui
+      - name: Package the Windows app for smoke tests
+        run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
+      - run: node --test tests/desktop.smoke.cjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: failure()
+        with:
+          name: desktop-ui-screenshots
+          path: dist/windows/ux/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - run: npm run build:win
+      - run: |
+          $p = 'dist/windows/SkyRoute-2024-0.4.4-windows-x64.exe'
+          if (!(Test-Path $p) -or (Get-Item $p).Length -lt 10000000) { throw 'Missing or invalid EXE' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/SkyRoute-2024-0.4.4-windows-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: [verify, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.4.4
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+      - run: |
+          set -euo pipefail
+          exe=SkyRoute-2024-0.4.4-windows-x64.exe
+          efb=SkyRoute-2024-0.4.4-MSFS-EFB.zip
+          sha256sum "$exe" "$efb" > SHA256SUMS.txt
+          gh release create "$TAG" "$exe" "$efb" SHA256SUMS.txt --draft --latest --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 0.4.4 for Windows and MSFS 2024" \
+            --notes 'Matching desktop and MSFS EFB releases. An in-progress route import no longer stops aircraft telemetry. The tablet retries registration while its bus starts. The tablet and desktop share one route listener; the relay reconnects when the tablet page is restored. Install both files from this release. When the aircraft requires it, verify and activate the route in the FMC; automatic EXEC/INSERT is not included.'
+          id=$(gh release view "$TAG" --json databaseId,isDraft | jq -er 'select(.isDraft) | .databaseId')
+          draft=$(gh api "repos/$GH_REPO/releases/$id")
+          for f in "$exe" "$efb" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$f" --arg digest "$digest" 'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' <<< "$draft"
+          done
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false -f make_latest=true |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == false and (.assets | length == 3)) | [.assets[] | [.browser_download_url,.digest]]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'

@@ -121,6 +121,8 @@ function setupIpc(){
   handle(channels.xplanePosition,async()=>{
     const msfs=routeChannel?.position();if(msfs)return msfs;
     const fix=await xplane.read();
+    // An MSFS fix can arrive while the X-Plane loopback request is pending.
+    const fresherMSFS=routeChannel?.position();if(fresherMSFS)return fresherMSFS;
     if(fix)return {...fix,source:'X‑Plane'};
     const ready=await routeChannel?.ready;
     return {linkStatus:ready?routeChannel.contact():'port-unavailable',pluginVersion:ready?routeChannel.pluginVersion():''};

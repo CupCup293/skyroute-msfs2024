@@ -70,9 +70,9 @@ function start({port=PORT,claimMs=8000,resultMs=45000}={}){
       try{message=JSON.parse(body);}catch(_){return reply(400);}
       if(message?.state==='position'){
         const f=message.fix;
-        if(typeof message.version==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-preview\.\d{1,3})?$/.test(message.version))pluginVersion=message.version;
-        if(f===null){lastContact=lastHeartbeat=Date.now();lastPosition=null;return reply(204);}
-        if(!Number.isFinite(f?.lat)||!Number.isFinite(f?.lon)||Math.abs(f.lat)>90||Math.abs(f.lon)>180)return reply(400);
+        if(f!==null&&(!Number.isFinite(f?.lat)||!Number.isFinite(f?.lon)||Math.abs(f.lat)>90||Math.abs(f.lon)>180))return reply(400);
+        pluginVersion=typeof message.version==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:-preview\.\d{1,3})?$/.test(message.version)?message.version:'';
+        if(f===null||(f.lat===0&&f.lon===0)){lastContact=lastHeartbeat=Date.now();lastPosition=null;return reply(204);}
         const limit=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
         lastPosition={lat:f.lat,lon:f.lon,heading:limit(f.heading,0,360),groundMps:limit(f.groundMps,0,1800),
           mslM:limit(f.mslM,-1500,100000),aglM:limit(f.aglM,-10,100000),source:'MSFS',pluginVersion};

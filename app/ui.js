@@ -857,7 +857,7 @@
         detail='Плагин'+(simPluginVersion?' '+simPluginVersion:'')+' на связи. Открой полёт и дождись загрузки самолёта.';
       }else if(simLinkStatus==='waiting-data'){
         title='MSFS · нет позиции';
-        detail='Плагин отвечает, но положение не поступает. Для координат нужен SkyRoute 0.3.1 или новее в Community.';
+        detail='Канал открыт, но плагин не передаёт координаты. Поставь плагин из этого релиза и снова открой SkyRoute на планшете.';
       }else if(simLinkStatus==='port-unavailable'){
         title='MSFS · локальный канал занят';
         detail='Закрой другие копии SkyRoute и запусти EXE снова.';
@@ -1046,8 +1046,9 @@
       if(disposed||paintFailed)return;
       const next=readAircraft();
       const last=aircraftFix;
-      if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading))return;
       aircraftFix=next;
+      if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading&&
+          last.source===next.source&&last.pluginVersion===next.pluginVersion))return;
       const button=q('[data-act=ownship]');
       if(xplaneRead)q('[data-xplane-status]').textContent=next?(next.source||'Симулятор')+': позиция получена.':'Ожидаю координаты симулятора.';
       button.disabled=!next;

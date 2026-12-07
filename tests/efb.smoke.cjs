@@ -61,9 +61,13 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
         Subject:{create:value=>({get:()=>value})},
         FSComponent:{createRef:()=>({instance:null}),buildComponent:(tag,props)=>({tag,props})}
       };
-      const apps=[];
+      const apps=[], bus={};
+      window.busReady=false;
       window.EFB_API={
-        bus:{},
+        get bus(){
+          if(!window.busReady)throw Error('EFB bus has not been initialized');
+          return bus;
+        },
         apps:()=>({getArray:()=>apps}),
         use(Type){
           const app=new Type();
@@ -75,6 +79,8 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const asset=path.resolve(__dirname,'../dist/skyroute-msfs2024/html_ui/efb_ui/efb_apps/SkyRouteApp');
     await page.addStyleTag({path:path.join(asset,'skyroute.css')});
     await page.addScriptTag({path:path.join(asset,'SkyRouteApp.js')});
+    await page.evaluate(()=>{window.busReady=true;});
+    await page.waitForFunction(()=>Boolean(window.efbInstalled));
     const result=await page.evaluate(async()=>{
       const app=await window.efbInstalled;
       if(!app?.isReady)throw Error('The launcher did not get a ready app.');
@@ -242,6 +248,17 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const narrowCanvas=await mapCanvas.boundingBox();
     assert.ok(controls.x+controls.width<=narrowCanvas.x+narrowCanvas.width+1);
 
+    // A cached tablet page can hide and later reappear without reinstalling.
+    await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    const stoppedAt=await page.evaluate(()=>window.testTelemetry.length);
+    await page.waitForTimeout(1700);
+    assert.equal(await page.evaluate(()=>window.testTelemetry.length),stoppedAt);
+    await page.evaluate(()=>{
+      window.testLatitude=53.375;
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    await page.waitForFunction(count=>window.testTelemetry.length>count&&
+      window.testTelemetry[window.testTelemetry.length-1].fix?.lat===53.375,stoppedAt);
     assert.deepEqual(errors,[]);
     await page.evaluate(async()=>{
       window.tabletView.destroy();

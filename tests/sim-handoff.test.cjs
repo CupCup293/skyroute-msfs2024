@@ -55,3 +55,49 @@ test('unclaimed routes expire rather than being sent later',async()=>{
     assert.equal((await request(channel)('GET')).status,204);
   }finally{channel.close();}
 });
+
+test('telemetry continues throughout a pending route import and validates version and position',{timeout:4500},async()=>{
+  const channel=start({port:0,claimMs:2000,resultMs:3500});
+  assert.equal(await channel.ready,true);
+  const known=request(channel);
+  let stop,accept,started,claimed=false,forwarded=0,fixesWhileSending=0;
+  let telemetryDuringSend;
+  const sending=new Promise(resolve=>{started=resolve;});
+  const telemetry=new Promise(resolve=>{telemetryDuringSend=resolve;});
+  const completion=new Promise(resolve=>{accept=resolve;});
+  try{
+    assert.equal((await known('POST',{state:'position',fix:null,version:'0.4.4'})).status,204);
+    assert.equal(channel.contact(),'waiting-flight');
+    assert.equal(channel.pluginVersion(),'0.4.4');
+    assert.equal((await known('POST',{state:'position',fix:{lat:91,lon:20},version:'9.0.0'})).status,400);
+    assert.equal(channel.pluginVersion(),'0.4.4');
+    await known('POST',{state:'position',fix:{lat:0,lon:0}});
+    assert.equal(channel.position(),null);
+    assert.equal(channel.pluginVersion(),'');
+    let n=0;
+    stop=inbox.start({setTimeout,clearTimeout,RegisterViewListener(){},Coherent:{call(){}}},{
+      request:async(method,body)=>{
+        const reply=await known(method,body);
+        if(claimed&&body?.state==='position'&&reply.status===204&&++fixesWhileSending===3)telemetryDuringSend();
+        return reply;
+      },
+      interval:25,version:'0.4.4',readPosition:()=>({lat:52+ ++n/1000,lon:21,heading:34}),
+      async send(received){
+        claimed=true;forwarded++;
+        assert.equal(received.to.code,'EPKK');
+        assert.equal(received.arrivalRunway,'25');
+        started();
+        await completion;
+        return {state:'avionics-returned'};
+      }
+    });
+    const result=channel.send({...plan,arrivalRunway:'25'});
+    await sending;
+    await telemetry;
+    assert.equal(forwarded,1);
+    assert.equal(channel.position().pluginVersion,'0.4.4');
+    assert.ok(channel.position().lat>52.002);
+    accept();
+    assert.equal((await result).state,'avionics-returned');
+  } finally {accept();stop?.();channel.close();}
+});
