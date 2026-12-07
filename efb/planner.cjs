@@ -1,6 +1,7 @@
 'use strict';
 
 require('../data/world.js');
+require('../data/runways.js');
 require('../data/map-geography.js');
 require('../app/route.js');
 require('../app/pln.js');

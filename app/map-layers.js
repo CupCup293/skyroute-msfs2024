@@ -6,13 +6,14 @@
     airportNames:true,
     grid:true,
     borders:true,
-    countryNames:true
+    countryNames:true,
+    runways:true
   });
   const modes=['auto','large','off'];
   function normalize(value){
     const layers={...defaults};
     if(modes.includes(value?.airports))layers.airports=value.airports;
-    for(const k of ['airportNames','grid','borders','countryNames']){
+    for(const k of ['airportNames','grid','borders','countryNames','runways']){
       if(typeof value?.[k]==='boolean')layers[k]=value[k];
     }
     return layers;

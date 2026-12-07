@@ -162,6 +162,29 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(await page.locator('tbody tr').count(),beforeCount);
     await mapCanvas.press('Escape');
     assert.equal(await inspect.getAttribute('aria-pressed'),'false');
+    await page.getByRole('button',{name:'Показать детали EPWA'}).click();
+    await page.getByRole('button',{name:'На карте',exact:true}).click();
+    const center=await mapCanvas.boundingBox();
+    await mapCanvas.click({button:'right',position:{x:center.width/2,y:center.height/2}});
+    assert.match(await page.locator('[data-map-menu-title]').textContent(),/EPWA/);
+    await page.getByRole('button',{name:'Показать ВПП',exact:true}).click();
+    await page.waitForFunction(()=>Number(document.querySelector('canvas').dataset.visibleRunways)>=2);
+    const beforePan=await page.locator('tbody tr').count();
+    const where=await mapCanvas.boundingBox();
+    await page.mouse.move(where.x+where.width/2,where.y+where.height/2);
+    await page.mouse.down({button:'middle'});
+    await page.mouse.move(where.x+where.width/2+85,where.y+where.height/2+20,{steps:5});
+    await page.mouse.up({button:'middle'});
+    assert.equal(await page.locator('tbody tr').count(),beforePan);
+    const panCenter=await mapCanvas.evaluate(()=>JSON.parse(localStorage.getItem('skyroute.route.v1')).view);
+    assert.ok(Math.abs(panCenter.lon-20.967)>0.03);
+    await page.getByRole('button',{name:'Действия на карте',exact:true}).click();
+    await page.getByRole('button',{name:'Добавить точку',exact:true}).click();
+    assert.equal(await page.locator('tbody tr').count(),beforePan+1);
+    await undo.click();
+    assert.equal(await page.locator('tbody tr').count(),beforePan);
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+
     // Saving a PLN records a file event; this catches DOM helpers being
     // accidentally invoked on the non-DOM diagnostics journal.
     const save=page.waitForEvent('download');

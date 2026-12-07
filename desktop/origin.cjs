@@ -11,6 +11,7 @@ const assets=new Map([
   ['/index.html','text/html; charset=utf-8'],
   ['/app/style.css','text/css; charset=utf-8'],
   ['/data/world.js','application/javascript; charset=utf-8'],
+  ['/data/runways.js','application/javascript; charset=utf-8'],
   ['/data/map-geography.js','application/javascript; charset=utf-8']
 ]);
 

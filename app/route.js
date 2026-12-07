@@ -94,7 +94,7 @@
   const validAltitude = value => Number.isInteger(value) && value >= 100 && value <= 60000;
   function normalizeView(view) {
     return location(view) && Number.isFinite(view.zoom) ?
-      {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,120)} : {...DEFAULT_VIEW};
+      {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,720)} : {...DEFAULT_VIEW};
   }
   function cleanPoints(points) {
     return Array.isArray(points) ? points.slice(0,MAX_WAYPOINTS).filter(location)

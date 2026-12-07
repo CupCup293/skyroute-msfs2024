@@ -1,10 +1,11 @@
 {
   "name": "skyroute-msfs2024",
-  "version": "0.3.0-preview.4",
+  "version": "0.3.0-preview.5",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "build": "node tools/build.cjs",
+    "data:runways": "node tools/prepare-runways.cjs",
     "preview": "node tools/preview.cjs",
     "test:ui": "npm run preview && node --test tests/browser.smoke.cjs",
     "verify:package": "node tools/verify-package.cjs",

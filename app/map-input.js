@@ -4,7 +4,7 @@
   const TOUCH_TOLERANCE=9;
   const MIN_PINCH_DISTANCE=12;
   const MIN_ZOOM=1;
-  const MAX_ZOOM=120;
+  const MAX_ZOOM=720;
   const MAX_PAN_LAT=88;
 
   function clamp(n,min,max){
@@ -123,12 +123,14 @@
     }
 
     subscribe('pointerdown',event=>{
-      if(disposed||event.button!==0||pointers.has(event.pointerId))return;
+      const middle=event.button===1&&event.pointerType==='mouse';
+      if(disposed||(!middle&&event.button!==0)||pointers.has(event.pointerId))return;
       if(pointers.size>=2)return;
       if(pointers.size&&(event.pointerType!=='touch'||
         Array.from(pointers.values()).some(p=>p.type!=='touch')))return;
       const p=point(event);
       if(!sensible(p))return;
+      if(middle)event.preventDefault();
       if(!pointers.size){
         wheelActive=false;
         changed=false;
@@ -140,7 +142,7 @@
       pointers.set(p.id,p);
       setCapture(p.id);
       if(pointers.size===2)startPinch();
-      else startDrag(p.id,p,true);
+      else startDrag(p.id,p,!middle);
     });
 
     subscribe('pointermove',event=>{
