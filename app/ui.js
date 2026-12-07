@@ -223,7 +223,8 @@
             <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
             <p class="sky-kicker" data-airport-meta></p>
             <canvas class="sky-airport-diagram" aria-label="Схема взлётно-посадочных полос"></canvas>
-            <p class="sky-kicker">ВПП из офлайн-базы OurAirports. Сцена MSFS может отличаться.</p>
+            <p class="sky-kicker" data-airport-source></p>
+            <dl class="sky-airport-runway-list" data-airport-runway-list hidden></dl>
             <div class="sky-actions sky-airport-card-actions">
               <button data-act="airport-card-center">Приблизить аэропорт</button>
               <button data-act="airport-card-from">Вылет</button>
@@ -319,7 +320,7 @@
     let airportCard=null,browsedAirport=null,returnFromAirport=null;
     const liveRunways=new Map();
     const runwayLookup=typeof nativeBridge?.msfsRunways==='function'&&nativeMode;
-    let runwayRequest=false,runwaySession='',runwayEpoch=0;
+    let runwayRequest=null,runwaySession='',runwayEpoch=0,runwayListKey='';
     const stripsFor=code=>liveRunways.get(code)?.strips??root.SkyRunways?.[code]??[];
     async function updateRunwayLayer(){
       if(!runwayLookup||disposed)return;
@@ -350,7 +351,8 @@
       const code=Array.from(candidates).find(key=>key&&(liveRunways.get(key)?.next||0)<=now);
       if(!code)return;
       const epoch=runwayEpoch;
-      runwayRequest=true;
+      runwayRequest=code;
+      if(airportCard?.code===code)drawAirportCard();
       try{
         const reply=await nativeBridge.msfsRunways(code);
         if(disposed||epoch!==runwayEpoch)return;
@@ -367,7 +369,10 @@
         }
       }catch(_){
         if(!disposed&&epoch===runwayEpoch&&!liveRunways.has(code))liveRunways.set(code,{next:Date.now()+20000});
-      }finally{runwayRequest=false;}
+      }finally{
+        runwayRequest=null;
+        if(!disposed&&airportCard?.code===code)drawAirportCard();
+      }
     }
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
       shell:el,storage,onChange(){drawAirportCard();render();schedule();}
@@ -385,6 +390,28 @@
       q('[data-airport-meta]').textContent=fromMSFS
         ?'MSFS: '+(runways.length?'ВПП на схеме: '+runways.length:'нет ВПП в данных симулятора.')
         :runways.length?'Офлайн-схема · ВПП: '+runways.length:'Нет координат ВПП в офлайн-базе.';
+      const source=q('[data-airport-source]');
+      if(fromMSFS)source.textContent='Геометрия из MSFS. Текстуры и рулёжки не копируются.';
+      else if(runwayRequest===airportCard.code)source.textContent='Запрашиваю ВПП у MSFS. Пока показаны офлайн-данные, если они есть.';
+      else if(runwaySession&&liveRunways.has(airportCard.code))source.textContent='MSFS не вернул геометрию. Офлайн-схема может отличаться от сцены.';
+      else source.textContent='Источник: офлайн-база OurAirports. Сцена MSFS может отличаться.';
+      const list=q('[data-airport-runway-list]');
+      list.hidden=!runways.length;
+      const key=airportCard.code+':'+JSON.stringify(runways);
+      if(key!==runwayListKey){
+        runwayListKey=key;
+        domReset(list,...runways.map((strip,index)=>{
+          const item=document.createElement('div'), label=document.createElement('dt'), dimensions=document.createElement('dd');
+          label.textContent=[strip[4],strip[5]].filter(Boolean).join(' / ')||'Полоса '+(index+1);
+          const parts=[];
+          if(strip[8]>0)parts.push(Math.round(strip[8])+' × '+(strip[6]>0?Math.round(strip[6]):'—')+' м');
+          const closed=[strip[14]===1&&strip[4],strip[15]===1&&strip[5]].filter(Boolean);
+          if(closed.length)parts.push('Закрыта: '+closed.join(', '));
+          dimensions.textContent=parts.join(' · ')||'Размеры не указаны';
+          domAppend(item,label,dimensions);
+          return item;
+        }));
+      }
       const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
       if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:mapTheme()});
     }

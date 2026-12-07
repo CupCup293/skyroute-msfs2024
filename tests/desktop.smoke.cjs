@@ -296,7 +296,10 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({id:job.id,state})})).status,204);
     }
     await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
-    assert.match(await page.locator('[data-send-state]').textContent(),/FMC не подтверждён/);
+    // The fixture intentionally behaves like an old relay and supplies no
+    // route readback. A broadcast must not imply either FMC import or activation.
+    assert.match(await page.locator('[data-send-state]').textContent(),/Плагин не передал данные для сверки/);
+    await page.getByText('От плагина нет данных для сверки',{exact:true}).waitFor();
     assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',version:'0.4.0',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
