@@ -106,7 +106,7 @@ test('bad draft or blocked storage cannot crash planning',()=>{
   assert.equal(state.plan.alt,6500);
   assert.equal(state.plan.rules,'VFR');
   assert.deepEqual(state.plan.via,[{lat:0,lon:-180}]);
-  assert.deepEqual(state.view,{lat:88,lon:-180,zoom:120});
+  assert.deepEqual(state.view,{lat:88,lon:-180,zoom:720});
 });
 test('relocating airports for a return leg reverses points without mutating outgoing plan',()=>{
   const p={...plan,via:[...plan.via,{lat:51,lon:21}]};

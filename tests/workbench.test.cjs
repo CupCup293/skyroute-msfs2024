@@ -21,7 +21,8 @@ test('map pan follows longitude wrap and pinch zoom stays finite and bounded',()
   assert.deepEqual(M.panView({lat:87,lon:-179,zoom:1},{x:40,y:100},1000,R.wrapLon),
     {lat:88,lon:166.60000000000002,zoom:1});
   assert.equal(M.pinchZoom(20,40,80),40);
-  assert.equal(M.pinchZoom(75,40,80),120);
+  assert.equal(M.pinchZoom(75,40,80),150);
+  assert.equal(M.pinchZoom(400,40,80),720);
   assert.equal(M.pinchZoom(3,0,500),3);
   assert.equal(M.pinchZoom(3,50,5),1);
 });
