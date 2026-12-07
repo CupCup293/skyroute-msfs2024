@@ -240,7 +240,7 @@ test('desktop map keeps neutral colors and the extended zoom after restart',{tim
   } finally { await browser.close(); }
 });
 
-test('right-drag edits one point, while right click edits or deletes from the map',{timeout:30000},async()=>{
+test('left-drag moves only the waypoint, middle pans, and right click opens its edit menu',{timeout:30000},async()=>{
   const browser=await chromium.launch({
     executablePath:process.env.CHROMIUM_PATH||undefined,
     args:process.env.CHROMIUM_PATH?['--disable-dev-shm-usage']:[]
@@ -278,12 +278,25 @@ test('right-drag edits one point, while right click edits or deletes from the ma
       return {x:r.x+r.width/2+window.SkyRoute.wrapLon(point.lon-s.view.lon)*scale,
         y:r.y+r.height/2+(s.view.lat-point.lat)*scale};
     });
+    const mapBox=await canvas.boundingBox();
+    const beforePan=(await plan()).view;
+    await page.mouse.move(mapBox.x+95,mapBox.y+230);
+    await page.mouse.down({button:'left'});
+    await page.mouse.move(mapBox.x+145,mapBox.y+260,{steps:5});
+    await page.mouse.up({button:'left'});
+    assert.deepEqual((await plan()).view,beforePan,'left drag on empty map must not pan');
+    await page.mouse.move(mapBox.x+95,mapBox.y+230);
+    await page.mouse.down({button:'middle'});
+    await page.mouse.move(mapBox.x+145,mapBox.y+260,{steps:5});
+    await page.mouse.up({button:'middle'});
+    assert.notEqual((await plan()).view.lon,beforePan.lon,'middle drag still pans');
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
     let pos=await locate();
     await page.mouse.move(pos.x,pos.y);
-    await page.mouse.down({button:'right'});
+    await page.mouse.down({button:'left'});
     await page.mouse.move(pos.x+25,pos.y-22,{steps:5});
     assert.equal((await plan()).via[0].lat,51.7,'drag preview must not save');
-    await page.mouse.up({button:'right'});
+    await page.mouse.up({button:'left'});
     assert.notEqual((await plan()).via[0].lat,51.7);
     assert.equal((await plan()).via[0].name,firstName);
     await page.reload();
@@ -291,6 +304,7 @@ test('right-drag edits one point, while right click edits or deletes from the ma
     assert.equal((await plan()).via[0].name,firstName);
     pos=await locate();
     await page.mouse.click(pos.x,pos.y,{button:'right'});
+    assert.equal((await plan()).via[0].name,firstName,'right click does not move the waypoint');
     await page.getByRole('button',{name:'Изменить координаты',exact:true}).click();
     await page.locator('[data-coord=lat]').fill('51.69');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
