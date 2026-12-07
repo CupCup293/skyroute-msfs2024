@@ -45,6 +45,7 @@ const version = __SKYROUTE_EFB_VERSION__;
       render() {
         return sdk.FSComponent.buildComponent('div', {
           ref: this.mountPoint,
+          class: 'sky-efb-root',
           style: 'height:100%;width:100%;overflow:auto;background:#101112;color:#e1e4e6'
         });
       }

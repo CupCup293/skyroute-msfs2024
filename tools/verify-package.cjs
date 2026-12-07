@@ -21,9 +21,16 @@ for(const item of layout){
   assert.equal(bytes,item.size,item.path);
   total+=bytes;
 }
-for(const name of ['SkyRouteApp.js','skyroute.css','icon.svg','notices.txt'])
+for(const name of ['SkyRouteApp.js','skyroute.css','icon.svg','notices.txt','OFL-Noto-Sans.txt'])
   assert.ok(paths.has(contentRoot+name),name);
 assert.equal(total,Number(manifest.total_package_size));
+const fontAssets=Array.from(read(contentRoot+'skyroute.css').matchAll(/data:font\/ttf;base64,([A-Za-z0-9+/=]+)"/g));
+assert.equal(fontAssets.length,2,'expected two locally embedded font faces');
+for(const [i,name] of ['NotoSans-Regular.ttf','NotoSans-Bold.ttf'].entries()){
+  const data=Buffer.from(fontAssets[i][1],'base64');
+  assert.equal(data.readUInt32BE(0),0x00010000,'TrueType signature');
+  assert.deepEqual(data,fs.readFileSync(path.join(__dirname,'../efb/fonts',name)));
+}
 new Script(read(contentRoot+'SkyRouteApp.js'),{filename:'SkyRouteApp.js'});
 console.log('Verified Community manifest, layout inventory, byte counts and JavaScript syntax');
 

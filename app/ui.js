@@ -7,7 +7,7 @@
   function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
   function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
   function domRemove(node){if(node.parentNode)node.parentNode.removeChild(node);}
-  function mount(el, {world, bridge, readAircraft, onMapError} = {}) {
+  function mount(el, {world, bridge, readAircraft, onMapError, labelFont = '"Segoe UI", Tahoma, sans-serif'} = {}) {
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
@@ -80,8 +80,8 @@
           <div class="sky-toolbar">
             <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
             <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
-            <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)">⌂</button>
-            <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled>✈</button>
+            <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
+            <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
             <details class="sky-map-layers" data-map-layers>
               <summary aria-label="Слои карты">Слои карты</summary>
               <div class="sky-layer-controls">
@@ -556,10 +556,10 @@
         return {p,x,y,label:p.code || 'WP'+String(plan.via.indexOf(p)+1).padStart(2,'0')};
       });
       const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
-      ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
+      ctx.font='600 11px '+labelFont;
       for(const {x,y,label} of nodeLabels) labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
       if(layers.countryNames){
-        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h);
+        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont);
       }
       const cell = view.zoom < 6 ? 26 : view.zoom < 16 ? 15 : 10, occupied = new Set();
       const threshold=L.airportThreshold(layers,view.zoom);
@@ -574,7 +574,7 @@
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
         ctx.strokeStyle = a.priority===3 ? '#8bb6ce' : '#688692'; ctx.stroke();
         if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
-          ctx.font='10px "Segoe UI", Tahoma, sans-serif';
+          ctx.font='10px '+labelFont;
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
             labels.push(box);
@@ -596,7 +596,7 @@
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
       ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
-      ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
+      ctx.font='600 11px '+labelFont;
       for(const {p,x,y,label} of nodeLabels) {
         if(p===selectedPoint){
           ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);
@@ -1090,6 +1090,9 @@
         }
       });
       nativeFiles.activate();
+    }
+    if(labelFont.startsWith('"SkyRoute Noto Sans"')&&typeof el.ownerDocument?.fonts?.load==='function'){
+      el.ownerDocument.fonts.load('600 11px '+labelFont,'Аэропорт').then(schedule,()=>{});
     }
     if(typeof readAircraft==='function'){
       q('[data-act=ownship]').hidden=false;

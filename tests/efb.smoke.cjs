@@ -64,6 +64,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       const view=new node.tag(node.props);
       const element=view.render();
       const mount=document.createElement(element.tag);
+      mount.className=element.props.class;
       element.props.ref.instance=mount;
       document.querySelector('#tablet').appendChild(mount);
       try {
@@ -89,6 +90,17 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.deepEqual(result,['SkyRouteApp',version,'undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet canvas').waitFor({state:'visible'});
+    const fontState=await page.evaluate(async()=>{
+      const button=document.querySelector('[data-act=ownship]');
+      const faces=await Promise.all([
+        document.fonts.load('400 13px "SkyRoute Noto Sans"','Маршрут'),
+        document.fonts.load('600 13px "SkyRoute Noto Sans"','Самолёт')
+      ]);
+      return {loaded:faces.map(group=>group.map(face=>face.status)),style:getComputedStyle(button).fontFamily,icon:!!button.querySelector('svg')};
+    });
+    assert.deepEqual(fontState.loaded,[['loaded'],['loaded']]);
+    assert.match(fontState.style,/SkyRoute Noto Sans/);
+    assert.equal(fontState.icon,true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.getByText('План готов',{exact:true}).isVisible(),true);
     const marker=page.getByRole('button',{name:'Показать мой самолёт'});
@@ -107,6 +119,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       const app=await window.efbInstalled;
       const node=app.render(), view=new node.tag(node.props), element=view.render();
       const mount=document.createElement(element.tag);
+      mount.className=element.props.class;
       element.props.ref.instance=mount;
       document.querySelector('#tablet').append(mount);
       HTMLCanvasElement.prototype.getContext=()=>null;

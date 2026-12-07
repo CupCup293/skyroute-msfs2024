@@ -1,0 +1,22 @@
+/* EFB only; the Community build embeds both fonts into this stylesheet. */
+@font-face {
+  font-family: "SkyRoute Noto Sans";
+  font-style: normal;
+  font-weight: 400;
+  src: url("data:font/ttf;base64,__SKYROUTE_REGULAR__") format("truetype");
+}
+@font-face {
+  font-family: "SkyRoute Noto Sans";
+  font-style: normal;
+  font-weight: 600;
+  src: url("data:font/ttf;base64,__SKYROUTE_BOLD__") format("truetype");
+}
+.sky-efb-root, .sky-efb-root .sky-shell,
+.sky-efb-root .sky-input input, .sky-efb-root .sky-editor input,
+.sky-efb-root .sky-fuel-results output, .sky-efb-root .sky-legs td:nth-child(2) {
+  font-family: "SkyRoute Noto Sans", sans-serif;
+}
+.sky-efb-root .sky-map-toolbar svg, .sky-efb-root [data-act="map-fit"] svg,
+.sky-efb-root [data-act="ownship"] svg {
+  display: block; width: 14px; height: 14px; margin: auto;
+}

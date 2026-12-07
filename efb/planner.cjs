@@ -37,6 +37,7 @@ module.exports = function mountPlanner(element, host, onMapError) {
     typeof host.AbortController === 'function';
   return host.SkyUI.mount(element, {
     world: host.SkyWorld,
+    labelFont: '"SkyRoute Noto Sans", sans-serif',
     readAircraft: () => readAircraft(host.SimVar),
     onMapError,
     bridge: canSend ? host.SkySim.createBridge(host) : undefined

@@ -136,11 +136,11 @@
     }
     return {draw};
   }
-  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h){
+  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h,labelFont='"Segoe UI", Tahoma, sans-serif'){
     if(!Array.isArray(entries)||zoom<5||zoom>55)return;
     const minRank=zoom>=17?10:4;
     ctx.save();
-    ctx.font='600 11px "Segoe UI", Tahoma, sans-serif';
+    ctx.font='600 11px '+labelFont;
     ctx.fillStyle='#95a7b3';
     ctx.textAlign='center';
     ctx.textBaseline='middle';
