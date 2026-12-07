@@ -34,17 +34,17 @@
     const active=new Map();
     const records=[];
     function append(channel,phase,detail){
-      if(!Object.hasOwn(channelTitle,channel)||!Object.hasOwn(phases,phase))return;
+      if(!Object.prototype.hasOwnProperty.call(channelTitle,channel)||!Object.prototype.hasOwnProperty.call(phases,phase))return;
       records.unshift({
         channel,
         phase,
-        detail:Object.hasOwn(baseEntries,detail)?detail:null,
+        detail:Object.prototype.hasOwnProperty.call(baseEntries,detail)?detail:null,
         at:clock()
       });
       if(records.length>maxEntries)records.length=maxEntries;
     }
     function begin(channel){
-      if(!Object.hasOwn(channelTitle,channel))return null;
+      if(!Object.prototype.hasOwnProperty.call(channelTitle,channel))return null;
       const key=++sequence;
       active.set(channel,key);
       append(channel,'busy');

@@ -4,6 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright');
+const version=require('../package.json').version;
 
 test('packaged EFB app opens the planner without legacy gauge globals',async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
@@ -25,6 +26,9 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       }
       drop(Array.prototype,'flat');
       drop(Object,'fromEntries');
+      drop(Object,'hasOwn');
+      drop(window,'queueMicrotask');
+
       drop(NodeList.prototype,Symbol.iterator);
       window.restoreLegacy=()=>saved.forEach(([p,k,d])=>Object.defineProperty(p,k,d));
       window.testLatitude=52.1657;
@@ -62,11 +66,27 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
       const mount=document.createElement(element.tag);
       element.props.ref.instance=mount;
       document.querySelector('#tablet').appendChild(mount);
-      try { view.onAfterRender(); } finally { window.restoreLegacy(); }
+      try {
+        if(typeof Object.hasOwn!=='undefined') throw Error('Legacy test must remove Object.hasOwn');
+        if(window.SkyFuel) throw Error('Planner assets loaded before the view opened');
+        view.onAfterRender();
+        if(!mount.querySelector('canvas')) throw Error(mount.textContent);
+        const loadProfile=(id)=>window.SkyFuel.load({getItem:()=>JSON.stringify({version:1,id})});
+        if(loadProfile('jet').profile!=='jet' || loadProfile('constructor').profile!=='piston')
+          throw Error('Profile lookup did not preserve own-property semantics');
+        const search=mount.querySelector('input[role=combobox]');
+        if(!search)throw Error('Airport search did not mount');
+        search.value='KJFK';
+        search.dispatchEvent(new Event('input',{bubbles:true}));
+        if(search.getAttribute('aria-expanded')!=='true')throw Error('Search did not open');
+        search.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));
+        await Promise.resolve();
+        if(search.getAttribute('aria-expanded')!=='false')throw Error('Search did not close on blur');
+      } finally { window.restoreLegacy(); }
       window.tabletView=view;
       return [app.internalName,app.getVersion(),typeof window.RegisterViewListener];
     });
-    assert.deepEqual(result,['SkyRouteApp','0.2.7','undefined']);
+    assert.deepEqual(result,['SkyRouteApp',version,'undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet canvas').waitFor({state:'visible'});
     await page.getByRole('button',{name:'Пример',exact:true}).click();

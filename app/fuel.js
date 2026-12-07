@@ -21,11 +21,11 @@
     return !!b && Number.isFinite(value) && value>=b[0] && value<=b[1] &&
       (key!=='count'||Number.isInteger(value));
   }
-  function preset(id) { return {...(Object.hasOwn(presets,id)?presets[id]:presets.piston)}; }
+  function preset(id) { return {...(Object.prototype.hasOwnProperty.call(presets,id)?presets[id]:presets.piston)}; }
   function load(storage) {
     let v;
     try{v=JSON.parse(storage?.getItem(KEY)||'null');}catch(_){}
-    const profile=v?.version===1 && Object.hasOwn(presets,v.id) ? v.id : 'piston';
+    const profile=v?.version===1 && Object.prototype.hasOwnProperty.call(presets,v.id) ? v.id : 'piston';
     const settings=preset(profile);
     for(const k of Object.keys(settings)) if(validField(k,v?.settings?.[k])) settings[k]=v.settings[k];
     const selectedId=v?.version===1&&/^s[1-9]\d{0,14}$/.test(v.selectedId||'')?v.selectedId:undefined;

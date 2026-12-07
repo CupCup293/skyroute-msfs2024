@@ -1,0 +1,56 @@
+name: Build and publish SkyRoute 0.2.8 EFB
+on:
+  push:
+    branches: ['release/0.2.8-efb']
+    paths: ['.github/workflows/release-0.2.8-efb.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: v0.2.8
+      EFB: SkyRoute-2024-0.2.8-MSFS-EFB.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm test && npm run build && npm run verify:package
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node --test tests/efb.smoke.cjs
+      - name: Verify the release archive
+        run: |
+          set -euo pipefail
+          (cd dist && zip -qr "../$EFB" skyroute-msfs2024)
+          unzip -t "$EFB"
+          unzip -p "$EFB" skyroute-msfs2024/manifest.json | jq -e --arg version "${TAG#v}" '.package_version == $version'
+          sha256sum "$EFB" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload, validate and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "$EFB" SHA256SUMS.txt --draft --latest=false --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 0.2.8 for MSFS 2024 EFB" \
+            --notes $'Fixes the EFB map startup crash on simulator webviews without Object.hasOwn. Also removes the dependency on queueMicrotask in airport search. Verified with the packaged app in a simulated EFB host. Replace the old Community package; no Windows EXE update.'
+          release=$(gh release view "$TAG" --json databaseId,isDraft,tagName)
+          id=$(jq -er --arg tag "$TAG" 'select(.isDraft and .tagName == $tag) | .databaseId' <<< "$release")
+          digest="sha256:$(cut -d' ' -f1 SHA256SUMS.txt)"
+          gh api "repos/$GH_REPO/releases/$id" | jq -e --arg name "$EFB" --arg digest "$digest" \
+            '.draft and any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest) and any(.assets[]; .name == "SHA256SUMS.txt" and .state == "uploaded")'
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false -f make_latest=false |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -e --arg name "$EFB" --arg digest "$digest" \
+            'select(.draft == false and .prerelease == false) | .assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest) | [.browser_download_url,.digest]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'

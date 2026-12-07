@@ -166,7 +166,8 @@
     });
     subscribe(field,'focusout',event=>{
       if(field.contains(event.relatedTarget))return;
-      queueMicrotask(()=>{
+      // Promise jobs also run after the browser finishes moving focus.
+      Promise.resolve().then(()=>{
         if(!disposed&&!field.contains(doc.activeElement))close(true);
       });
     });

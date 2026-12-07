@@ -36,7 +36,7 @@
     }
 
     function validFile(reply){
-      return reply?.status==='ok'&&Object.hasOwn(displayName,reply.kind)&&
+      return reply?.status==='ok'&&Object.prototype.hasOwnProperty.call(displayName,reply.kind)&&
         typeof reply.text==='string'&&typeof reply.name==='string';
     }
 
@@ -47,7 +47,7 @@
     }
 
     async function open(kind){
-      if(disposed||busy||!Object.hasOwn(displayName,kind))return false;
+      if(disposed||busy||!Object.prototype.hasOwnProperty.call(displayName,kind))return false;
       setBusy(true,kind);
       try{
         const reply=await bridge.open(kind);
@@ -65,7 +65,7 @@
     }
 
     async function save(kind,text,name){
-      if(disposed||busy||!Object.hasOwn(displayName,kind))return false;
+      if(disposed||busy||!Object.prototype.hasOwnProperty.call(displayName,kind))return false;
       setBusy(true,kind);
       try{
         const reply=await bridge.save({kind,text,name});
@@ -115,7 +115,7 @@
           void drain();
           return;
         }
-        if(Object.hasOwn(buttonFor,name)){
+        if(Object.prototype.hasOwnProperty.call(buttonFor,name)){
           // Use the ordinary interface actions, so buttons and menu agree.
           callbacks.openAction(buttonFor[name]);
         }else if(name==='save-plan'){
