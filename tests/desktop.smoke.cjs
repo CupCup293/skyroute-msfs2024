@@ -46,6 +46,22 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.getByRole('button',{name:'Сбросить замер'}).click();
     assert.equal(await page.locator('[data-ruler-result]').textContent(),'');
     await ruler.click();
+    const runwayRow=page.locator('tbody tr').nth(1);
+    const oldCoords=await runwayRow.locator('td').nth(1).textContent();
+    await page.getByRole('button',{name:'Показать детали WP01'}).click();
+    await page.getByRole('button',{name:'На карте',exact:true}).click();
+    const inspect=page.getByRole('button',{name:'Осмотреть точки маршрута'});
+    await inspect.click();
+    const box=await mapCanvas.boundingBox();
+    await mapCanvas.click({position:{x:Math.floor(box.width/2),y:Math.floor(box.height/2)}});
+    assert.match(await page.locator('[data-point-message]').textContent(),/WP01/);
+    await page.getByRole('button',{name:'Переместить',exact:true}).click();
+    await mapCanvas.click({position:{x:Math.floor(box.width/2)+45,y:Math.floor(box.height/2)-25}});
+    assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
+    assert.equal(await page.locator('tbody tr').count(),beforeCount);
+    await mapCanvas.press('Escape');
+    assert.equal(await inspect.getAttribute('aria-pressed'),'false');
+
     await application.evaluate(({dialog},p)=>{
       dialog.showSaveDialog=async()=>({canceled:false,filePath:p});
     },savePath);

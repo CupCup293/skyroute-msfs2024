@@ -121,6 +121,21 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.match(await page.locator('[data-ruler-result]').textContent(),/NM/);
     await mapCanvas.press('Escape');
     assert.equal(await ruler.getAttribute('aria-pressed'),'false');
+    const runwayRow=page.locator('tbody tr').nth(1);
+    const oldCoords=await runwayRow.locator('td').nth(1).textContent();
+    await page.getByRole('button',{name:'Показать детали WP01'}).click();
+    await page.getByRole('button',{name:'На карте',exact:true}).click();
+    const inspect=page.getByRole('button',{name:'Осмотреть точки маршрута'});
+    await inspect.click();
+    const box=await mapCanvas.boundingBox();
+    await mapCanvas.click({position:{x:Math.floor(box.width/2),y:Math.floor(box.height/2)}});
+    assert.match(await page.locator('[data-point-message]').textContent(),/WP01/);
+    await page.getByRole('button',{name:'Переместить',exact:true}).click();
+    await mapCanvas.click({position:{x:Math.floor(box.width/2)+45,y:Math.floor(box.height/2)-25}});
+    assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
+    assert.equal(await page.locator('tbody tr').count(),beforeCount);
+    await mapCanvas.press('Escape');
+    assert.equal(await inspect.getAttribute('aria-pressed'),'false');
     // Saving a PLN records a file event; this catches DOM helpers being
     // accidentally invoked on the non-DOM diagnostics journal.
     const save=page.waitForEvent('download');
@@ -144,6 +159,13 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.equal(await follow.getAttribute('aria-pressed'),'false');
     await page.evaluate(()=>{window.testLatitude=Infinity;});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]').disabled);
+    await page.setViewportSize({width:380,height:680});
+    const tabs=await page.locator('.sky-workbench-tab').evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect();return [box.top,box.height];}));
+    assert.equal(tabs.length,4);
+    assert.ok(tabs.every(([top,height])=>Math.abs(top-tabs[0][0])<1&&height<=40));
+    const controls=await page.locator('.sky-map-tools').boundingBox();
+    const narrowCanvas=await mapCanvas.boundingBox();
+    assert.ok(controls.x+controls.width<=narrowCanvas.x+narrowCanvas.width+1);
     assert.deepEqual(errors,[]);
     await page.evaluate(async()=>{
       window.tabletView.destroy();

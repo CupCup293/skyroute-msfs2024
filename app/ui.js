@@ -60,6 +60,7 @@
     let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false;
+    let inspecting=false, movingPoint=null;
     const airportSearches=new Map();
     let trackCache;
     const reducedMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -80,12 +81,7 @@
       <div class="sky-work">
         <section class="sky-map" aria-label="Карта планирования">
           <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
-          <div class="sky-ruler" data-ruler-panel hidden>
-            <span data-ruler-instruction>Выбери начало на карте</span>
-            <span data-ruler-preview aria-hidden="true"></span>
-            <output data-ruler-result role="status" aria-live="polite"></output>
-            <button data-act="ruler-clear" aria-label="Сбросить замер" disabled>Сбросить</button>
-          </div>
+          <div class="sky-map-tools">
           <div class="sky-toolbar">
             <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
             <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
@@ -93,6 +89,7 @@
             <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
             <button data-act="follow-plane" aria-label="Следить за самолётом" aria-pressed="false" hidden disabled>Слежение</button>
             <button data-act="ruler" aria-label="Измерить расстояние" aria-pressed="false" title="Измерить расстояние">Линейка</button>
+            <button data-act="inspect-map" aria-label="Осмотреть точки маршрута" aria-pressed="false" title="Осмотреть точки маршрута">Точки</button>
             <details class="sky-map-layers" data-map-layers>
               <summary aria-label="Слои карты">Слои карты</summary>
               <div class="sky-layer-controls">
@@ -113,6 +110,18 @@
                 </div>
               </div>
             </details>
+          </div>
+          <div class="sky-ruler" data-ruler-panel hidden>
+            <span data-ruler-instruction>Выбери начало на карте</span>
+            <span data-ruler-preview aria-hidden="true"></span>
+            <output data-ruler-result role="status" aria-live="polite"></output>
+            <button data-act="ruler-clear" aria-label="Сбросить замер" disabled>Сбросить</button>
+          </div>
+          <div class="sky-point-tools" data-point-tools hidden>
+            <span data-point-message role="status" aria-live="polite"></span>
+            <button data-act="move-map-point" hidden>Переместить</button>
+            <button data-act="cancel-map-move" hidden>Отмена</button>
+          </div>
           </div>
           <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
           <div class="sky-map-hover" data-map-hover hidden>
@@ -422,11 +431,15 @@
       renderFuel(info.distance,info.issue);
       routeReview.render(info,fuelResult?.gs);
       const selected=info.legs.findIndex(leg=>leg.point===selectedPoint);
+      if(selected<0)selectedPoint=null;
+      if(movingPoint&&!plan.via.includes(movingPoint))movingPoint=null;
+      syncPointTools();
       if(selected>=0)routeReview.select(selected);
       else routeReview.clear();
       function selectPoint(leg){
         selectedPoint=leg.point;
         routeReview.select(leg.index);
+        syncPointTools();
         for(const row of tbody.rows){
           const current=Number(row.dataset.index)===leg.index;
           row.dataset.selected=String(current);
@@ -538,6 +551,17 @@
       if(!result)return '';
       return result.nm.toFixed(result.nm<10?2:1)+' NM · '+result.km.toFixed(1)+' км'+
         (result.bearing===null?'':' · '+String(result.bearing).padStart(3,'0')+'° ист.');
+    }
+    function syncPointTools(){
+      const panel=q('[data-point-tools]');
+      panel.hidden=!inspecting;
+      q('[data-act=inspect-map]').setAttribute('aria-pressed',String(inspecting));
+      const viaIndex=plan.via.indexOf(selectedPoint);
+      const label=selectedPoint?.code||(viaIndex>=0?'WP'+String(viaIndex+1).padStart(2,'0'):'');
+      q('[data-point-message]').textContent=movingPoint?'Выбери новое место для '+label:
+        label?'Выбрана точка '+label:'Выбери точку маршрута на карте';
+      q('[data-act=move-map-point]').hidden=viaIndex<0||Boolean(movingPoint);
+      q('[data-act=cancel-map-move]').hidden=!movingPoint;
     }
     function syncRuler(){
       const panel=q('[data-ruler-panel]');
@@ -758,17 +782,43 @@
       });
       airportSearches.set(kind,search);
     }
-    for (const b of Array.from(el.querySelectorAll('[data-mode]'))) on(b,'click',() => setMode(b.dataset.mode));
+    for (const b of Array.from(el.querySelectorAll('[data-mode]'))) on(b,'click',() => {
+      if(inspecting){inspecting=false;movingPoint=null;syncPointTools();}
+      if(rulerActive){rulerActive=false;resetRuler();}
+      setMode(b.dataset.mode);
+    });
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
     action('plus',()=>zoom(1.45));action('minus',()=>zoom(1/1.45));action('fit',fit);
     action('map-fit',fit);
     action('ruler',()=>{
-      rulerActive=!rulerActive;resetRuler();
+      rulerActive=!rulerActive;
+      if(rulerActive){inspecting=false;movingPoint=null;syncPointTools();}
+      resetRuler();
       if(rulerActive)canvas.focus({preventScroll:true});
     });
     action('ruler-clear',resetRuler);
+    action('inspect-map',()=>{
+      inspecting=!inspecting;movingPoint=null;
+      if(inspecting){rulerActive=false;resetRuler();canvas.focus({preventScroll:true});}
+      syncPointTools();
+    });
+    action('move-map-point',()=>{
+      if(!plan.via.includes(selectedPoint))return;
+      movingPoint=selectedPoint;
+      if(following)setFollowing(false);
+      canvas.focus({preventScroll:true});
+      syncPointTools();
+    });
+    action('cancel-map-move',()=>{movingPoint=null;syncPointTools();});
     action('follow-plane',()=>{if(aircraftFix)setFollowing(!following);});
     on(canvas,'keydown',event=>{
+      if(event.key==='Escape'&&inspecting){
+        event.preventDefault();
+        if(movingPoint)movingPoint=null;
+        else inspecting=false;
+        syncPointTools();
+        return;
+      }
       if(!rulerActive||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
       if(event.key==='Escape'){event.preventDefault();rulerActive=false;resetRuler();}
       if(event.key==='Enter'){event.preventDefault();addRulerPoint({lat:view.lat,lon:view.lon});}
@@ -1121,9 +1171,33 @@
       tag.hidden=!a;
       schedule();
     }
+    function inspectTap({x,y,w,h}){
+      if(movingPoint){
+        const index=plan.via.indexOf(movingPoint);
+        if(index<0){movingPoint=null;syncPointTools();return;}
+        const target=unproject(x,y,w,h);
+        try{
+          plan.via=R.placeWaypoint(plan,index,{lat:target.lat.toFixed(7),lon:target.lon.toFixed(7)});
+          selectedPoint=plan.via[index];
+          movingPoint=null;
+          status('Точка WP'+String(index+1).padStart(2,'0')+' перемещена.');
+          save();render();
+        }catch(error){status(error.message,true);}
+        return;
+      }
+      let nearest=null,best=15;
+      for(const point of elements()){
+        const [px,py]=project(point.lat,point.lon,w,h);
+        const delta=Math.hypot(x-px,y-py);
+        if(delta<best){nearest=point;best=delta;}
+      }
+      selectedPoint=nearest;
+      render();
+    }
     function mapTap(hit){
       const {x,y,w,h}=hit;
       if(rulerActive){addRulerPoint(unproject(x,y,w,h));return;}
+      if(inspecting){inspectTap(hit);return;}
       if(mode==='via'){
         try{
           const position=unproject(x,y,w,h);

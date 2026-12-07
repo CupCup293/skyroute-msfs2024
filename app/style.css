@@ -1,21 +1,21 @@
 .sky-shell {
-  --frame:#101112; --panel:#191b1d; --line:#36393c; --soft-line:#2b2e31;
-  --text:#e1e4e6; --muted:#a4a9ae; --accent:#b4cbe0; --select:#2a3845;
+  --frame:#111619; --panel:#1a2227; --line:#34434c; --soft-line:#2a373f;
+  --text:#e2eaee; --muted:#a9bac4; --accent:#a9cfdb; --select:#283b44;
   color:var(--text); background:var(--frame); color-scheme:dark;
   font:13px/1.35 "Segoe UI", Tahoma, sans-serif;
   min-height:100%; padding:0; box-sizing:border-box;
 }
-body:has(#skyroute){margin:0;background:#101112}
+body:has(#skyroute){margin:0;background:#111619}
 .sky-shell *{box-sizing:border-box}
 .sky-header,.sky-footer,.sky-toolbar,.sky-fields,.sky-actions,.sky-map-switch {
   display:flex;align-items:center;gap:6px;flex-wrap:wrap
 }
 .sky-header,.sky-footer{justify-content:space-between}
-.sky-header{min-height:40px;padding:4px 8px;border-bottom:1px solid var(--line);background:#212325}
-.sky-shell h1{font-size:13px;font-weight:600;margin:0}
+.sky-header{min-height:44px;padding:6px 12px;border-bottom:1px solid var(--line);background:#1a2227}
+.sky-shell h1{font-size:14px;font-weight:600;letter-spacing:.015em;margin:0}
 .sky-shell h1 small,.sky-kicker{color:var(--muted);font-size:11px;font-weight:400}
 .sky-shell button,.sky-shell input,.sky-shell select{
-  font:inherit;color:inherit;background:#26292c;border:1px solid #44494d;
+  font:inherit;color:inherit;background:#263137;border:1px solid #3c4b54;
   border-radius:2px;padding:4px 7px;min-height:27px
 }
 .sky-shell input{background:#121416}
@@ -25,8 +25,8 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-shell button:not(:disabled){cursor:pointer}
 .sky-shell button:disabled{opacity:.48;cursor:default}
 .sky-shell button:hover:not(:disabled){background:#353b41}
-.sky-shell .sky-send{background:#334653;border-color:#587181;font-weight:600}
-.sky-shell .sky-send:hover:not(:disabled){background:#415967}
+.sky-shell .sky-send{background:#30525c;border-color:#547a85;font-weight:600}
+.sky-shell .sky-send:hover:not(:disabled){background:#3a636f}
 .sky-transfer-hint{color:var(--muted);font-size:11px;padding:0 3px}
 .sky-shell [aria-pressed=true]{background:var(--select);border-color:#69859d}
 .sky-work{display:flex;display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,230px)}
@@ -37,7 +37,16 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-panel-actions button{text-align:left}
 .sky-map{position:relative;overflow:hidden;flex:1}
 .sky-map canvas{display:block;width:100%;height:58vh;min-height:320px;height:clamp(380px,calc(100vh - 185px),860px);touch-action:none;cursor:crosshair}
-.sky-toolbar{position:absolute;top:7px;left:8px;flex-wrap:nowrap}
+.sky-map-tools{position:absolute;z-index:2;top:10px;left:10px;right:10px;pointer-events:none}
+.sky-toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;pointer-events:none}
+.sky-toolbar>*{pointer-events:auto}
+.sky-toolbar button,.sky-map-layers summary{background:#182229;border-color:#475962}
+.sky-toolbar button{min-height:30px}
+.sky-point-tools{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:max-content;max-width:100%;
+  margin-top:5px;padding:4px 6px;border:1px solid #475962;border-radius:6px;
+  background:#182229;color:var(--text);pointer-events:auto
+}
 .sky-toolbar button{min-width:27px;padding:3px 6px}
 .sky-map-meta{
   position:absolute;bottom:7px;left:8px;right:8px;display:flex;
@@ -79,7 +88,7 @@ body:has(#skyroute){margin:0;background:#101112}
 /* Rounded controls and panel frames; the subdued desktop palette is unchanged. */
 .sky-header{border-radius:8px 8px 0 0}
 .sky-shell button,.sky-shell input,.sky-shell select{border-radius:5px}
-.sky-work{gap:7px;padding:7px}
+.sky-work{gap:9px;padding:9px}
 .sky-panel,.sky-map,.sky-table{border:1px solid var(--line);border-radius:8px}
 .sky-table{margin:0 7px 5px}
 .sky-footer{border-radius:0 0 8px 8px}
@@ -139,7 +148,7 @@ body:has(#skyroute){margin:0;background:#101112}
 
 /* Workbench: each task has a panel; the geographical workspace stays visible. */
 .sky-work {
-  grid-template-columns: minmax(0, 1fr) minmax(290px, 360px);
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 330px);
 }
 .sky-panel {
   padding: 0;
@@ -148,16 +157,21 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-workbench-tabs {
   position: sticky;
   top: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
   border-bottom: 1px solid var(--line);
-  background: #23282b;
+  background: #1d272d;
   z-index: 3;
 }
 .sky-shell .sky-workbench-tab {
   position: relative;
+  flex: 1 1 0;
+  height: 36px;
   min-height: 36px;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 4px 3px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -169,9 +183,9 @@ body:has(#skyroute){margin:0;background:#101112}
   white-space: nowrap;
 }
 .sky-shell .sky-workbench-tab[aria-selected=true] {
-  background: #30404b;
+  background: #26363e;
   color: #edf4fa;
-  border-bottom-color: #9dc4df;
+  border-bottom-color: #91c2d0;
 }
 .sky-shell .sky-workbench-tab:focus-visible {
   outline-offset: -2px;
@@ -256,8 +270,8 @@ body:has(#skyroute){margin:0;background:#101112}
 .sky-sim-actions {
   border: 1px solid #3c4850;
   border-radius: 6px;
-  background: #1a2328;
-  padding: 8px;
+  background: #202b31;
+  padding: 9px;
 }
 .sky-route-check-head,
 .sky-leg-inspector-title {
@@ -474,9 +488,8 @@ body:has(#skyroute){margin:0;background:#101112}
 
 /* Map tools stay clear of the zoom controls and don't intercept map gestures. */
 .sky-ruler{
-  position:absolute;z-index:2;left:8px;top:44px;
-  max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-  padding:4px 6px;border:1px solid #735b39;border-radius:4px;background:#1a2228;color:#ffe0a2;
+  width:max-content;max-width:100%;margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:4px 6px;border:1px solid #735b39;border-radius:6px;background:#1a2228;color:#ffe0a2;pointer-events:auto;
 }
 .sky-ruler[hidden]{display:none}
 .sky-ruler output,.sky-ruler [data-ruler-preview]{font-variant-numeric:tabular-nums}
