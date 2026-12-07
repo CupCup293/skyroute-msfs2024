@@ -38,7 +38,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     const dpr=await canvas.evaluate(c=>c.width/c.getBoundingClientRect().width);
     assert.ok(dpr>1.98&&dpr<=2);
     assert.equal(await page.locator('[data-act="send"]').isVisible(),false);
-    assert.equal(await page.getByText('Отправка из планшета MSFS',{exact:true}).isVisible(),true);
+    assert.equal(await page.getByText('Отправка доступна в SkyRoute для Windows и MSFS',{exact:true}).isVisible(),true);
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     const fuelBeforeAlternate=await page.locator('[data-brief=fuel]').textContent();
