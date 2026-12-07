@@ -7,7 +7,7 @@
   function domAppend(parent,...nodes){for(const node of nodes)parent.appendChild(node);}
   function domReset(parent,...nodes){while(parent.firstChild)parent.removeChild(parent.firstChild);for(const node of nodes)parent.appendChild(node);}
   function domRemove(node){if(node.parentNode)node.parentNode.removeChild(node);}
-  function mount(el, {world, bridge, readAircraft, onMapError, labelFont = '"Segoe UI", Tahoma, sans-serif'} = {}) {
+  function mount(el, {world, bridge, readAircraft:simAircraft, onMapError, labelFont = '"Segoe UI", Tahoma, sans-serif'} = {}) {
     const R = root.SkyRoute;
     const airports = world.airports.map(R.parseAirport);
     const airportByCode = new Map(airports.map(a => [a.code, a]));
@@ -16,9 +16,12 @@
     const nativeMode=root.SkyDesktopUI.isDesktop(nativeBridge);
     const nativeSend=nativeMode&&typeof nativeBridge.sendRoute==='function';
     const canSend=Boolean(bridge||nativeSend);
+    const xplaneRead=nativeMode&&typeof nativeBridge.xplanePosition==='function';
+    let xplaneFix=null;
+    const readAircraft=typeof simAircraft==='function'?simAircraft:xplaneRead?()=>xplaneFix:null;
     let nativeFiles;
     let alternatePanel;
-    const aircraftNames={piston:'Cessna 172 Skyhawk',turboprop:'Daher TBM 930',jet:'Airbus A320neo'};
+    const aircraftNames={piston:'Cessna 172 Skyhawk',turboprop:'Daher TBM 930',jet:'Airbus A320neo',b38m:'Boeing 737 MAX 8'};
     const libraryPanel=(kind,title,label,placeholder)=>`
       <div class="sky-library-panel" data-library="${kind}">
         <label>${title}<select data-library-choice aria-label="${title}"><option value="">Не выбрано</option></select></label>
@@ -71,7 +74,7 @@
     el.classList.add('sky-shell');
     el.innerHTML = `
       <header class="sky-header"><h1>SkyRoute <small>2024</small> <span class="sky-desktop-build" data-desktop-build hidden></span></h1>
-        <div class="sky-actions"><button data-act="demo">Пример</button>
+        <div class="sky-actions"><button class="sky-settings-button" data-act="appearance" aria-expanded="false">Настройки</button><button data-act="demo">Пример</button>
         <button data-act="undo-route" title="Отменить правку (Ctrl+Z)" aria-label="Отменить правку маршрута" disabled>Отменить</button>
         <button data-act="redo-route" title="Повторить правку (Ctrl+Shift+Z)" aria-label="Повторить правку маршрута" disabled>Повторить</button>
         <button data-act="fit">Показать маршрут</button>
@@ -80,6 +83,10 @@
         <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
         <button class="sky-send" data-act="send" ${canSend?'':'hidden'} disabled>Отправить в MSFS</button>
         ${canSend?'':'<span class="sky-transfer-hint">Отправка доступна в SkyRoute для Windows и MSFS</span>'}</div></header>
+      <section class="sky-settings-tray" data-settings-tray hidden aria-label="Настройки карты">
+        <div class="sky-appearance-host" data-appearance-host></div>
+        <p class="sky-kicker" data-xplane-status hidden></p>
+      </section>
       <div class="sky-import sky-actions" data-pln-stage hidden role="group" aria-label="Подтверждение открытия PLN">
         <span data-pln-summary></span><button data-act="pln-apply">Открыть маршрут</button><button data-act="pln-cancel">Отмена</button>
       </div>
@@ -103,6 +110,7 @@
                   <select data-layer="airports" aria-label="Аэродромы на карте">
                     <option value="auto">По масштабу</option>
                     <option value="large">Только крупные</option>
+                    <option value="all">Все доступные</option>
                     <option value="off">Скрыты</option>
                   </select>
                 </label>
@@ -136,6 +144,7 @@
             <button data-act="ctx-departure">Назначить вылет</button>
             <button data-act="ctx-destination">Назначить прилёт</button>
             <button data-act="ctx-alternate">Назначить запасным</button>
+            <button data-act="ctx-airport">Превью аэропорта</button>
             <button data-act="ctx-runways">Показать ВПП</button>
             <button data-act="ctx-add">Добавить точку</button>
             <button data-act="ctx-insert">Вставить точку в участок</button>
@@ -150,6 +159,17 @@
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
+      <details class="sky-table" open aria-label="Точки маршрута">
+        <summary class="sky-table-head"><span>Точки маршрута</span><output data-out="stats"></output></summary>
+        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
+      </details>
+          <section class="sky-airport-card" data-airport-card hidden aria-label="Превью аэропорта">
+            <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
+            <p class="sky-kicker" data-airport-meta></p>
+            <canvas class="sky-airport-diagram" aria-label="Схема взлётно-посадочных полос"></canvas>
+            <p class="sky-kicker">Схема для симулятора, не аэронавигационная карта.</p>
+            <div class="sky-actions"><button data-act="airport-card-center">Показать на карте</button></div>
+          </section>
           <section class="sky-brief" aria-label="Самолёт и расчёт">
             <label>Самолёт<select data-fuel-profile aria-label="Самолёт"></select></label>
             <div class="sky-brief-summary" aria-label="Итог полёта">
@@ -215,14 +235,28 @@
           <div class="sky-panel-actions"><button data-act="reverse" disabled>Обратный маршрут</button><button data-act="clear">Очистить маршрут</button></div>
         </aside>
       </div>
-      <section class="sky-table" aria-label="Точки маршрута">
-        <div class="sky-table-head"><span>План полёта</span><output data-out="stats"></output></div>
-        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th>Отрезок, NM</th><th>Ист. курс</th><th>Правка</th></tr></thead><tbody></tbody></table></div>
-      </section>
       <div class="sky-footer"><p class="sky-status" role="status" aria-live="polite"></p><span class="sky-attrib" title="OurAirports · Natural Earth · границы справочные">Данные карты ⓘ</span></div>`;
     const q = sel => el.querySelector(sel);
-    const canvas = q('canvas'), ctx = canvas.getContext('2d');
+    const canvas = q('.sky-map > canvas'), ctx = canvas.getContext('2d');
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
+    let airportCard=null;
+    const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
+      shell:el,storage,onChange(){drawAirportCard();schedule();}
+    });
+    const terrain=root.SkyAtlas?.terrain(root,schedule);
+    function drawAirportCard(){
+      if(!airportCard)return;
+      const runways=root.SkyRunways?.[airportCard.code]||[];
+      const title=airportCard.code+' · '+airportCard.name;
+      q('[data-airport-title]').textContent=title;
+      q('[data-airport-meta]').textContent=runways.length?'ВПП на схеме: '+runways.length:'Нет координат ВПП в офлайн-базе.';
+      const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
+      if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:appearance?.theme()||'dark'});
+    }
+    function showAirportCard(airport){
+      airportCard=airport;workbench.show('route');q('[data-airport-card]').hidden=false;drawAirportCard();
+      q('[data-airport-card]').scrollIntoView?.({block:'nearest'});
+    }
     const layerPanel=L.panel(el,{
       storage,
       settings:layers,
@@ -682,10 +716,14 @@
       if (canvas.height !== height) canvas.height = height;
       ctx.setTransform(width/w,0,0,height/h,0,0);
       ctx.lineJoin='round';ctx.lineCap='round';
-      ctx.fillStyle = '#11171b'; ctx.fillRect(0,0,w,h);
+      const theme=appearance?.theme()||'dark', light=theme==='light';
+      const basemap=appearance?.read().basemap||'navigation';
+      ctx.fillStyle = light?'#c5dae0':'#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
-      mapBackground.draw(ctx,view,w,h,layers);
-      if(layers.grid){
+      const hasTerrain=basemap==='terrain'&&terrain?.draw(ctx,view,w,h,{theme});
+      canvas.dataset.terrainReady=String(Boolean(hasTerrain));
+      mapBackground.draw(ctx,view,w,h,{...layers,theme,terrain:Boolean(hasTerrain),borders:basemap!=='minimal'&&layers.borders});
+      if(layers.grid&&basemap==='navigation'){
         const step=view.zoom>15?2:view.zoom>4?10:30;
         ctx.beginPath();
         for(let lon=-180;lon<180;lon+=step){
@@ -696,7 +734,7 @@
           const [,y]=project(lat,0,w,h);
           ctx.moveTo(0,y);ctx.lineTo(w,y);
         }
-        ctx.lineWidth=1;ctx.strokeStyle='#45596255';ctx.stroke();
+        ctx.lineWidth=1;ctx.strokeStyle=light?'#64808955':'#45596255';ctx.stroke();
       }
       markers = [];
       const nodes=elements();
@@ -708,10 +746,10 @@
       const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
       ctx.font='600 11px '+labelFont;
       for(const {x,y,label} of nodeLabels) labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
-      if(layers.countryNames){
-        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont);
+      if(layers.countryNames&&basemap!=='minimal'){
+        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont,theme);
       }
-      const cell = view.zoom < 6 ? 26 : view.zoom < 16 ? 15 : 10, occupied = new Set();
+      const cell = view.zoom < 9 ? 37 : view.zoom < 55 ? 44 : 52, occupied = new Set();
       const threshold=L.airportThreshold(layers,view.zoom);
       const visible=threshold>3?[]:sortedAirports;
       for (const a of visible) {
@@ -719,16 +757,16 @@
         const [x,y] = project(a.lat,a.lon,w,h);
         if (x<0 || y<0 || x>w || y>h) continue;
         const key = Math.floor(x/cell) + ':' + Math.floor(y/cell);
-        if (occupied.has(key)) continue;
+        if (occupied.has(key)&&a!==plan.from&&a!==plan.to) continue;
         occupied.add(key); markers.push({a,x,y});
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
-        ctx.strokeStyle = a.priority===3 ? '#8bb6ce' : '#688692'; ctx.stroke();
+        ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
         if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
           ctx.font='10px '+labelFont;
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
             labels.push(box);
-            ctx.fillStyle='#a9c5d5';ctx.fillText(a.code,x+5,y-3);
+            ctx.fillStyle=light?'#284d5d':'#a9c5d5';ctx.fillText(a.code,x+5,y-3);
           }
         }
       }
@@ -737,7 +775,7 @@
       ctx.beginPath();
       for (const leg of track(nodes,view.zoom)) traceMapLine(leg,w,h);
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
-      ctx.strokeStyle='#9dc4df';ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle=light?'#286c8d':'#9dc4df';ctx.lineWidth=2;ctx.stroke();
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
       ctx.font='600 11px '+labelFont;
       for(const {p,x,y,label} of nodeLabels) {
@@ -807,11 +845,12 @@
       if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading))return;
       aircraftFix=next;
       const button=q('[data-act=ownship]');
+      if(xplaneRead)q('[data-xplane-status]').textContent=next?'X‑Plane: позиция получена.':'X‑Plane: ожидаю запущенный полёт (12.1.1 или новее).';
       button.disabled=!next;
       q('[data-act=follow-plane]').disabled=!next;
       if(!next&&following)setFollowing(false);
       if(next&&following)setFollowing(true);
-      button.title=next?'Показать мой самолёт: '+next.lat.toFixed(3)+'°, '+next.lon.toFixed(3)+'°':'Ожидание координат MSFS';
+      button.title=next?'Показать мой самолёт: '+next.lat.toFixed(3)+'°, '+next.lon.toFixed(3)+'°':(xplaneRead?'Ожидание координат X‑Plane':'Ожидание координат MSFS');
       schedule();
     }
     function applyZoom(level,motion,w,h) {
@@ -862,6 +901,13 @@
       plan.alternate=airport;
       alternatePanel.sync();workbench.show('route');save();render();
     });
+    action('appearance',()=>{
+      const tray=q('[data-settings-tray]');tray.hidden=!tray.hidden;
+      q('[data-act=appearance]').setAttribute('aria-expanded',String(!tray.hidden));
+    });
+    action('ctx-airport',()=>{const airport=mapMenuTarget?.airport;closeMapMenu();if(airport)showAirportCard(airport);});
+    action('airport-card-close',()=>{airportCard=null;q('[data-airport-card]').hidden=true;});
+    action('airport-card-center',()=>{if(airportCard)revealPoint(airportCard);});
     action('ctx-runways',()=>{
       const airport=mapMenuTarget?.airport;closeMapMenu();
       if(!airport)return;
@@ -1380,7 +1426,7 @@
       q('[data-act=map-menu]').setAttribute('aria-expanded','true');
       q('[data-map-menu-title]').textContent=airport?airport.code+' · '+airport.name:
         position.lat.toFixed(3)+'° / '+position.lon.toFixed(3)+'°';
-      for(const action of ['departure','destination','alternate','runways']){
+      for(const action of ['departure','destination','alternate','airport','runways']){
         q('[data-act=ctx-'+action+']').hidden=!airport;
       }
       q('[data-act=ctx-alternate]').disabled=airport?.code===plan.to?.code;
@@ -1405,7 +1451,7 @@
       if(point){selectedPoint=point;render();}
       else{
         const airport=targetAirport(hit.x,hit.y);
-        if(airport)status(airport.code+' · '+airport.name+'. Правая кнопка: действия.');
+        if(airport)showAirportCard(airport);
       }
     }
     mapInput=root.SkyMapInput.mount(canvas,{
@@ -1424,7 +1470,7 @@
     });
     if(reducedMotion?.addEventListener)on(reducedMotion,'change',schedule);
     if (typeof ResizeObserver==='function') {
-      const observer=new ResizeObserver(schedule); observer.observe(canvas);
+      const observer=new ResizeObserver(()=>{schedule();drawAirportCard();}); observer.observe(canvas);
       cleanups.push(()=>observer.disconnect());
     } else on(root,'resize',schedule);
     syncAirports(); nextMapMode(); syncFuel();
@@ -1455,11 +1501,29 @@
       q('[data-act=ownship]').hidden=false;
       q('[data-act=follow-plane]').hidden=false;
       refreshAircraft();
-      const timer=root.setInterval(refreshAircraft,1000);
+      let reading=false;
+      async function tickAircraft(){
+        if(disposed||reading)return;
+        if(!xplaneRead){refreshAircraft();return;}
+        reading=true;
+        try{
+          const fix=await nativeBridge.xplanePosition();
+          xplaneFix=fix&&Number.isFinite(fix.lat)&&Number.isFinite(fix.lon)?fix:null;
+        }catch(_){xplaneFix=null;}
+        finally{reading=false;}
+        if(!disposed)refreshAircraft();
+      }
+      if(xplaneRead){
+        const note=q('[data-xplane-status]');note.hidden=false;
+        note.textContent='X‑Plane: ожидаю запущенный полёт (12.1.1 или новее).';
+        void tickAircraft();
+      }
+      const timer=root.setInterval(tickAircraft,1000);
       cleanups.push(()=>root.clearInterval(timer));
     }
     return () => {
       disposed=true;bridge?.dispose?.();fuelService?.dispose?.();
+      appearance?.dispose();terrain?.dispose?.();
       mapInput?.dispose();workbench.dispose();routeReview.dispose();layerPanel.dispose();
       alternatePanel?.dispose();nativeFiles?.dispose();
       for(const search of airportSearches.values())search.dispose();

@@ -8,7 +8,10 @@
     turboprop:{speed:250,burn:250,wind:0,taxi:15,climb:35,reserve:45,alternate:0,margin:5,
       empty:3350,max:4750,passengers:false,count:3,pax:80,bags:10,cargo:0},
     jet:{speed:440,burn:2550,wind:0,taxi:240,climb:550,reserve:45,alternate:0,margin:5,
-      empty:42500,max:73500,passengers:false,count:120,pax:80,bags:10,cargo:0}
+      empty:42500,max:73500,passengers:false,count:120,pax:80,bags:10,cargo:0},
+    // Approximate simulator profile, not operational performance data.
+    b38m:{speed:450,burn:2400,wind:0,taxi:210,climb:500,reserve:45,alternate:0,margin:5,
+      empty:45070,max:82191,passengers:false,count:162,pax:80,bags:10,cargo:0}
   };
   const bounds={
     speed:[20,700],burn:[0.1,100000],wind:[-200,200],taxi:[0,10000],climb:[0,25000],

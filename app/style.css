@@ -508,3 +508,26 @@ body:has(#skyroute){margin:0;background:#111619}
   background:#304752;border-color:#587581;
 }
 .sky-map-context[hidden]{display:none}
+
+/* Desktop planning workspace: the route lives in the side pane, not under the map. */
+.sky-settings-tray{margin:8px 9px 0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.sky-settings-tray p{margin:4px 0 0}
+.sky-panel .sky-table{margin:0;min-width:0;background:var(--panel)}
+.sky-panel .sky-table-head{cursor:pointer;list-style:none;padding:6px 8px;align-items:center}
+.sky-panel .sky-table-head::-webkit-details-marker{display:none}
+.sky-panel .sky-table-head span::before{content:'›';display:inline-block;margin-right:5px;color:var(--accent)}
+.sky-panel .sky-table[open] .sky-table-head span::before{transform:rotate(90deg)}
+.sky-panel .sky-legs{max-height:185px;overflow:auto}
+.sky-panel .sky-legs td,.sky-panel .sky-legs th{padding:3px 4px;white-space:nowrap}
+.sky-panel .sky-legs td:nth-child(2),.sky-panel .sky-legs th:nth-child(2){display:none}
+.sky-panel .sky-leg-inspector{margin:4px}
+.sky-panel .sky-leg-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sky-airport-card{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:7px;min-width:0}
+.sky-airport-card-head{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.sky-airport-card-head strong{min-width:0;overflow-wrap:anywhere}
+.sky-airport-card p{margin:4px 0}
+.sky-airport-diagram{display:block;width:100%;height:168px;border:1px solid var(--soft-line);border-radius:5px}
+@media(min-width:681px){
+  .sky-map>canvas{height:clamp(380px,calc(100vh - 105px),1050px)}
+  .sky-panel{max-height:clamp(380px,calc(100vh - 105px),1050px)}
+}

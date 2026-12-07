@@ -7,6 +7,7 @@ const origin=require('./origin.cjs');
 const files=require('./files.cjs');
 const geometry=require('./window-state.cjs');
 const simHandoff=require('./sim-handoff.cjs');
+const xplane=require('./xplane-position.cjs').createReader();
 
 const version=require('../package.json').version;
 const base=path.join(__dirname,'..');
@@ -17,7 +18,8 @@ const channels=Object.freeze({
   save:'skyroute:save-document',
   next:'skyroute:next-document',
   menu:'skyroute:menu',
-  sendRoute:'skyroute:send-route'
+  sendRoute:'skyroute:send-route',
+  xplanePosition:'skyroute:xplane-position'
 });
 let mainWindow=null;
 let routeChannel;
@@ -95,6 +97,8 @@ function setupIpc(){
   handle(channels.info,()=>({
     status:'ok',version,platform:process.platform,packaged:app.isPackaged
   }));
+
+  handle(channels.xplanePosition,()=>xplane.read());
 
   handle(channels.sendRoute,async plan=>{
     try{return await routeChannel.send(plan);}

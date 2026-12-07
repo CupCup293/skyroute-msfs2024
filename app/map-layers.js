@@ -9,7 +9,7 @@
     countryNames:true,
     runways:true
   });
-  const modes=['auto','large','off'];
+  const modes=['auto','large','all','off'];
   function normalize(value){
     const layers={...defaults};
     if(modes.includes(value?.airports))layers.airports=value.airports;
@@ -29,7 +29,8 @@
   function airportThreshold(layers,zoom){
     if(layers.airports==='off')return 4;
     if(layers.airports==='large')return 3;
-    return zoom<3?3:zoom<8?2:1;
+    if(layers.airports==='all')return 1;
+    return zoom<9?3:2;
   }
   function visibleCopies(w,scale,longitude){
     const origin=w/2-longitude*scale;
@@ -171,18 +172,19 @@
           ctx.restore();
         }
       }
-      layer(shores,coastPath,true,'#252b2e','#495359',1,()=>{coastPath=null;});
+      const light=layers.theme==='light';
+      layer(shores,coastPath,true,layers.terrain?null:light?'#e7e8df':'#252b2e',light?'#879e9c':'#495359',1,()=>{coastPath=null;});
       if(layers.borders&&view.zoom>=2.8&&borders.length)
-        layer(borders,borderPath,false,null,'#708391a6',.85,()=>{borderPath=null;});
+        layer(borders,borderPath,false,null,light?'#7b8490a6':'#708391a6',.85,()=>{borderPath=null;});
     }
     return {draw};
   }
-  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h,labelFont='"Segoe UI", Tahoma, sans-serif'){
+  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h,labelFont='"Segoe UI", Tahoma, sans-serif',theme='dark'){
     if(!Array.isArray(entries)||zoom<5||zoom>55)return;
     const minRank=zoom>=17?10:4;
     ctx.save();
     ctx.font='600 11px '+labelFont;
-    ctx.fillStyle='#95a7b3';
+    ctx.fillStyle=theme==='light'?'#415c69':'#95a7b3';
     ctx.textAlign='center';
     ctx.textBaseline='middle';
     let count=0;

@@ -128,7 +128,7 @@
             const r=openRoute(R,v,airportByCode);
             return {name,value:saveRoute(R,r.plan,r.view)};
           }
-          if(!['piston','turboprop','jet'].includes(v?.id))throw Error('неизвестный тип профиля');
+          if(!['piston','turboprop','jet','b38m'].includes(v?.id))throw Error('неизвестный тип профиля');
           return {name,value:saveAircraft(F,openAircraft(F,v))};
         }catch(error){
           throw Error('Запись №'+(i+1)+' ('+kind+'): '+error.message+'. Библиотека не изменена.');

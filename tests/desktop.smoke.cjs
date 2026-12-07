@@ -5,6 +5,8 @@ const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs/promises');
 const {test}=require('node:test');
+const http=require('node:http');
+const {names:xpDatarefs}=require('../desktop/xplane-position.cjs');
 const {_electron:electron}=require('playwright');
 
 const executable=path.resolve('dist/windows/win-unpacked/SkyRoute.exe');
@@ -15,12 +17,26 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
   const backupPath=path.join(temp,'profile.json');
   const restoredPath=path.join(temp,'restored.pln');
   let application;
+  const xp=http.createServer((req,res)=>{
+    res.setHeader('content-type','application/json');
+    const endpoint=new URL(req.url,'http://127.0.0.1:8086');
+    if(endpoint.pathname==='/api/v1/datarefs'){
+      res.end(JSON.stringify({data:xpDatarefs.map((name,i)=>({name,id:101+i}))}));return;
+    }
+    const match=/^\/api\/v1\/datarefs\/(10[1-3])\/value$/.exec(endpoint.pathname);
+    if(!match){res.statusCode=404;res.end();return;}
+    res.end(JSON.stringify({data:[52.25,20.90,90][Number(match[1])-101]}));
+  });
   try{
+    await new Promise((resolve,reject)=>{xp.once('error',reject);xp.listen(8086,'127.0.0.1',resolve);});
     await fs.access(executable);
     application=await electron.launch({executablePath:executable,timeout:45000});
     const page=await application.firstWindow();
     page.setDefaultTimeout(7500);
     await page.locator('[data-desktop-build]').waitFor();
+    const ownship=page.getByRole('button',{name:'Показать мой самолёт',exact:true});
+    await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('52.250'));
+    await ownship.click();
     assert.equal(page.url(),'skyroute://desktop/index.html');
     const isolation=await page.evaluate(async()=>{
       const info=await globalThis.SkyDesktop.info();
@@ -33,6 +49,19 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(isolation.rawIpc,false);
     assert.equal(await page.locator('[data-act="send"]').isVisible(),true);
     assert.equal(await page.locator('[data-act="send"]').isDisabled(),true);
+    const prefs=page.getByRole('button',{name:'Настройки',exact:true});
+    await prefs.click();
+    await page.locator('[data-appearance-theme]').selectOption('light');
+    assert.equal(await page.locator('.sky-shell').getAttribute('data-sky-theme'),'light');
+    await page.locator('[data-appearance-basemap]').selectOption('terrain');
+    await page.waitForFunction(()=>document.querySelector('.sky-map > canvas').dataset.terrainReady==='true');
+    await page.locator('[data-appearance-basemap]').selectOption('minimal');
+    assert.equal(await page.locator('.sky-shell').getAttribute('data-sky-basemap'),'minimal');
+    await page.locator('[data-appearance-basemap]').selectOption('navigation');
+    await page.locator('[data-appearance-theme]').selectOption('dark');
+    await prefs.click();
+    assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
+    assert.equal(await page.locator('select[data-fuel-profile] option[value=b38m]').textContent(),'Boeing 737 MAX 8');
     await page.getByRole('button',{name:'Пример',exact:true}).click();
     assert.equal(await page.locator('tbody tr').count(),3);
     const ruler=page.getByRole('button',{name:'Измерить расстояние'});
@@ -87,6 +116,19 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     const center=await mapCanvas.boundingBox();
     await mapCanvas.click({button:'right',position:{x:center.width/2,y:center.height/2}});
     assert.match(await page.locator('[data-map-menu-title]').textContent(),/EPWA/);
+    await page.getByRole('button',{name:'Превью аэропорта',exact:true}).click();
+    assert.match(await page.locator('[data-airport-title]').textContent(),/EPWA/);
+    await page.locator('.sky-airport-diagram').waitFor({state:'visible'});
+    const colors=await page.locator('.sky-airport-diagram').evaluate(canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      const colors=new Set();
+      for(let i=0;i<pixels.length;i+=4){colors.add(pixels[i]);if(colors.size>2)return colors.size;}
+      return colors.size;
+    });
+    assert.ok(colors>2);
+    await page.getByRole('button',{name:'Закрыть превью аэропорта'}).click();
+    const recenter=await mapCanvas.boundingBox();
+    await mapCanvas.click({button:'right',position:{x:recenter.width/2,y:recenter.height/2}});
     await page.getByRole('button',{name:'Показать ВПП',exact:true}).click();
     await page.waitForFunction(()=>Number(document.querySelector('canvas').dataset.visibleRunways)>=2);
     const beforePan=await page.locator('tbody tr').count();
@@ -158,6 +200,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
   }finally{
     if(application)await application.close();
+    xp.close();xp.closeAllConnections();
     await fs.rm(temp,{recursive:true,force:true});
   }
 });

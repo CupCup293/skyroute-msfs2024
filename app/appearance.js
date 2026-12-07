@@ -1,0 +1,120 @@
+(function(root){
+  'use strict';
+  const KEY='skyroute.appearance.v1';
+  const defaults=Object.freeze({theme:'dark',basemap:'navigation'});
+  const themes=[
+    ['dark','Тёмная'],['light','Светлая'],['system','Как в системе']
+  ];
+  const maps=[
+    ['navigation','Навигационная'],['terrain','Рельеф'],['minimal','Минимальная']
+  ];
+  function normalize(value){
+    return {
+      theme:themes.some(item=>item[0]===value?.theme)?value.theme:defaults.theme,
+      basemap:maps.some(item=>item[0]===value?.basemap)?value.basemap:defaults.basemap
+    };
+  }
+  function load(storage){
+    try{return normalize(JSON.parse(storage?.getItem(KEY)||'null'));}
+    catch(_){return normalize();}
+  }
+  function save(storage,settings){
+    try{storage?.setItem(KEY,JSON.stringify(normalize(settings)));}
+    catch(_){ /* Settings still take effect for the current session. */ }
+  }
+  function resolveTheme(theme,prefersLight){
+    return theme==='light'||theme==='system'&&prefersLight?'light':'dark';
+  }
+
+  function mount(container,{shell,storage,onChange=()=>{}}={}){
+    const doc=container.ownerDocument;
+    const window=doc.defaultView||root;
+    let settings=load(storage);
+    let scheme;
+    try{scheme=window.matchMedia?.('(prefers-color-scheme: light)');}catch(_){}
+    let disposed=false;
+    const make=(tag,klass,text)=>{
+      const element=doc.createElement(tag);
+      if(klass)element.className=klass;
+      if(text)element.textContent=text;
+      return element;
+    };
+
+    const form=make('div','sky-appearance-controls');
+    const addSelect=(key,label,options)=>{
+      const row=make('label','sky-appearance-row');
+      row.appendChild(make('span','',label));
+      const select=make('select');
+      select.setAttribute('data-appearance-'+key,'');
+      for(const [id,title] of options){
+        const option=make('option','',title);
+        option.value=id;
+        select.appendChild(option);
+      }
+      row.appendChild(select);form.appendChild(row);
+      return select;
+    };
+    const themeSelect=addSelect('theme','Тема интерфейса',themes);
+    const mapSelect=addSelect('basemap','Карта',maps);
+    const hint=make('p','sky-appearance-hint');
+    hint.setAttribute('role','status');
+    form.appendChild(hint);
+    const reset=make('button','sky-appearance-reset','Сбросить оформление');
+    reset.type='button';
+    reset.setAttribute('data-appearance-reset','');
+    form.appendChild(reset);
+    container.appendChild(form);
+
+    const theme=()=>resolveTheme(settings.theme,Boolean(scheme?.matches));
+    const read=()=>({...settings});
+    function render(){
+      shell.setAttribute('data-sky-theme',theme());
+      shell.setAttribute('data-sky-basemap',settings.basemap);
+      themeSelect.value=settings.theme;
+      mapSelect.value=settings.basemap;
+      hint.textContent=settings.basemap==='terrain'?'Рельеф под картой, доступен без интернета.':
+        settings.basemap==='minimal'?'Меньше деталей фона, лучше видно маршрут.':
+        'Границы, география и навигационные отметки.';
+      reset.disabled=settings.theme===defaults.theme&&settings.basemap===defaults.basemap;
+    }
+    function update(value){
+      if(disposed)return false;
+      const next=normalize({...settings,...value});
+      if(next.theme===settings.theme&&next.basemap===settings.basemap)return false;
+      settings=next;
+      save(storage,next);render();
+      onChange(read(),theme());
+      return true;
+    }
+    const changeTheme=()=>update({theme:themeSelect.value});
+    const changeMap=()=>update({basemap:mapSelect.value});
+    const resetAll=()=>update(defaults);
+    const themeChanged=()=>{
+      if(disposed||settings.theme!=='system')return;
+      render();onChange(read(),theme());
+    };
+    themeSelect.addEventListener('change',changeTheme);
+    mapSelect.addEventListener('change',changeMap);
+    reset.addEventListener('click',resetAll);
+    if(typeof scheme?.addEventListener==='function')scheme.addEventListener('change',themeChanged);
+    else scheme?.addListener?.(themeChanged);
+    render();
+    return {
+      read,theme,update,
+      dispose(){
+        if(disposed)return;
+        disposed=true;
+        themeSelect.removeEventListener('change',changeTheme);
+        mapSelect.removeEventListener('change',changeMap);
+        reset.removeEventListener('click',resetAll);
+        if(typeof scheme?.removeEventListener==='function')scheme.removeEventListener('change',themeChanged);
+        else scheme?.removeListener?.(themeChanged);
+        if(form.parentNode===container)container.removeChild(form);
+      }
+    };
+  }
+
+  const api={KEY,defaults,normalize,load,save,resolveTheme,mount};
+  root.SkyAppearance=api;
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(globalThis);
