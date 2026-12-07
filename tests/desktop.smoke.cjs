@@ -215,6 +215,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({id:job.id,state})})).status,204);
     }
     await page.locator('.sky-status').filter({hasText:'MSFS разослал маршрут'}).waitFor();
+    assert.match(await page.locator('[data-send-state]').textContent(),/FMC не подтверждён/);
     assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:50.123,lon:19.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('50.123'));
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});

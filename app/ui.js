@@ -65,6 +65,7 @@
     }
     let runwayHits=[],mapMenuTarget=null;
     let statusTimer;
+    let lastTransmission=null;
     let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false;
@@ -84,6 +85,7 @@
         <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
         <button data-act="export" title="Запасной вариант: файл для импорта в EFB" ${bridge?'hidden':''} disabled>Сохранить .PLN</button>
         <button class="sky-send" data-act="send" ${canSend?'':'hidden'} disabled>Отправить в MSFS</button>
+        <span class="sky-transfer-hint" data-send-state hidden></span>
         ${canSend?'':'<span class="sky-transfer-hint">Отправка доступна в SkyRoute для Windows и MSFS</span>'}</div></header>
       <section class="sky-settings-tray" data-settings-tray hidden aria-label="Настройки карты">
         <div class="sky-appearance-host" data-appearance-host></div>
@@ -511,8 +513,12 @@
       field.value=plan.arrivalRunway||'';
       field.disabled=field.options.length<=1;
     }
+    function routeStamp(p){return JSON.stringify([p.from?.code,p.to?.code,p.alt,p.rules,p.arrivalRunway,p.via.map(point=>[point.lat,point.lon])]);}
     function render() {
       syncArrivalRunways();
+      const sendState=q('[data-send-state]');
+      sendState.hidden=!canSend||!lastTransmission;
+      if(lastTransmission)sendState.textContent=pending?'Передаю в MSFS…':lastTransmission.stamp===routeStamp(plan)?lastTransmission.label:'Есть неотправленные изменения';
       const info=Review.summarize(R,plan);
       alternatePanel.render(plan);
       const manual=q('[data-fuel=alternate]');
@@ -558,6 +564,7 @@
         choose.setAttribute('aria-label','Показать детали '+leg.id);
         choose.setAttribute('aria-pressed',String(i===selected));
         choose.addEventListener('click',()=>selectPoint(leg));
+        choose.addEventListener('dblclick',()=>revealPoint(leg.point));
         domAppend(pointInfo,choose);
         domAppend(row,pointInfo);
         const viaIndex=plan.via.indexOf(p);
@@ -1406,8 +1413,9 @@
       if (!canSend || pending) return;
       workbench.show('simulator');
       const trace=diagnostic.start('route');
-      pending=true;render();
       const snapshot={...plan,via:plan.via.slice()};
+      lastTransmission={stamp:routeStamp(snapshot),label:'Передаю в MSFS…'};
+      pending=true;render();
       try {
         status(nativeSend?'Ожидаю плагин MSFS…':'Подключаюсь к MSFS…');
         const result=nativeSend?await nativeBridge.sendRoute(snapshot):
@@ -1416,10 +1424,11 @@
         if(!disposed){
           const ok=result.state==='broadcast'||result.state==='avionics-returned';
           diagnostic.finish(trace,ok?'ok':'partial',ok?'avionics':'tablet');
+          lastTransmission.label=({broadcast:'Передан · FMC не подтверждён','avionics-returned':'Авионика сверена · активация не подтверждена','avionics-different':'В FMC другой маршрут','tablet-only':'Маршрут только в планшете'})[result.state]||'Передача не подтверждена';
           status(result.message,!ok);
         }
       } catch (e) {
-        if(!disposed){diagnostic.finish(trace,'blocked','unknown');status(e.message||String(e),true);}
+        if(!disposed){lastTransmission.label='Передача не подтверждена';diagnostic.finish(trace,'blocked','unknown');status(e.message||String(e),true);}
       }
       finally { pending=false; if (!disposed) render(); }
     });

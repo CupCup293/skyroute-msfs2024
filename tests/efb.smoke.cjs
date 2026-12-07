@@ -94,7 +94,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     });
     assert.deepEqual(result,['SkyRouteApp',version,'undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
-    await page.locator('#tablet canvas').waitFor({state:'visible'});
+    await page.locator('#tablet .sky-map > canvas').waitFor({state:'visible'});
     const fontState=await page.evaluate(async()=>{
       const button=document.querySelector('[data-act=ownship]');
       const faces=await Promise.all([
