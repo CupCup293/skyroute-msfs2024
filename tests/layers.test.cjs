@@ -31,8 +31,10 @@ test('layer settings restore locally and reject unknown or malformed values',()=
   assert.equal(L.load(storage).airports,'off');
   assert.equal(L.load(storage).countryNames,false);
   assert.equal(L.airportThreshold(initial,2),3);
-  assert.equal(L.airportThreshold(initial,5),2);
-  assert.equal(L.airportThreshold(initial,12),1);
+  assert.equal(L.airportThreshold(initial,5),3);
+  assert.equal(L.airportThreshold(initial,12),2);
+  assert.equal(L.airportThreshold(initial,420),2);
+  assert.equal(L.airportThreshold({...initial,airports:'all'},12),1);
   assert.equal(L.airportThreshold({...initial,airports:'large'},12),3);
   assert.equal(L.airportThreshold({...initial,airports:'off'},12),4);
 });
