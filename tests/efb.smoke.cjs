@@ -108,6 +108,8 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     assert.deepEqual(result,['SkyRouteApp',version,'undefined']);
     await page.waitForFunction(()=>window.__skyrouteEfbBoot?.phase==='visible');
     await page.locator('#tablet .sky-map > canvas').waitFor({state:'visible'});
+    // Wait for the background relay's first tick before moving the mock aircraft.
+    await page.waitForFunction(()=>window.testTelemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001),null,{timeout:6500});
     const fontState=await page.evaluate(async()=>{
       const button=document.querySelector('[data-act=ownship]');
       const faces=await Promise.all([
@@ -228,7 +230,7 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     const controls=await page.locator('.sky-map-tools').boundingBox();
     const narrowCanvas=await mapCanvas.boundingBox();
     assert.ok(controls.x+controls.width<=narrowCanvas.x+narrowCanvas.width+1);
-    assert.ok(await page.evaluate(()=>window.testTelemetry.some(entry=>entry?.state==='position'&&Math.abs(entry.fix.lat-52.1657)<.00001)),'package relays MSFS position');
+
     assert.deepEqual(errors,[]);
     await page.evaluate(async()=>{
       window.tabletView.destroy();
