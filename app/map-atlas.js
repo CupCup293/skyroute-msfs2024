@@ -1,6 +1,7 @@
 (function(root){
   'use strict';
   const C={dark:{water:'#12222c',ground:'#17242b',runway:'#a9c1cd',outline:'#08141a',text:'#d9e7ef',grid:'#2e4653',paper:'#17252d'},
+    black:{water:'#101010',ground:'#1e1e1e',runway:'#c7c7c7',outline:'#0a0a0a',text:'#dddddd',grid:'#3a3a3a',paper:'#181818'},
     light:{water:'#c9dfeb',ground:'#f7f4e8',runway:'#537181',outline:'#ffffff',text:'#17313e',grid:'#d8e1e4',paper:'#f4f8fa'}};
   const wrap=value=>((value+180)%360+360)%360-180;
   const finitePoint=(lat,lon)=>Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;

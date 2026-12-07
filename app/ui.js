@@ -54,14 +54,15 @@
     const geography=root.SkyGeography||{};
     const layers=L.load(storage);
     const mapBackground=L.background(world.land,geography);
-    const {plan,view} = R.readDraft(storage,airportByCode);
+    const maxZoom = root.SkyRouteNavChrome ? root.SkyNavChrome.maxZoom : 720;
+    const {plan,view} = R.readDraft(storage,airportByCode,maxZoom);
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
     const history=R.planHistory(plan);
     function save(record=true) {
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
       if(record!==false)history.push({...plan,alt:lastAltitude});
-      R.writeDraft(storage,plan,view,lastAltitude);
+      R.writeDraft(storage,plan,view,lastAltitude,maxZoom);
     }
     let runwayHits=[],mapMenuTarget=null;
     let statusTimer;
@@ -306,6 +307,11 @@
     if (root.SkyNavChrome) root.SkyNavChrome.mount(el);
     const q = sel => el.querySelector(sel);
     const canvas = q('.sky-map > canvas'), ctx = canvas.getContext('2d');
+    const coordsReadout=q('[data-out=coords]');
+    const mapTheme=()=>{
+      const theme=appearance?.theme()||'dark';
+      return el.dataset.navChrome==='true'&&theme==='dark'?'black':theme;
+    };
     const dockPanel=q('.sky-panel'),dockSplit=q('.sky-dock-split');
     function applyDock(saveSetting=false){
       el.style.setProperty('--sky-dock-width',dockWidth+'px');
@@ -342,7 +348,7 @@
       q('[data-airport-title]').textContent=title;
       q('[data-airport-meta]').textContent=runways.length?'ВПП на схеме: '+runways.length:'Нет координат ВПП в офлайн-базе.';
       const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
-      if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:appearance?.theme()||'dark'});
+      if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:mapTheme()});
     }
     function showAirportCard(airport,{fromSearch=false}={}){
       if(dockHidden){dockHidden=false;applyDock(true);}
@@ -909,9 +915,9 @@
       if (canvas.height !== height) canvas.height = height;
       ctx.setTransform(width/w,0,0,height/h,0,0);
       ctx.lineJoin='round';ctx.lineCap='round';
-      const theme=appearance?.theme()||'dark', light=theme==='light';
+      const theme=mapTheme(), light=theme==='light', black=theme==='black';
       const basemap=appearance?.read().basemap||'navigation';
-      ctx.fillStyle = light?'#c5dae0':theme==='graphite'?'#181c1d':'#11171b'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = light?'#c5dae0':black?'#101010':theme==='graphite'?'#181c1d':'#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
       const hasTerrain=basemap==='terrain'&&terrain?.draw(ctx,view,w,h,{theme});
       canvas.dataset.terrainReady=String(Boolean(hasTerrain));
@@ -927,7 +933,7 @@
           const [,y]=project(lat,0,w,h);
           ctx.moveTo(0,y);ctx.lineTo(w,y);
         }
-        ctx.lineWidth=1;ctx.strokeStyle=light?'#64808955':'#45596255';ctx.stroke();
+        ctx.lineWidth=1;ctx.strokeStyle=light?'#64808955':black?'#74747455':'#45596255';ctx.stroke();
       }
       markers = [];
       const nodes=elements();
@@ -953,13 +959,13 @@
         if (occupied.has(key)&&a!==plan.from&&a!==plan.to) continue;
         occupied.add(key); markers.push({a,x,y});
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
-        ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
+        ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):black?(a.priority===3?'#c5c5c5':'#818181'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
         if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
           ctx.font='10px '+labelFont;
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
             labels.push(box);
-            ctx.fillStyle=light?'#284d5d':'#a9c5d5';ctx.fillText(a.code,x+5,y-3);
+            ctx.fillStyle=light?'#284d5d':black?'#c7c7c7':'#a9c5d5';ctx.fillText(a.code,x+5,y-3);
           }
         }
       }
@@ -1001,15 +1007,17 @@
         }
       }
       const nmPerPixel=R.distance({lat:view.lat,lon:0},{lat:view.lat,lon:75/s})/75;
-      const lengths=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
+      const lengths=[0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];
       const units=measure(),perPixel=units.distance(nmPerPixel);
-      const scaleUnits=lengths.reduce((best,n)=>n<=100*perPixel?n:best,0.1);
+      const scaleUnits=lengths.reduce((best,n)=>n<=100*perPixel?n:best,lengths[0]);
       const bar=q('[data-out=scale]');
       bar.style.width=Math.min(w,Math.round(scaleUnits/perPixel))+'px';
       bar.textContent=scaleUnits+' '+units.distanceUnit;
-      const p=cursor || view;
-      q('[data-out=coords]').textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
-        (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
+      if(coordsReadout){
+        const p=cursor || view;
+        coordsReadout.textContent=(p.lat<0?'S':'N')+Math.abs(p.lat).toFixed(3)+'°  '+
+          (p.lon<0?'W':'E')+Math.abs(p.lon).toFixed(3)+'°';
+      }
       updateSimBadge(w,h);drawFlightPanel();
       if (zoomMotion) schedule();
     }
@@ -1056,7 +1064,7 @@
       const {w,h}=size(); if (!w || !h || factor===1 || mapInput?.busy()) return;
       const [x,y]=point || [w/2,h/2];
       const motion={x:x/w,y:y/h,anchor:unproject(x,y,w,h),
-        target:Math.min(720,Math.max(1,(zoomMotion?.target || view.zoom)*factor))};
+        target:Math.min(maxZoom,Math.max(1,(zoomMotion?.target || view.zoom)*factor))};
       if (!zoomMotion && motion.target===view.zoom) return;
       if (reducedMotion?.matches) {zoomMotion=null;applyZoom(motion.target,motion,w,h);save();}
       else zoomMotion=motion;
@@ -1770,7 +1778,8 @@
       toWorld:unproject,
       centerOn:R.centerForZoom,
       wrapLongitude:R.wrapLon,
-      wheelZoom:R.wheelZoom
+      wheelZoom:R.wheelZoom,
+      maxZoom
     },{
       readView:()=>({...view}),
       applyView(next){closeMapMenu();if(following)setFollowing(false);Object.assign(view,next);schedule();},

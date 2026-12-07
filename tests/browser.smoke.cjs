@@ -200,3 +200,42 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
   }finally{await browser.close();}
 });
 
+
+test('desktop map keeps neutral colors and the extended zoom after restart',{timeout:30000},async()=>{
+  const browser=await chromium.launch({
+    executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:process.env.CHROMIUM_PATH?['--disable-dev-shm-usage']:[]
+  });
+  try {
+    const page=await browser.newPage({viewport:{width:820,height:620},offline:true,reducedMotion:'reduce'});
+    const url=pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href;
+    await page.goto(url);
+    const canvas=page.locator('.sky-map > canvas');
+    const plus=page.getByRole('button',{name:'Приблизить',exact:true});
+    const group=page.locator('.sky-map-meta .nav-map-zoom');
+    assert.equal(await group.getByRole('button').count(),3);
+    assert.equal(await page.locator('.sky-map-coords').count(),0);
+    const layout=await group.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      const map=el.closest('.sky-map').getBoundingClientRect();
+      return {right:map.right-r.right,bottom:map.bottom-r.bottom,
+        theme:getComputedStyle(document.querySelector('.sky-shell')).backgroundColor};
+    });
+    assert.ok(layout.right>=0&&layout.right<20&&layout.bottom>=0&&layout.bottom<20);
+    assert.equal(layout.theme,'rgb(16, 16, 16)');
+    const level=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('skyroute.route.v1')).view.zoom);
+    for(let i=0;i<24;i++)await plus.click();
+    assert.equal(await level(),2880);
+    await page.reload();
+    await page.getByRole('button',{name:'Приблизить',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Отдалить',exact:true}).click();
+    assert.ok(Math.abs((await level())-2880/1.45)<0.001);
+    for(const [role,id] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      const input=page.getByRole('combobox',{name:role,exact:true});
+      await input.fill(id);
+      await input.press('Enter');
+    }
+    await canvas.press('Home');
+    assert.ok((await level())<=28);
+  } finally { await browser.close(); }
+});

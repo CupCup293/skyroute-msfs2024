@@ -87,7 +87,9 @@
   border-radius:var(--nav-radius);
 }
 .sky-shell[data-nav-chrome=true] .sky-map-tools{top:7px;left:7px;right:7px}
-.sky-shell[data-nav-chrome=true] .sky-toolbar>.nav-button-group{
+.sky-shell[data-nav-chrome=true] .nav-map-zoom{
+  pointer-events:auto;
+  color:var(--text);font:13px/1.35 "Segoe UI", Tahoma, sans-serif;
   border:1px solid var(--line);background:var(--nav-surface);border-radius:var(--nav-radius);padding:2px;
 }
 .sky-shell[data-nav-chrome=true] .sky-flight-panel{
@@ -117,3 +119,39 @@
     left:auto;right:0;min-width:172px;max-width:calc(100vw - 20px);
   }
 }
+
+/* Neutral black desktop chrome. Keep route and simulator signal colors as
+   data accents rather than tinting every surface blue. */
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] {
+  --frame:#101010;--panel:#1a1a1a;--line:#393939;--soft-line:#2b2b2b;
+  --text:#ededed;--muted:#b3b3b3;--accent:#d2d2d2;--select:#353535;
+  --nav-surface:#191919;--nav-control:#272727;--nav-hover:#333333;--nav-ring:#eeeeee;
+}
+body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#101010}
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] :is(
+  .sky-header,.sky-footer,.sky-workbench-tabs,.sky-workbench-shortcuts,.sky-legs th,
+  .sky-legs tbody tr:nth-child(even),.sky-brief,.sky-performance,.sky-route-check,.sky-import,
+  .sky-leg-inspector,.sky-diagnostics,.sky-sim-actions,.sky-map-context,.sky-map-hover,
+  .sky-point-tools,.sky-layer-controls,.sky-options,.sky-connection-popup,.sky-header-menu-popup
+){background:var(--panel);border-color:var(--line)}
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] :is(
+  button,input,select,.sky-map-layers summary,.sky-map-scale
+){background:var(--nav-control);border-color:var(--line);color:var(--text)}
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] input:not([type=checkbox]){
+  background:var(--frame);
+}
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] :is(button,input,select,summary):focus-visible{
+  outline-color:var(--nav-ring);
+}
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark]
+  :is(button:not(:disabled):hover,button[aria-pressed=true],[role=option][aria-selected=true],
+  .sky-workbench-tab[aria-selected=true],.sky-legs tbody tr[data-selected=true]){
+  background:var(--select);border-color:#656565;color:var(--text);
+}
+.sky-shell[data-nav-chrome=true][data-sky-theme=dark] .sky-header button.sky-send:not(:disabled){
+  background:#e2e2e2;border-color:#eeeeee;color:#171717;
+}
+.sky-shell[data-nav-chrome=true][data-sky-theme=dark] .sky-header button.sky-send:hover:not(:disabled){
+  background:#ffffff;
+}
+.sky-shell[data-nav-chrome=true] .sky-map-meta{z-index:2;align-items:flex-end}

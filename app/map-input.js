@@ -29,10 +29,10 @@
     };
   }
 
-  function pinchZoom(startZoom,startDistance,currentDistance){
+  function pinchZoom(startZoom,startDistance,currentDistance,maxZoom=MAX_ZOOM){
     if(!Number.isFinite(startZoom)||!Number.isFinite(startDistance)||
        !Number.isFinite(currentDistance)||startDistance<MIN_PINCH_DISTANCE)return startZoom;
-    return clamp(startZoom*currentDistance/startDistance,MIN_ZOOM,MAX_ZOOM);
+    return clamp(startZoom*currentDistance/startDistance,MIN_ZOOM,maxZoom);
   }
 
   function mount(canvas, geometry, controller){
@@ -164,7 +164,7 @@
           if(distance>=MIN_PINCH_DISTANCE)startPinch();
           return;
         }
-        const level=pinchZoom(pinch.start.zoom,pinch.start.distance,distance);
+        const level=pinchZoom(pinch.start.zoom,pinch.start.distance,distance,geometry.maxZoom);
         const next=geometry.centerOn(pinch.start.anchor,center.x,center.y,p.w,p.h,level);
         change({...next,zoom:level});
         controller.hover?.(null);

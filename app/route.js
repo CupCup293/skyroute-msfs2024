@@ -100,16 +100,16 @@
   const DEFAULT_VIEW = {lat:51, lon:16, zoom:1.75};
   const DEFAULT_ALT = 6500;
   const validAltitude = value => Number.isInteger(value) && value >= 100 && value <= 60000;
-  function normalizeView(view) {
+  function normalizeView(view,maxZoom) {
     return location(view) && Number.isFinite(view.zoom) ?
-      {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,720)} : {...DEFAULT_VIEW};
+      {lat:clamp(view.lat,-88,88), lon:wrapLon(view.lon), zoom:clamp(view.zoom,1,maxZoom)} : {...DEFAULT_VIEW};
   }
   function cleanPoints(points) {
     return Array.isArray(points) ? points.slice(0,MAX_WAYPOINTS).filter(location)
       .map(({lat,lon}) => ({lat, lon:wrapLon(lon)})) : [];
   }
   function cleanCode(code) { return typeof code === 'string' && airportCode.test(code) ? code : null; }
-  function readDraft(storage, airportByCode) {
+  function readDraft(storage, airportByCode, maxZoom=720) {
     let saved;
     try { saved = JSON.parse(storage?.getItem(DRAFT_KEY) || 'null'); } catch (_) {}
     if (saved?.version !== 1) saved = {};
@@ -124,10 +124,10 @@
         alt:validAltitude(saved.alt) ? saved.alt : DEFAULT_ALT,
         rules:saved.rules === 'IFR' ? 'IFR' : 'VFR'
       },
-      view:normalizeView(saved.view)
+      view:normalizeView(saved.view,maxZoom)
     };
   }
-  function writeDraft(storage, plan, view, lastAltitude = DEFAULT_ALT) {
+  function writeDraft(storage, plan, view, lastAltitude = DEFAULT_ALT, maxZoom=720) {
     try {
       if (!storage) return false;
       storage.setItem(DRAFT_KEY, JSON.stringify({
@@ -136,7 +136,7 @@
         ...(arrivalRunway(plan.arrivalRunway)?{arrivalRunway:arrivalRunway(plan.arrivalRunway)}:{}),
         via:cleanPoints(plan.via), alt:validAltitude(plan.alt) ? plan.alt :
           validAltitude(lastAltitude) ? lastAltitude : DEFAULT_ALT,
-        rules:plan.rules === 'IFR' ? 'IFR' : 'VFR', view:normalizeView(view)
+        rules:plan.rules === 'IFR' ? 'IFR' : 'VFR', view:normalizeView(view,maxZoom)
       }));
       return true;
     } catch (_) { return false; }

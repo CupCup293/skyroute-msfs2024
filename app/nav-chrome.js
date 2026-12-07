@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const maxZoom = 2880;
   function mount(el) {
     const markup = root.SkyRouteNavChrome;
     if (!markup) return;
@@ -26,7 +27,6 @@
 
     const header = find('.sky-header');
     const actions = find('.sky-header-actions');
-    const nativeMapTools = find('.sky-toolbar');
     const route = fragment(markup.groups.route);
     const map = fragment(markup.groups.map);
     const workspace = fragment(markup.groups.workspace);
@@ -38,8 +38,9 @@
     route.after(map);
     workspace.append(find('[data-act=dock-toggle]'), find('[data-act=appearance]'));
     map.after(workspace);
-    for (const key of ['plus', 'minus', 'map-fit', 'ownship', 'follow-plane']) zoom.append(find('[data-act=' + key + ']'));
-    nativeMapTools.prepend(zoom);
+    for (const key of ['plus', 'minus', 'map-fit']) zoom.append(find('[data-act=' + key + ']'));
+    zoom.classList.add('nav-map-zoom');
+    find('.sky-map-coords').replaceWith(zoom);
 
     // Keep connection state away from axis/zoom controls; its details still
     // use the existing origin-safe simulator diagnostics and click action.
@@ -59,5 +60,5 @@
     fit.hidden = true; // One fit control remains on the map in every size.
     el.dataset.navChrome = 'true';
   }
-  root.SkyNavChrome = { mount };
+  root.SkyNavChrome = { mount, maxZoom };
 })(globalThis);

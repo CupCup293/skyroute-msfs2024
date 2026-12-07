@@ -1,0 +1,94 @@
+name: Build and publish SkyRoute 0.4.3 Windows
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.4.3.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run data:runways
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - run: npm run build && npm run verify:package
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run data:runways
+      - run: npm test
+      - name: Cache Electron Builder downloads
+        uses: actions/cache@v4
+        with:
+          path: ~\\AppData\\Local\\electron-builder\\Cache
+          key: skyroute-win-builder-electron45-nsis3
+      - run: npm run build:desktop-ui
+      - name: Package the Windows app for smoke tests
+        run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
+      - run: node --test tests/desktop.smoke.cjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: desktop-ui-screenshots
+          path: dist/windows/ux/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - run: npm run build:win
+      - run: |
+          $p = 'dist/windows/SkyRoute-2024-0.4.3-windows-x64.exe'
+          if (!(Test-Path $p) -or (Get-Item $p).Length -lt 10000000) { throw 'Missing or invalid EXE' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/SkyRoute-2024-0.4.3-windows-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: [verify, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.4.3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - run: |
+          set -euo pipefail
+          exe=SkyRoute-2024-0.4.3-windows-x64.exe
+          sha256sum "$exe" > SHA256SUMS.txt
+          gh release create "$TAG" "$exe" SHA256SUMS.txt --draft --latest --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 0.4.3 for Windows" \
+            --notes 'Neutral black desktop theme. Zoom, zoom out and fit-route now sit in the bottom-right map corner in place of cursor coordinates. Four times the previous zoom limit; existing map data and the MSFS Community package 0.4.0 are unchanged.'
+          id=$(gh release view "$TAG" --json databaseId,isDraft | jq -er 'select(.isDraft) | .databaseId')
+          draft=$(gh api "repos/$GH_REPO/releases/$id")
+          for f in "$exe" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$f" --arg digest "$digest" 'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' <<< "$draft"
+          done
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false -f make_latest=true |
+            jq -e 'select(.draft == false and .prerelease == false) | .html_url'
+          gh api "repos/$GH_REPO/releases/tags/$TAG" |
+            jq -e 'select(.draft == false and .prerelease == false and (.assets | length == 2)) | [.assets[] | [.browser_download_url,.digest]]'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'
+

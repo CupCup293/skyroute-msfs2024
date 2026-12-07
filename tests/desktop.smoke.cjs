@@ -47,7 +47,9 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('#skyroute').getAttribute('data-nav-chrome'),'true');
     assert.equal(await page.getByRole('group',{name:'Правки плана'}).locator('[data-slot=button]').count(),2);
     assert.equal(await page.locator('.sky-header [data-map-layers]').count(),1);
-    assert.equal(await page.locator('.sky-map [data-act=map-fit][data-slot=button]').count(),1);
+    assert.equal(await page.locator('.sky-map-meta .nav-map-zoom [data-act=map-fit][data-slot=button]').count(),1);
+    assert.equal(await page.locator('.sky-map-coords').count(),0);
+    assert.equal(await page.locator('.sky-shell').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(16, 16, 16)');
     assert.equal(await page.locator('.sky-panel .nav-dock-title').textContent(),'Аэродромы');
     const ownship=page.getByRole('button',{name:'Показать мой самолёт',exact:true});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('52.250'));
