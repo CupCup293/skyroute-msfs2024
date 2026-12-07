@@ -51,7 +51,7 @@ test('settings apply independently, follow the OS and remove listeners on dispos
   assert.equal(changes.length,0);
   media.matches=true;listener();
   assert.equal(shell.attributes.get('data-sky-theme'),'light');
-  assert.deepEqual(changes[0],[{theme:'system',basemap:'terrain'},'light']);
+  assert.deepEqual(changes[0],[{...appearance.defaults,theme:'system',basemap:'terrain'},'light']);
   const mapSelect=mount.children[0].children[1].children[1];
   mapSelect.value='minimal';mapSelect.handlers.get('change')();
   assert.deepEqual(appearance.load(persisted),{...appearance.defaults,theme:'system',basemap:'minimal'});
