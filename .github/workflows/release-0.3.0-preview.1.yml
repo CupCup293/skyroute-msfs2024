@@ -36,6 +36,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - name: Cache Electron Builder downloads
+        uses: actions/cache@v4
+        with:
+          path: ~\\AppData\\Local\\electron-builder\\Cache
+          key: skyroute-win-builder-electron45-nsis3
       - run: npm run build:win
       - run: node --test tests/desktop.smoke.cjs
       - run: |
