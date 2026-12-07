@@ -33,7 +33,7 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
       });
       await page.screenshot({path:path.join(folder,file),animations:'disabled',scale:'css',fullPage:true});
     };
-    const canvas=page.locator('canvas');
+    const canvas=page.locator('.sky-map > canvas');
     await page.waitForFunction(()=>document.querySelector('canvas').width>1000);
     const dpr=await canvas.evaluate(c=>c.width/c.getBoundingClientRect().width);
     assert.ok(dpr>1.98&&dpr<=2);
