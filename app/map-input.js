@@ -79,12 +79,12 @@
     }
 
     function updateMode(){
-      canvas.dataset.gesture=pinch?'pinch':drag?.moved?'pan':'';
+      canvas.dataset.gesture=pinch?'pinch':drag?.canPan&&drag.moved?'pan':'';
     }
 
-    function startDrag(id,p,canTap){
+    function startDrag(id,p,{canTap,canPan}){
       const view=controller.readView();
-      drag={id,start:p,view,moved:!canTap};
+      drag={id,start:p,view,moved:!canTap,canPan};
       updateMode();
     }
 
@@ -124,7 +124,7 @@
 
     subscribe('pointerdown',event=>{
       const middle=event.button===1&&event.pointerType==='mouse';
-      if(disposed||(!middle&&event.button!==0)||pointers.has(event.pointerId))return;
+      if(disposed||event.defaultPrevented||(!middle&&event.button!==0)||pointers.has(event.pointerId))return;
       if(pointers.size>=2)return;
       if(pointers.size&&(event.pointerType!=='touch'||
         Array.from(pointers.values()).some(p=>p.type!=='touch')))return;
@@ -142,7 +142,7 @@
       pointers.set(p.id,p);
       setCapture(p.id);
       if(pointers.size===2)startPinch();
-      else startDrag(p.id,p,!middle);
+      else startDrag(p.id,p,{canTap:!middle,canPan:middle||p.type!=='mouse'});
     });
 
     subscribe('pointermove',event=>{
@@ -179,7 +179,7 @@
       }
       drag.moved=true;
       updateMode();
-      change(panView(drag.view,delta,p.w,geometry.wrapLongitude));
+      if(drag.canPan)change(panView(drag.view,delta,p.w,geometry.wrapLongitude));
       if(prior.type==='mouse')setHover(p);
       else controller.hover?.(null);
     });
@@ -198,7 +198,7 @@
         pinch=null;
         if(pointers.size){
           const remaining=Array.from(pointers.values())[0];
-          startDrag(remaining.id,remaining,false);
+          startDrag(remaining.id,remaining,{canTap:false,canPan:true});
         }else drag=null;
       }else drag=null;
       if(!pointers.size){

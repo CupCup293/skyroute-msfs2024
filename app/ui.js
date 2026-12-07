@@ -142,6 +142,13 @@
               <summary data-sim-badge>Самолёт не подключён</summary>
               <div class="sky-connection-popup">
                 <p data-sim-instructions class="sky-kicker"></p>
+                <div class="sky-plugin-install" data-plugin-install hidden>
+                  <p class="sky-kicker" data-plugin-summary role="status"></p>
+                  <div class="sky-actions">
+                    <button data-act="plugin-retry" type="button" hidden>Проверить плагин снова</button>
+                    <button data-act="plugin-choose" type="button" hidden>Выбрать Community…</button>
+                  </div>
+                </div>
                 <button data-act="sim-center" disabled>Найти мой самолёт</button>
               </div>
             </details>
@@ -409,7 +416,7 @@
       if(message&&!error)statusTimer=root.setTimeout(()=>{if(!disposed)out.hidden=true;},6500);
     }
     function setMode() {
-      q('[data-out=hint]').textContent='ПКМ: действия с аэропортом или точкой. Зажми ПКМ на точке, чтобы перетащить; колёсико — сдвиг карты.';
+      q('[data-out=hint]').textContent='ПКМ: действия с аэропортом или точкой. Зажми ЛКМ на точке, чтобы перетащить; зажатое колёсико двигает карту.';
     }
     function elements() { return [plan.from,...plan.via,plan.to].filter(Boolean); }
     const number=(n,decimals=1)=>n.toLocaleString('ru-RU',{maximumFractionDigits:decimals});
@@ -781,6 +788,18 @@
       }
       canvas.dataset.visibleRunways=String(runwayHits.length);
     }
+    let pluginInstallStatus;
+    function showPluginInstall(info){
+      if(disposed||!info||typeof info.code!=='string')return;
+      pluginInstallStatus=info.code;
+      const panel=q('[data-plugin-install]');
+      panel.hidden=info.code==='unsupported';
+      q('[data-plugin-summary]').textContent=(info.version?'Плагин '+info.version+' · ':'')+
+        (info.message||'Не удалось проверить встроенный плагин.');
+      q('[data-act=plugin-retry]').hidden=!['process-unknown','bundle-invalid','install-failed','backup-retained','bad-choice'].includes(info.code);
+      q('[data-act=plugin-choose]').hidden=!['not-found','ambiguous','bad-choice','unrecognized-plugin','install-failed'].includes(info.code);
+      schedule();
+    }
     function updateSimBadge(w,h){
       if(!xplaneRead)return;
       const badge=q('[data-sim-badge]'),help=q('[data-sim-instructions]'),center=q('[data-act=sim-center]');
@@ -802,7 +821,9 @@
         title='MSFS · локальный канал занят';
         detail='Закрой другие копии SkyRoute и запусти EXE снова.';
       }else{
-        title='Самолёт не подключён';
+        title=({installed:'MSFS · плагин установлен',updated:'MSFS · плагин обновлён',
+          'sim-running':'MSFS · обновление после выхода',ambiguous:'MSFS · выбери Community',
+          'install-failed':'MSFS · не удалось установить плагин'})[pluginInstallStatus]||'Самолёт не подключён';
         detail='В MSFS начни полёт и открой SkyRoute на планшете. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
       }
       if(badge.textContent!==title)badge.textContent=title;
@@ -1044,6 +1065,13 @@
       }
     });
     const action = (name,fn) => on(q('[data-act='+name+']'),'click',fn);
+    if(typeof nativeBridge?.pluginStatus==='function'){
+      const detach=nativeBridge.onPluginStatus?.(showPluginInstall);
+      if(detach)cleanups.push(detach);
+      nativeBridge.pluginStatus().then(showPluginInstall,()=>{});
+      action('plugin-retry',()=>nativeBridge.retryPlugin().then(showPluginInstall,()=>{}));
+      action('plugin-choose',()=>nativeBridge.chooseCommunity().then(showPluginInstall,()=>{}));
+    }
     action('copy-logs',async()=>{
       try{
         const result=await nativeBridge.copyLogs();
@@ -1725,6 +1753,7 @@
         if(!moveWaypoint(point,unproject(hit.x,hit.y,hit.w,hit.h)))schedule();
       },
       cancel(){dragPreview=null;schedule();},
+      tap:mapTap,
       menu(hit){openMapMenu(hit.x,hit.y);}
     });
     mapInput=root.SkyMapInput.mount(canvas,{

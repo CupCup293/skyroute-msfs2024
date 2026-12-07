@@ -48,7 +48,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run data:runways
-      - run: npm run build:desktop-ui
+      - run: npm run build:desktop-bundle
       - run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
       - run: node --test tests/desktop.smoke.cjs
       - name: Retain desktop UX screenshots

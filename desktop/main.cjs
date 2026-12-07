@@ -8,6 +8,7 @@ const files=require('./files.cjs');
 const geometry=require('./window-state.cjs');
 const simHandoff=require('./sim-handoff.cjs');
 const journal=require('./journal.cjs').create();
+const embeddedPlugin=require('./plugin-install.cjs');
 const xplane=require('./xplane-position.cjs').createReader();
 
 const version=require('../package.json').version;
@@ -22,11 +23,15 @@ const channels=Object.freeze({
   sendRoute:'skyroute:send-route',
   xplanePosition:'skyroute:xplane-position',
   settings:'skyroute:settings',
-  copyLogs:'skyroute:copy-logs'
+  copyLogs:'skyroute:copy-logs',
+  pluginStatus:'skyroute:plugin-status',
+  pluginChanged:'skyroute:plugin-changed',
+  pluginRetry:'skyroute:plugin-retry',
+  pluginChoose:'skyroute:plugin-choose'
 });
 let mainWindow=null;
 let preferencesWindow=null;
-let routeChannel;
+let routeChannel,pluginInstaller;
 let creating=null;
 let ready=false;
 let dialogBusy=false;
@@ -115,6 +120,36 @@ function copyLogs(){
     return {status:'error',message:'Не удалось скопировать журнал в буфер обмена.'};
   }
 }
+function createPluginInstaller(){
+  const choice=path.join(dataDirectory,'msfs-community.json');
+  return embeddedPlugin.createController({
+    install:selected=>embeddedPlugin.install({
+      bundle:path.join(process.resourcesPath,'msfs-community',embeddedPlugin.PACKAGE),
+      expectedVersion:version,selected
+    }),
+    async loadChoice(){
+      try{
+        const info=await fs.promises.lstat(choice);
+        if(!info.isFile()||info.isSymbolicLink()||info.size>4096)return null;
+        const saved=JSON.parse(await fs.promises.readFile(choice,'utf8'));
+        return typeof saved?.community==='string'?saved.community:null;
+      }catch(_){return null;}
+    },
+    async saveChoice(folder){
+      const temp=await fs.promises.mkdtemp(path.join(dataDirectory,'msfs-choice-'));
+      try{
+        const file=path.join(temp,'choice.json');
+        await fs.promises.writeFile(file,JSON.stringify({community:folder}),{flag:'wx'});
+        await fs.promises.rename(file,choice);
+      }finally{await fs.promises.rm(temp,{recursive:true,force:true}).catch(()=>{});}
+    },
+    publish(outcome){
+      journal.record('plugin.install',{pluginCode:outcome.code,pluginVersion:outcome.version});
+      if(hasWindow()&&origin.isHome(mainWindow.webContents.getURL()))
+        mainWindow.webContents.send(channels.pluginChanged,outcome);
+    }
+  });
+}
 function setupIpc(){
   function handle(channel,fn){
     ipcMain.handle(channel,(event,value)=>{
@@ -129,6 +164,18 @@ function setupIpc(){
 
   handle(channels.settings,openSettings);
   handle(channels.copyLogs,copyLogs);
+  const unsupported=()=>embeddedPlugin.result('unsupported');
+  handle(channels.pluginStatus,()=>pluginInstaller?.status()||unsupported());
+  handle(channels.pluginRetry,()=>pluginInstaller?.check()||unsupported());
+  handle(channels.pluginChoose,()=>!pluginInstaller?unsupported():nativeDialog(async owner=>{
+    const reply=await dialog.showOpenDialog(owner,{
+      title:'Выбрать Community для Microsoft Flight Simulator 2024',
+      buttonLabel:'Использовать папку Community',
+      properties:['openDirectory','dontAddToRecent']
+    });
+    if(reply.canceled||!reply.filePaths[0])return pluginInstaller.status();
+    return pluginInstaller.choose(reply.filePaths[0]);
+  }));
   handle(channels.xplanePosition,async()=>{
     const msfs=routeChannel?.position();if(msfs){journal.link('msfs-position',msfs.pluginVersion);return msfs;}
     const fix=await xplane.read();
@@ -305,7 +352,7 @@ if(!locked){
     if(ready&&!hasWindow())newWindow().catch(()=>{});
     else if(ready)bringToFront();
   });
-  app.on('will-quit',()=>routeChannel?.close());
+  app.on('will-quit',()=>{routeChannel?.close();pluginInstaller?.stop();});
   app.whenReady().then(async()=>{
     journal.record('app.started');
     routeChannel=simHandoff.start({record:journal.record});
@@ -314,8 +361,10 @@ if(!locked){
     origin.protectSession(session.defaultSession);
     setupIpc();
     installMenu();
+    if(app.isPackaged&&process.platform==='win32')pluginInstaller=createPluginInstaller();
     ready=true;
     await newWindow();
+    void pluginInstaller?.check();
   }).catch(()=>{
     dialog.showErrorBox(appLabel,'Не удалось запустить SkyRoute. Проверь, что файлы программы не повреждены.');
     app.quit();

@@ -1,8 +1,9 @@
 'use strict';
 const sim=require('../app/sim.js');
+const pluginCodes=require('./plugin-install.cjs').MESSAGES;
 
 const EVENT_KEYS=new Set(['app.started','handoff.ready','handoff.unavailable','sim.connection',
-  'route.queued','route.claimed','route.result','route.rejected','renderer.load.failed','renderer.stopped','file.operation.failed']);
+  'plugin.install','route.queued','route.claimed','route.result','route.rejected','renderer.load.failed','renderer.stopped','file.operation.failed']);
 const LINK_STATES=new Set(['msfs-position','xplane-position','waiting-flight','waiting-data','port-unavailable','not-connected']);
 const ROUTE_STATES=new Set(['broadcast','tablet-only','avionics-returned','avionics-different','error']);
 const REJECTION_CODES=new Set(['ROUTE_INVALID','ROUTE_BUSY','DESKTOP_CHANNEL_UNAVAILABLE']);
@@ -22,6 +23,9 @@ function create({limit=100,clock=()=>new Date()}={}){
     if(LINK_STATES.has(data.link))entry.link=data.link;
     if(ROUTE_STATES.has(data.state))entry.state=data.state;
     if(REJECTION_CODES.has(data.code))entry.code=data.code;
+    if(event==='plugin.install'&&Object.prototype.hasOwnProperty.call(pluginCodes,data.pluginCode)&&data.pluginCode!=='checking')
+      entry.pluginCode=data.pluginCode;
+    if(event==='plugin.install'&&!entry.pluginCode)return;
     const pluginVersion=versionText(data.pluginVersion);
     if(pluginVersion)entry.pluginVersion=pluginVersion;
     if(Number.isSafeInteger(data.operation)&&data.operation>0)entry.operation=data.operation;

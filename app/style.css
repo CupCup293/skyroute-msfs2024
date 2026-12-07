@@ -620,3 +620,8 @@ body:has(#skyroute){margin:0;background:#111619}
 .sky-route-diagnostic h3{margin:0 0 3px}
 .sky-route-diagnostic p{margin:4px 0;overflow-wrap:anywhere}
 .sky-route-diagnostic dd{font-variant-numeric:tabular-nums}
+
+.sky-plugin-install{margin:7px 0;padding:7px 0;border-top:1px solid var(--soft-line);border-bottom:1px solid var(--soft-line)}
+.sky-plugin-install [data-plugin-summary]{margin:0}
+.sky-plugin-install .sky-actions{margin-top:4px}
+.sky-plugin-install button{font-size:11px}

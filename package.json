@@ -10,8 +10,9 @@
     "test:ui": "npm run preview && node --test tests/browser.smoke.cjs",
     "verify:package": "node tools/verify-package.cjs",
     "start:desktop": "npm run build:desktop-ui && electron .",
-    "build:win": "npm run build:desktop-ui && electron-builder --config desktop-builder.yml --win portable --x64 --publish never",
-    "build:desktop-ui": "node tools/desktop-ui.cjs"
+    "build:win": "npm run build:desktop-bundle && electron-builder --config desktop-builder.yml --win portable --x64 --publish never",
+    "build:desktop-ui": "node tools/desktop-ui.cjs",
+    "build:desktop-bundle": "npm run build:desktop-ui && npm run build && npm run verify:package"
   },
   "dependencies": {
     "@microsoft/msfs-efb-api": "1.0.2"

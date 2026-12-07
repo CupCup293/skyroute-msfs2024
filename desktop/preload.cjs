@@ -11,7 +11,11 @@ const channels=Object.freeze({
   sendRoute:'skyroute:send-route',
   xplanePosition:'skyroute:xplane-position',
   settings:'skyroute:settings',
-  copyLogs:'skyroute:copy-logs'
+  copyLogs:'skyroute:copy-logs',
+  pluginStatus:'skyroute:plugin-status',
+  pluginChanged:'skyroute:plugin-changed',
+  pluginRetry:'skyroute:plugin-retry',
+  pluginChoose:'skyroute:plugin-choose'
 });
 const modes=new Set(['pln','backup']);
 const commands=new Set(['open-plan','save-plan','save-backup','open-backup','fit-map','pending-document']);
@@ -43,6 +47,15 @@ if(process.isMainFrame){
     },
     settings:()=>invoke(channels.settings),
     copyLogs:()=>invoke(channels.copyLogs),
+    pluginStatus:()=>invoke(channels.pluginStatus),
+    retryPlugin:()=>invoke(channels.pluginRetry),
+    chooseCommunity:()=>invoke(channels.pluginChoose),
+    onPluginStatus(listener){
+      if(typeof listener!=='function')return ()=>{};
+      const handler=(_event,info)=>listener(info);
+      ipcRenderer.on(channels.pluginChanged,handler);
+      return ()=>ipcRenderer.removeListener(channels.pluginChanged,handler);
+    },
     xplanePosition:()=>invoke(channels.xplanePosition),
     sendRoute:plan=>invoke(channels.sendRoute,plan),
     nextDocument:()=>invoke(channels.next),
