@@ -36,6 +36,14 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     const page=await application.firstWindow();
     page.setDefaultTimeout(7500);
     await page.locator('[data-desktop-build]').waitFor();
+    const shots=path.resolve('dist/windows/ux');
+    await fs.mkdir(shots,{recursive:true});
+    const capture=async(view,name)=>{
+      await view.screenshot({path:path.join(shots,name+'.png'),scale:'css'});
+    };
+    assert.equal(await page.locator('tbody tr').count(),0);
+    await page.locator('[data-route-empty]').waitFor({state:'visible'});
+    await capture(page,'first-run');
     const ownship=page.getByRole('button',{name:'Показать мой самолёт',exact:true});
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('52.250'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('X‑Plane'));
@@ -59,6 +67,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await settings.waitForURL('skyroute://desktop/settings.html');
     await settings.locator('[data-appearance-theme]').selectOption('light');
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='light');
+    await capture(page,'light');
     await settings.locator('[data-appearance-basemap]').selectOption('terrain');
     await page.waitForFunction(()=>document.querySelector('.sky-map > canvas').dataset.terrainReady==='true');
     await settings.locator('[data-appearance-basemap]').selectOption('minimal');
@@ -66,6 +75,12 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await settings.locator('[data-appearance-basemap]').selectOption('navigation');
     await settings.locator('[data-appearance-theme]').selectOption('dark');
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='dark');
+    await capture(page,'dark');
+    await settings.locator('[data-appearance-theme]').selectOption('graphite');
+    await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='graphite');
+    assert.equal(await settings.locator('body').getAttribute('data-sky-theme'),'graphite');
+    await settings.locator('[data-appearance-theme]').focus();
+    await capture(settings,'graphite-settings');
     await settings.locator('[data-appearance-units]').selectOption('metric');
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyUnits==='metric');
     await settings.locator('[data-appearance-record]').uncheck();
@@ -82,6 +97,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await prefs.click();
     const settingsAgain=await reopening;
     await settingsAgain.waitForURL('skyroute://desktop/settings.html');
+    assert.equal(await settingsAgain.locator('[data-appearance-theme]').inputValue(),'graphite');
     assert.equal(await settingsAgain.locator('[data-appearance-units]').inputValue(),'metric');
     await settingsAgain.locator('[data-appearance-record]').check();
     await settingsAgain.locator('[data-appearance-track-visible]').check();
@@ -89,6 +105,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await settingsAgain.close();
     await page.waitForFunction(()=>document.querySelector('[data-flight-average]').textContent.includes('kt'));
     assert.match(await page.locator('[data-flight-altitude]').textContent(),/3445 ft/);
+    await capture(page,'graphite-track');
     await page.locator('[data-flight-panel] > summary').click();
     assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
     assert.equal(await page.locator('select[data-fuel-profile] option[value=b38m]').textContent(),'Boeing 737 MAX 8');
@@ -102,10 +119,33 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
     await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    const mainWindow=await application.browserWindow(page);
+    const originalSize=await mainWindow.evaluate(win=>win.getContentSize());
+    for(const [width,height] of [[820,620],[1360,840]]){
+      await mainWindow.evaluate((win,size)=>win.setContentSize(...size),[width,height]);
+      await page.waitForFunction(target=>Math.abs(innerWidth-target)<=2,width);
+      await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+      const layout=await page.evaluate(()=>{
+        const rect=selector=>{
+          const {x,y,width,height}=document.querySelector(selector).getBoundingClientRect();
+          return {x,y,width,height};
+        };
+        return {viewport:[innerWidth,innerHeight],overflow:document.documentElement.scrollWidth-innerWidth,
+          header:rect('.sky-header'),map:rect('.sky-map'),panel:rect('.sky-panel'),
+          toolbar:rect('.sky-toolbar'),status:rect('[data-sim-badge]')};
+      });
+      console.info('SkyRoute Windows layout',JSON.stringify(layout));
+      assert.ok(layout.overflow<=1);
+      assert.ok(layout.map.width>0 && layout.panel.x>=layout.map.x+layout.map.width-1);
+      await capture(page,'graphite-route-'+width);
+    }
+    await mainWindow.evaluate((win,size)=>win.setContentSize(...size),originalSize);
+    await mainWindow.dispose();
     await page.getByRole('button',{name:'Найти аэропорт',exact:true}).click();
     const finder=page.getByRole('combobox',{name:'Поиск аэропорта',exact:true});
     await finder.fill('EPKT');await finder.press('Enter');
     assert.match(await page.locator('[data-airport-title]').textContent(),/EPKT/);
+    await capture(page,'graphite-airport');
     assert.equal(await page.locator('tbody tr').count(),3);
     assert.match(await page.locator('[data-field=to] input').inputValue(),/EPKK/);
     await page.getByRole('button',{name:'Закрыть превью аэропорта',exact:true}).click();
@@ -255,6 +295,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
+    await capture(page,'graphite-offscreen');
     await page.locator('[data-sim-badge]').click();
     await page.getByRole('button',{name:'Найти мой самолёт',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт на карте'));

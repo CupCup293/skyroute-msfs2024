@@ -3,7 +3,7 @@
   const KEY='skyroute.appearance.v1';
   const defaults=Object.freeze({theme:'dark',basemap:'navigation',units:'aviation',trackRecording:true,trackVisible:true});
   const themes=[
-    ['dark','Тёмная'],['light','Светлая'],['system','Как в системе']
+    ['dark','Тёмная'],['light','Светлая'],['graphite','Графит'],['system','Как в системе']
   ];
   const maps=[
     ['navigation','Навигационная'],['terrain','Рельеф'],['minimal','Минимальная']
@@ -27,6 +27,7 @@
     catch(_){ /* Settings still take effect for the current session. */ }
   }
   function resolveTheme(theme,prefersLight){
+    if(theme==='graphite')return 'graphite';
     return theme==='light'||theme==='system'&&prefersLight?'light':'dark';
   }
 

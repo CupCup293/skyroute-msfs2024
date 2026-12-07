@@ -18,6 +18,10 @@ test('appearance normalizes unsupported values and survives untrusted storage',(
   assert.deepEqual(appearance.load(memory),{...appearance.defaults,theme:'system',basemap:'terrain'});
 });
 test('explicit theme overrides the system color scheme',()=>{
+  for(const light of [true,false])assert.equal(appearance.resolveTheme('graphite',light),'graphite');
+  const saved=storage();
+  appearance.save(saved,{...appearance.defaults,theme:'graphite',trackVisible:false});
+  assert.deepEqual(appearance.load(saved),{...appearance.defaults,theme:'graphite',trackVisible:false});
   assert.equal(appearance.resolveTheme('dark',true),'dark');
   assert.equal(appearance.resolveTheme('light',false),'light');
   assert.equal(appearance.resolveTheme('system',true),'light');

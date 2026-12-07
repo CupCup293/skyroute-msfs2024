@@ -118,3 +118,82 @@ body:has(#skyroute[data-sky-theme=light]){background:#e5ecef}
 .sky-shell[data-sky-theme=light] [aria-invalid=true]{border-color:var(--sky-error)}
 
 .sky-appearance-toggle input[type=checkbox]{justify-self:end;width:auto;min-height:0;margin:0;accent-color:#69a5af}
+
+/* Graphite uses one ochre accent for actions, focus and selection. */
+.sky-shell[data-sky-theme=graphite] {
+  color-scheme: dark;
+  --frame: #20201e;
+  --panel: #2b2a27;
+  --line: #59564f;
+  --soft-line: #45433e;
+  --text: #f1ede4;
+  --muted: #c2bcb0;
+  --accent: #e9bd72;
+  --select: #504431;
+  --control: #363530;
+  --control-edge: #858074;
+}
+body:has(#skyroute[data-sky-theme=graphite]) { background: #20201e; }
+
+.sky-shell[data-sky-theme=graphite] :is(
+  .sky-header, .sky-footer, .sky-workbench-tabs, .sky-workbench-shortcuts, .sky-legs th,
+  .sky-map-coords, .sky-map-scale, .sky-brief, .sky-performance, .sky-import,
+  .sky-route-check, .sky-leg-inspector, .sky-diagnostics, .sky-sim-actions,
+  .sky-diagnostic-next, .sky-ruler, .sky-point-tools, .sky-layer-controls,
+  .sky-map-context, .sky-map-hover, .sky-options, .sky-connection-popup, .sky-header-menu-popup
+) {
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.sky-shell[data-sky-theme=graphite] :is(.sky-map, .sky-panel, details, fieldset,
+  .sky-table, .sky-appearance-controls, .sky-airport-card, .sky-map-context, .sky-header) {
+  border-radius: 2px;
+}
+.sky-shell[data-sky-theme=graphite] :is(button, select, input, .sky-map-layers summary,
+  .sky-header-menu summary, .sky-connection summary) {
+  color: var(--text);
+  background: var(--control);
+  border-color: var(--control-edge);
+  border-radius: 2px;
+}
+.sky-shell[data-sky-theme=graphite] input { background: var(--frame); }
+.sky-shell[data-sky-theme=graphite] input[type=checkbox] { accent-color: var(--accent); }
+.sky-shell[data-sky-theme=graphite] :is(label, .sky-route-field dt, .sky-diagnostic-item dt,
+  .sky-status-eyebrow, .sky-airport-empty, .sky-brief-summary span, .sky-attrib) { color: var(--muted); }
+.sky-shell[data-sky-theme=graphite] :is(.sky-route-airports, .sky-route-amount, .sky-diagnostic-value) {
+  color: var(--text);
+}
+.sky-shell[data-sky-theme=graphite] .sky-desktop-build { color: var(--muted); background: transparent; }
+.sky-shell[data-sky-theme=graphite] .sky-legs tbody tr:nth-child(even) { background: #302f2b; }
+.sky-shell[data-sky-theme=graphite] :is(.sky-workbench-tab, .sky-point-info, .sky-map-context button) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+.sky-shell[data-sky-theme=graphite] button:hover:not(:disabled),
+.sky-shell[data-sky-theme=graphite] .sky-map-context button:hover:not(:disabled) {
+  background: #45423b;
+  border-color: var(--control-edge);
+}
+.sky-shell[data-sky-theme=graphite] :is(button[aria-pressed=true], [role=option][aria-selected=true],
+  .sky-workbench-tab[aria-selected=true], .sky-legs tbody tr[data-selected=true]) {
+  background: var(--select);
+  color: var(--text);
+  border-color: var(--accent);
+}
+.sky-shell[data-sky-theme=graphite] .sky-legs tr[data-selected=true] td:first-child {
+  border-inline-start: 3px solid var(--accent);
+}
+.sky-shell[data-sky-theme=graphite] .sky-send,
+.sky-shell[data-sky-theme=graphite] .sky-send:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--frame);
+}
+.sky-shell[data-sky-theme=graphite] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sky-shell[data-sky-theme=graphite] :is(canvas, .sky-workbench-tab):focus-visible { outline-offset: -3px; }
