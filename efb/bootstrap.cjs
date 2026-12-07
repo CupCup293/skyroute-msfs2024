@@ -47,10 +47,11 @@ const version = __SKYROUTE_EFB_VERSION__;
     routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true});
     return routeBridge.send(plan,onStage);
   }
+  let readRunways;
   function startRelay(){
     if(!stopInbox&&typeof host.XMLHttpRequest==='function'){
       stopInbox=require('./inbox.cjs').start(host,{
-        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute
+        version,readPosition:()=>require('./position.cjs').read(host.SimVar),send:sendRoute,readRunways
       });
     }
   }
@@ -140,6 +141,7 @@ const version = __SKYROUTE_EFB_VERSION__;
       getVersion() { return version; }
       async _install(props) {
         this.bus = props.bus;
+        readRunways=require('./runways.cjs').create(sdk,this.bus);
         this.unitsSettingsManager = props.unitsSettingManager;
         this.efbSettingsManager = props.efbSettingsManager;
         this.notificationManager = props.notificationManager;

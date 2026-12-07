@@ -317,6 +317,58 @@
     }
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
     let airportCard=null,browsedAirport=null,returnFromAirport=null;
+    const liveRunways=new Map();
+    const runwayLookup=typeof nativeBridge?.msfsRunways==='function'&&nativeMode;
+    let runwayRequest=false,runwaySession='',runwayEpoch=0;
+    const stripsFor=code=>liveRunways.get(code)?.strips??root.SkyRunways?.[code]??[];
+    async function updateRunwayLayer(){
+      if(!runwayLookup||disposed)return;
+      if(simPluginVersion!==runwaySession){
+        runwaySession=simPluginVersion;
+        runwayEpoch++;
+        if(liveRunways.size){
+          liveRunways.clear();runwayOptionsFor=null;syncArrivalRunways();drawAirportCard();schedule();
+        }
+      }
+      if(!runwaySession||runwayRequest)return;
+      const candidates=new Set([airportCard?.code]);
+      if(layers.runways&&view.zoom>=55){
+        // Resolve nearby visible airports first, not the entire offline atlas.
+        const {w,h}=size(),margin=45;
+        if(w>0&&h>0){
+          const nearby=[];
+          for(const airport of airports){
+            const [x,y]=project(airport.lat,airport.lon,w,h);
+            if(x>=-margin&&x<=w+margin&&y>=-margin&&y<=h+margin)
+              nearby.push({code:airport.code,dist:(x-w/2)**2+(y-h/2)**2});
+          }
+          nearby.sort((a,b)=>a.dist-b.dist).slice(0,6).forEach(({code})=>candidates.add(code));
+        }
+      }
+      candidates.add(plan.to?.code);
+      const now=Date.now();
+      const code=Array.from(candidates).find(key=>key&&(liveRunways.get(key)?.next||0)<=now);
+      if(!code)return;
+      const epoch=runwayEpoch;
+      runwayRequest=true;
+      try{
+        const reply=await nativeBridge.msfsRunways(code);
+        if(disposed||epoch!==runwayEpoch)return;
+        const previous=liveRunways.get(code);
+        const strips=reply?.source==='MSFS'&&Array.isArray(reply.strips)?reply.strips:null;
+        const changed=strips!==null&&JSON.stringify(strips)!==JSON.stringify(previous?.strips);
+        if(!previous&&liveRunways.size>=80)liveRunways.delete(liveRunways.keys().next().value);
+        liveRunways.delete(code);
+        liveRunways.set(code,{strips:strips??previous?.strips,next:Date.now()+(strips===null?20000:120000)});
+        if(changed){
+          if(airportCard?.code===code)drawAirportCard();
+          if(plan.to?.code===code){runwayOptionsFor=null;syncArrivalRunways();}
+          schedule();
+        }
+      }catch(_){
+        if(!disposed&&epoch===runwayEpoch&&!liveRunways.has(code))liveRunways.set(code,{next:Date.now()+20000});
+      }finally{runwayRequest=false;}
+    }
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
       shell:el,storage,onChange(){drawAirportCard();render();schedule();}
     });
@@ -327,10 +379,12 @@
     }
     function drawAirportCard(){
       if(!airportCard)return;
-      const runways=root.SkyRunways?.[airportCard.code]||[];
+      const runways=stripsFor(airportCard.code),fromMSFS=Array.isArray(liveRunways.get(airportCard.code)?.strips);
       const title=airportCard.code+' · '+airportCard.name;
       q('[data-airport-title]').textContent=title;
-      q('[data-airport-meta]').textContent=runways.length?'ВПП на схеме: '+runways.length:'Нет координат ВПП в офлайн-базе.';
+      q('[data-airport-meta]').textContent=fromMSFS
+        ?'MSFS: '+(runways.length?'ВПП на схеме: '+runways.length:'нет ВПП в данных симулятора.')
+        :runways.length?'Офлайн-схема · ВПП: '+runways.length:'Нет координат ВПП в офлайн-базе.';
       const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
       if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:mapTheme()});
     }
@@ -595,9 +649,12 @@
       if(runwayOptionsFor!==code){
         runwayOptionsFor=code;
         const options=new Set();
-        for(const strip of root.SkyRunways?.[code]||[]){
-          for(const raw of [strip[4],strip[5]]){const value=R.arrivalRunway(raw);if(value)options.add(value);}
+        for(const strip of stripsFor(code)){
+          for(const [raw,closed] of [[strip[4],strip[14]],[strip[5],strip[15]]]){
+            const value=R.arrivalRunway(raw);if(value&&closed!==1)options.add(value);
+          }
         }
+        if(plan.arrivalRunway)options.add(plan.arrivalRunway);
         domReset(field);
         for(const value of ['',...Array.from(options).sort()]){
           const option=document.createElement('option');
@@ -767,14 +824,14 @@
     }
     function paintRunways(w,h){
       runwayHits=[];
-      if(!layers.runways||view.zoom<55||!root.SkyRunways||!root.SkyAtlas?.drawMapRunway){
+      if(!layers.runways||view.zoom<55||!root.SkyAtlas?.drawMapRunway){
         canvas.dataset.visibleRunways='0';return;
       }
       const scale=w*view.zoom/360;
       const theme=mapTheme(),used=[];
       for(const airport of sortedAirports){
-        const strips=root.SkyRunways[airport.code];
-        if(!Array.isArray(strips))continue;
+        const strips=stripsFor(airport.code);
+        if(!strips.length)continue;
         const [cx,cy]=project(airport.lat,airport.lon,w,h);
         // Keep visible runway surfaces even if the airport reference point
         // is offscreen. Draw from physical endpoints, not threshold marks.
@@ -1169,7 +1226,7 @@
       if(!layers.runways)q('[data-layer=runways]').click();
       zoomMotion=null;
       view.lat=airport.lat;view.lon=R.wrapLon(airport.lon);
-      view.zoom=Math.max(view.zoom,root.SkyRunways?.[airport.code]?.length?420:35);
+      view.zoom=Math.max(view.zoom,stripsFor(airport.code).length||runwayLookup&&runwaySession?420:35);
       save();schedule();
     }
     action('airport-card-center',()=>{if(airportCard)zoomToAirport(airportCard);});
@@ -1710,7 +1767,7 @@
         q('[data-act=ctx-'+action+']').hidden=!airport;
       }
       q('[data-act=ctx-alternate]').disabled=airport?.code===plan.to?.code;
-      q('[data-act=ctx-runways]').disabled=!root.SkyRunways?.[airport?.code]?.length;
+      q('[data-act=ctx-runways]').disabled=!airport||(!stripsFor(airport.code).length&&!(runwayLookup&&runwaySession));
       for(const act of ['edit','move','delete']){
         const button=q('[data-act=ctx-'+act+'-point]');button.hidden=!waypoint;button.disabled=pending;
       }
@@ -1814,10 +1871,10 @@
           xplaneFix=fix&&Number.isFinite(fix.lat)&&Number.isFinite(fix.lon)?fix:null;
           simLinkStatus=fix?.linkStatus||'not-connected';
           simPluginVersion=fix?.pluginVersion||'';
-        }catch(_){xplaneFix=null;}
+        }catch(_){xplaneFix=null;simPluginVersion='';}
         finally{reading=false;}
         if(!disposed){
-          refreshAircraft();schedule();
+          refreshAircraft();schedule();void updateRunwayLayer();
         }
       }
       if(xplaneRead){

@@ -1,10 +1,11 @@
 'use strict';
 const endpoint='http://127.0.0.1:48921/skyroute/v1/route';
+const {PATH,UUID,airportCode}=require('../desktop/runway-channel-data.cjs');
 
-function xhr(host,method,body){
+function xhr(host,method,body,url=endpoint){
   return new Promise((resolve,reject)=>{
     const req=new host.XMLHttpRequest();
-    req.open(method,endpoint,true);
+    req.open(method,url,true);
     req.timeout=2000;
     req.setRequestHeader('X-SkyRoute-EFB','1');
     if(body)req.setRequestHeader('Content-Type','application/json');
@@ -14,7 +15,7 @@ function xhr(host,method,body){
   });
 }
 
-function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition,version}={}){
+function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,send,readPosition,version,readRunways,requestRunways=(method,body)=>xhr(host,method,body,'http://127.0.0.1:48921'+PATH)}={}){
   let stopped=false;
   // The simulator can take tens of seconds to acknowledge a route. Keeping
   // telemetry on its own schedule prevents the desktop marker from going stale.
@@ -35,6 +36,20 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
     const response=await request('POST',{state:'position',fix:fix||null,version});
     if(response.status!==204)throw Error('SkyRoute telemetry unavailable');
   }):null;
+  const stopRunways=typeof readRunways==='function'?repeat(async()=>{
+    const result=await requestRunways('GET');
+    if(result.status!==200||stopped||typeof result.text!=='string'||result.text.length>256)return;
+    const job=JSON.parse(result.text);
+    if(!airportCode(job?.code)||typeof job.id!=='string'||!UUID.test(job.id))return;
+    let timer,strips=null;
+    try{
+      strips=await Promise.race([
+        Promise.resolve().then(()=>readRunways(job.code)),
+        new Promise(resolve=>{timer=host.setTimeout(()=>resolve(null),4000);})
+      ]);
+    }catch(_){}finally{host.clearTimeout(timer);}
+    if(!stopped)await requestRunways('POST',{id:job.id,code:job.code,strips:strips??null});
+  }):null;
   const stopRoutes=repeat(async()=>{
       if(typeof send!=='function'||typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function')return;
       const next=await request('GET');
@@ -51,6 +66,6 @@ function start(host,{request=(method,body)=>xhr(host,method,body),interval=1500,
       // Never replay a claimed request, including if this final reply is lost.
       await request('POST',{id:job.id,state,diagnostic});
   });
-  return ()=>{stopped=true;stopTelemetry?.();stopRoutes();};
+  return ()=>{stopped=true;stopTelemetry?.();stopRunways?.();stopRoutes();};
 }
 module.exports={start};

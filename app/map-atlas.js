@@ -56,7 +56,7 @@
     W:{dark:'#376677',light:'#83bfd1'},I:{dark:'#769aaf',light:'#c3dbe5'}
   };
   const n=(v,limit)=>Number.isFinite(v)&&v>0&&v<=limit?v:0;
-  const ident=s=>typeof s==='string'&&/^[0-9]{1,2}[LRC]?$/.test(s)?s:'';
+  const ident=s=>typeof s==='string'&&/^[0-9]{1,2}[LRCW]?$/.test(s)?s:'';
   const heading=v=>Number.isFinite(v)&&v>=0&&v<360?v:null;
   function runwayGeometry(r){
     if(!Array.isArray(r)||!finitePoint(r[0],r[1])||!finitePoint(r[2],r[3]))return null;
@@ -74,15 +74,16 @@
     const tipA=[latA,lonA],tipB=[latB,lonB];
     const corners=[[latA+dLat,lonA+dLon],[latB+dLat,lonB+dLon],
       [latB-dLat,lonB-dLon],[latA-dLat,lonA-dLon]];
-    const publishedLength=n(r[8],20000);
-    const displacementMaximum=Math.min(length,publishedLength||length);
+    const publishedLength=n(r[8],20000),fromMSFS=r[16]===1;
+    const measureLength=fromMSFS&&publishedLength?publishedLength:length;
+    const displacementMaximum=fromMSFS?measureLength:Math.min(length,publishedLength||length);
     const takeA=n(r[9],displacementMaximum),takeB=n(r[10],displacementMaximum);
-    const thresholdA=takeA+takeB<displacementMaximum?takeA/length:0;
-    const thresholdB=takeA+takeB<displacementMaximum?1-takeB/length:1;
+    const thresholdA=takeA+takeB<displacementMaximum?takeA/measureLength:0;
+    const thresholdB=takeA+takeB<displacementMaximum?1-takeB/measureLength:1;
     return {tipA,tipB,corners,length,width,publishedLength,thresholdA,thresholdB,
       first:ident(r[4]),last:ident(r[5]),headA:heading(r[11]),headB:heading(r[12]),
       surface:typeof r[7]==='string'&&Object.prototype.hasOwnProperty.call(surfaces,r[7])?r[7]:'',
-      lit:r[13]===1};
+      lit:r[13]===1,closedA:r[14]===1,closedB:r[15]===1,fromMSFS};
   }
   function transformRunway(runway,project){
     return {...runway,a:project(runway.tipA),b:project(runway.tipB),corners:runway.corners.map(project)};
@@ -112,7 +113,7 @@
     // At airport scale a properly surveyed width can still project to one
     // pixel. Give the diagram a minimum visible width without moving either
     // endpoint or changing the geographic geometry used by the map.
-    const minVisible=length>=35?5.5:0;
+    const minVisible=!r.fromMSFS&&length>=35?5.5:0;
     const width=Math.max(actualWidth,minVisible);
     const normal=[(b[1]-a[1])/length*width/2,-(b[0]-a[0])/length*width/2];
     const side=(p,sign)=>[p[0]+normal[0]*sign,p[1]+normal[1]*sign];
@@ -121,17 +122,23 @@
     if(width<2.8){
       // Use a contrasting overview symbol when physically too narrow to show.
       // Its end positions are still exact and it never extends down the axis.
-      ctx.strokeStyle=palette.outline;ctx.lineWidth=4.8;lineTo(ctx,a,b);
-      ctx.strokeStyle=palette.runway;ctx.lineWidth=2.8;lineTo(ctx,a,b);
+      if(!r.fromMSFS){ctx.strokeStyle=palette.outline;ctx.lineWidth=4.8;lineTo(ctx,a,b);}
+      ctx.strokeStyle=palette.runway;ctx.lineWidth=r.fromMSFS?Math.max(.7,actualWidth):2.8;lineTo(ctx,a,b);
       return true;
     }
     polygon(ctx,corners);ctx.fillStyle=color;ctx.fill();
     ctx.strokeStyle=palette.outline;ctx.lineWidth=1.2;ctx.stroke();
     if(length<30||r.surface==='W'||r.surface==='I')return true;
     const [aL,bL,bR,aR]=corners;
-    const threshold=(t,direction)=>{
+    const threshold=(t,direction,closed)=>{
       const left=along(aL,bL,t),right=along(aR,bR,t);
       ctx.strokeStyle=ink;ctx.lineWidth=width>=12?1.5:1;
+      if(closed){
+        const ahead=Math.max(0,Math.min(1,t+direction*Math.min(.12,width/length)));
+        ctx.strokeStyle=light?'#5c4300':'#ffce53';
+        lineTo(ctx,left,along(aR,bR,ahead));lineTo(ctx,right,along(aL,bL,ahead));
+        return;
+      }
       lineTo(ctx,left,right);
       if(width<10||length<65)return;
       const dashLength=Math.min(9,length*.035),tx=(b[0]-a[0])/length*direction,ty=(b[1]-a[1])/length*direction;
@@ -155,8 +162,8 @@
         lineTo(ctx,along(a,b,r.thresholdA+inset),along(a,b,r.thresholdB-inset));
       ctx.setLineDash([]);
     }
-    if(r.first&&r.thresholdA<.96)threshold(r.thresholdA===0?Math.min(.03,3/length):r.thresholdA,1);
-    if(r.last&&r.thresholdB>.04)threshold(r.thresholdB===1?Math.max(.97,1-3/length):r.thresholdB,-1);
+    if(r.first&&r.thresholdA<.96)threshold(r.thresholdA===0?Math.min(.03,3/length):r.thresholdA,1,r.closedA);
+    if(r.last&&r.thresholdB>.04)threshold(r.thresholdB===1?Math.max(.97,1-3/length):r.thresholdB,-1,r.closedB);
     return true;
   }
   function paintLabels(ctx,r,w,h,{theme,font,used,showHeading}){

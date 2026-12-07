@@ -22,6 +22,7 @@ const channels=Object.freeze({
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
   xplanePosition:'skyroute:xplane-position',
+  msfsRunways:'skyroute:msfs-runways',
   settings:'skyroute:settings',
   copyLogs:'skyroute:copy-logs',
   pluginStatus:'skyroute:plugin-status',
@@ -176,6 +177,7 @@ function setupIpc(){
     if(reply.canceled||!reply.filePaths[0])return pluginInstaller.status();
     return pluginInstaller.choose(reply.filePaths[0]);
   }));
+  handle(channels.msfsRunways,code=>routeChannel?.runways(code)||null);
   handle(channels.xplanePosition,async()=>{
     const msfs=routeChannel?.position();if(msfs){journal.link('msfs-position',msfs.pluginVersion);return msfs;}
     const fix=await xplane.read();

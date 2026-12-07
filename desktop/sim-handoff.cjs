@@ -3,6 +3,7 @@ const http=require('node:http');
 const {randomUUID}=require('node:crypto');
 const route=require('../app/route.js');
 const sim=require('../app/sim.js');
+const runway=require('./runway-channel-data.cjs');
 
 const PORT=48921;
 const HEADER='x-skyroute-efb';
@@ -24,6 +25,14 @@ function snapshot(plan){
 }
 function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
   let pending=null,closed=false,lastPosition=null,lastPositionTime=0,lastContact=0,lastHeartbeat=0,pluginVersion='',sequence=0;
+  let lastRunwayPoll=0;
+  const runwayJobs=new Map();
+  function finishRunways(job,result){
+    if(runwayJobs.get(job.id)!==job)return;
+    runwayJobs.delete(job.id);
+    clearTimeout(job.timer);
+    job.resolve(result);
+  }
   function settle(result){
     if(!pending)return;
     const job=pending;pending=null;clearTimeout(job.timer);
@@ -51,7 +60,8 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       if(origin===ORIGIN)res.setHeader('Access-Control-Allow-Origin',ORIGIN);
       res.end(body===undefined?undefined:JSON.stringify(body));
     }
-    if(req.url!==PATH||req.headers.host!=='127.0.0.1:'+actualPort||
+    const isRunways=req.url===runway.PATH;
+    if((req.url!==PATH&&!isRunways)||req.headers.host!=='127.0.0.1:'+actualPort||
       (origin!==undefined&&origin!==ORIGIN))return reply(403);
     if(req.method==='OPTIONS'&&origin===ORIGIN){
       res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
@@ -63,6 +73,13 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     // A regular web page cannot put this header on a cross-origin simple request.
     if(req.headers[HEADER]!=='1')return reply(403);
     if(req.method==='GET'){
+      if(isRunways){
+        lastRunwayPoll=Date.now();
+        const job=Array.from(runwayJobs.values()).find(item=>!item.sent);
+        if(!job)return reply(204);
+        job.sent=true;
+        return reply(200,{id:job.id,code:job.code});
+      }
       lastContact=Date.now();
       const job=pending;
       if(!job||job.claimed)return reply(204);
@@ -75,12 +92,20 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     req.on('data',part=>{
       if(invalid)return;
       body+=part;
-      if(body.length>1024){invalid=true;reply(413);}
+      if(body.length>(isRunways?16384:1024)){invalid=true;reply(413);}
     });
     req.on('end',()=>{
       if(invalid)return;
       let message;
       try{message=JSON.parse(body);}catch(_){return reply(400);}
+      if(isRunways){
+        const job=runwayJobs.get(message?.id);
+        if(!job?.sent||job.code!==message.code)return reply(409);
+        const strips=message.strips===null?null:runway.sanitize(message.strips);
+        if(message.strips!==null&&strips===null)return reply(400);
+        finishRunways(job,strips===null?null:{source:'MSFS',strips});
+        return reply(204);
+      }
       if(message?.state==='position'){
         const f=message.fix;
         if(f!==null&&(!Number.isFinite(f?.lat)||!Number.isFinite(f?.lon)||Math.abs(f.lat)>90||Math.abs(f.lon)>180))return reply(400);
@@ -123,6 +148,17 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
       if(lastContact&&now-lastContact<=10000)return 'waiting-data';
       return 'not-connected';
     },
+    async runways(code){
+      if(!runway.airportCode(code)||!await ready||closed||!lastRunwayPoll||Date.now()-lastRunwayPoll>12000)return null;
+      const duplicate=Array.from(runwayJobs.values()).find(job=>job.code===code);
+      if(duplicate)return duplicate.promise;
+      if(runwayJobs.size>=6)return null;
+      const job={id:randomUUID(),code,sent:false};
+      job.promise=new Promise(resolve=>{job.resolve=resolve;});
+      job.timer=setTimeout(()=>finishRunways(job,null),7000);
+      runwayJobs.set(job.id,job);
+      return job.promise;
+    },
     async send(plan){
       let validated;
       try{validated=snapshot(plan);}
@@ -145,6 +181,7 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
     },
     close(){
       closed=true;settle({state:'error',message:'SkyRoute закрыт.',diagnostic:{code:'BRIDGE_CLOSED',stage:'handoff'}});
+      for(const job of runwayJobs.values())finishRunways(job,null);
       server.close();server.closeAllConnections?.();
     }
   };
