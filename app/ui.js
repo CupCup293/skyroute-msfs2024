@@ -209,7 +209,7 @@
           <button data-act="selected-remove" hidden>Убрать</button>
         </div>
       </details>
-          <section class="sky-airport-card" data-airport-card hidden aria-label="Превью аэропорта">
+          <section class="sky-airport-card" data-airport-card hidden tabindex="-1" aria-label="Превью аэропорта">
             <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
             <p class="sky-kicker" data-airport-meta></p>
             <canvas class="sky-airport-diagram" aria-label="Схема взлётно-посадочных полос"></canvas>
@@ -316,7 +316,7 @@
       schedule();
     }
     if (!ctx && onMapError) throw Error('Планшет не предоставил Canvas 2D (getContext вернул null)');
-    let airportCard=null,browsedAirport=null;
+    let airportCard=null,browsedAirport=null,returnFromAirport=null;
     const appearance=root.SkyAppearance?.mount(q('[data-appearance-host]'),{
       shell:el,storage,onChange(){applyTrackPreferences();drawAirportCard();syncRuler();render();schedule();}
     });
@@ -343,10 +343,12 @@
       const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
       if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:appearance?.theme()||'dark'});
     }
-    function showAirportCard(airport){
+    function showAirportCard(airport,{fromSearch=false}={}){
       if(dockHidden){dockHidden=false;applyDock(true);}
       airportCard=airport;workbench.show('route');q('[data-airport-card]').hidden=false;drawAirportCard();
       const card=q('[data-airport-card]');
+      returnFromAirport=fromSearch?q('[data-act=airport-search-open]'):null;
+      if(fromSearch)card.focus({preventScroll:true});
       const panel=q('.sky-panel');
       const cardBox=card.getBoundingClientRect(), panelBox=panel.getBoundingClientRect();
       if(panel.scrollHeight>panel.clientHeight&&cardBox.bottom>panelBox.bottom)panel.scrollTop+=cardBox.bottom-panelBox.bottom+8;
@@ -1091,7 +1093,7 @@
       label:'Результаты поиска аэропортов',
       search:query=>R.findAirports(airports,query),
       read:()=>browsedAirport,
-      onPick(airport){browsedAirport=airport;openAirportSearch(false);showAirportCard(airport);},
+      onPick(airport){browsedAirport=airport;openAirportSearch(false,{focus:false});showAirportCard(airport,{fromSearch:true});},
       onEditing(){}
     });
     const filesMenu=q('[data-file-menu]');
@@ -1184,13 +1186,25 @@
       q('[data-act=appearance]').setAttribute('aria-expanded',String(!tray.hidden));
     });
     action('ctx-airport',()=>{const airport=mapMenuTarget?.airport;closeMapMenu();if(airport)showAirportCard(airport);});
-    on(q('[data-flight-panel]'),'toggle',()=>{drawFlightPanel();schedule();});
+    on(q('[data-flight-panel]'),'toggle',event=>{
+      el.dataset.flightExpanded=String(event.currentTarget.open);
+      schedule();
+    });
     on(q('[data-show-flight-path]'),'change',event=>{
       if(appearance)appearance.update({trackVisible:event.target.checked});
       else schedule();
     });
     action('clear-track',()=>{flightTrack?.reset();drawFlightPanel();schedule();});
-    action('airport-card-close',()=>{airportCard=null;q('[data-airport-card]').hidden=true;});
+    function closeAirportCard(){
+      airportCard=null;q('[data-airport-card]').hidden=true;
+      const back=returnFromAirport;returnFromAirport=null;
+      (back||canvas).focus({preventScroll:true});
+    }
+    action('airport-card-close',closeAirportCard);
+    on(q('[data-airport-card]'),'keydown',event=>{
+      if(event.key!=='Escape')return;
+      event.preventDefault();event.stopPropagation();closeAirportCard();
+    });
     function zoomToAirport(airport){
       if(following)setFollowing(false);
       if(!layers.runways)q('[data-layer=runways]').click();

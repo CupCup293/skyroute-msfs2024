@@ -595,3 +595,19 @@ body:has(#skyroute){margin:0;background:#111619}
     background:var(--line);border-radius:3px}
   .sky-dock-split:hover::after,.sky-dock-split:focus-visible::after{background:var(--accent)}
 }
+
+/* Keep the expanded flight profile in the same viewport as the map. */
+@media(min-width:681px){
+  .sky-shell[data-flight-expanded=true] .sky-map>canvas{
+    min-height:235px;height:clamp(235px,calc(100vh - 315px),820px)
+  }
+  .sky-shell[data-flight-expanded=true] .sky-panel{
+    max-height:clamp(235px,calc(100vh - 315px),820px)
+  }
+}
+@media(min-width:681px) and (max-width:1000px){
+  .sky-header [data-act="fit"]{display:none}
+  .sky-header{padding-inline:8px;gap:4px}
+  .sky-header-actions,.sky-header-history{gap:4px}
+}
+.sky-airport-card:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

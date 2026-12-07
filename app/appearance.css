@@ -197,3 +197,11 @@ body:has(#skyroute[data-sky-theme=graphite]) { background: #20201e; }
   outline-offset: 1px;
 }
 .sky-shell[data-sky-theme=graphite] :is(canvas, .sky-workbench-tab):focus-visible { outline-offset: -3px; }
+
+/* Keep the primary send command distinct from neutral Graphite controls. */
+.sky-shell[data-sky-theme=graphite] .sky-header .sky-send:not(:disabled){
+  background:#4d3e2a;color:#fff0d6;border-color:#a98c53;font-weight:600;
+}
+.sky-shell[data-sky-theme=graphite] .sky-header .sky-send:hover:not(:disabled){
+  background:#655035;color:#fff7e7;border-color:#e9bd72;
+}

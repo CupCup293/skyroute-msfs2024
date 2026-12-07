@@ -115,6 +115,17 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await settingsAgain.close();
     await page.waitForFunction(()=>document.querySelector('[data-flight-average]').textContent.includes('kt'));
     assert.match(await page.locator('[data-flight-altitude]').textContent(),/3445 ft/);
+    const sizingWindow=await application.browserWindow(page);
+    const originalSize=await sizingWindow.evaluate(win=>win.getContentSize());
+    await sizingWindow.evaluate(win=>win.setContentSize(1008,663));
+    await page.waitForFunction(()=>Math.abs(innerWidth-1008)<=2);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.waitForFunction(()=>{
+      const graph=document.querySelector('.sky-flight-profile').getBoundingClientRect();
+      const map=document.querySelector('.sky-map > canvas').getBoundingClientRect();
+      return graph.height>=120&&graph.bottom<=innerHeight+1&&map.height>=235;
+    });
+    await sizingWindow.evaluate((win,size)=>win.setContentSize(...size),originalSize);
     await capture(page,'graphite-track');
     await page.locator('[data-flight-panel] > summary').click();
     assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
