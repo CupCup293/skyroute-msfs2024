@@ -1658,10 +1658,10 @@
         if(!disposed&&result?.diagnostic)diagnostic.routeResult(result.diagnostic);
         if(result?.state==='error'||!result?.state)throw Error(result?.message||'Канал отправки недоступен.');
         if(!disposed){
-          const ok=result.state==='broadcast'||result.state==='avionics-returned';
-          diagnostic.finish(trace,ok?'ok':'partial',ok?'avionics':'tablet');
-          lastTransmission.label=({broadcast:'Передан · FMC не подтверждён','avionics-returned':'Авионика сверена · активация не подтверждена','avionics-different':'В FMC другой маршрут','tablet-only':'Маршрут только в планшете'})[result.state]||'Передача не подтверждена';
-          status(result.message,!ok);
+          const outcome=root.SkyDiagnostics.transferOutcome(result);
+          diagnostic.finish(trace,outcome.phase,outcome.detail);
+          lastTransmission.label=outcome.label;
+          status(result.message,outcome.phase!=='ok');
         }
       } catch (e) {
         if(!disposed){

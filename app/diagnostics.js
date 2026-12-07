@@ -19,7 +19,11 @@
   };
   const baseEntries={
     tablet:'План принят планшетом',
-    avionics:'Подтверждена рассылка в авионику',
+    avionics:'Маршрут сверён по ответу авионики',
+    broadcast:'Сообщение разослано, маршрут в приборе не подтверждён',
+    emptyAvionics:'Авионика вернула пустой маршрут',
+    differentAvionics:'Ответ авионики отличается от плана',
+    pluginDetailsMissing:'От плагина нет данных для сверки',
     unknown:'Нет подтверждения MSFS',
     fuelEnough:'Топлива уже достаточно',
     fuelAdded:'Количество топлива сверено',
@@ -35,8 +39,8 @@
   });
   const routeStages=Object.freeze({
     'tablet-write':'загрузка в планшет','tablet-readback':'ответ планшета',
-    'avionics-write':'передача в авионику','avionics-readback':'ответ авионики',
-    'connect':'подключение к MSFS','transport':'локальный канал'
+    'avionics-sync':'рассылка в авионику','avionics-readback':'ответ авионики',
+    'listener':'подключение к MSFS','validation':'проверка плана','handoff':'локальный канал'
   });
 
   function journal(clock=Date.now){
@@ -70,6 +74,48 @@
       return records.map(entry=>({...entry}));
     }
     return {begin,finish,append,recent};
+  }
+
+  // Broadcast, flight-plan readback, and active FMC are distinct milestones.
+  // Some older relays can return a state without supporting readback details.
+  function transferOutcome(result){
+    const state=result?.state;
+    const diagnostics=result?.diagnostic;
+    const code=diagnostics?.code;
+    const hasPlan=Boolean(diagnostics?.tablet?.destination);
+    const unsupported=code==='PLUGIN_RESULT_UNDETAILED';
+    if(state==='error'||!state)return {phase:'blocked',detail:'unknown',label:'Передача не подтверждена'};
+    if(code==='AVIONICS_EMPTY_ROUTE')return {phase:'partial',detail:'emptyAvionics',label:'План в EFB · пустой ответ авионики'};
+    if(unsupported)return {phase:'partial',detail:'pluginDetailsMissing',label:'Плагин не передал данные для сверки'};
+    if(state==='avionics-returned'&&code==='AVIONICS_ROUTE_MATCHED'&&hasPlan&&
+       diagnostics.avionics?.destination===diagnostics.tablet.destination)
+      return {phase:'ok',detail:'avionics',label:'Маршрут сверён · активация в FMC не подтверждена'};
+    if(state==='avionics-different')return {phase:'partial',detail:'differentAvionics',label:'Ответ авионики отличается от плана'};
+    if(state==='tablet-only')return {phase:'partial',detail:'tablet',label:'Маршрут подтверждён только в EFB'};
+    return {phase:'partial',detail:'broadcast',label:'Маршрут разослан · ответ прибора не подтверждён'};
+  }
+
+  function arrivalEvidence(detail){
+    if(!detail||!detail.expected?.destination)return null;
+    const airport=detail.expected.destination;
+    const tablet=detail.tablet?.destination;
+    const avionics=detail.avionics?.destination;
+    if(detail.code==='PLUGIN_RESULT_UNDETAILED')return null;
+    if(detail.stage==='tablet-readback'&&tablet!==airport)
+      return {title:'Планшет не подтвердил '+airport,tone:'warn',
+        next:'Открой маршрут в штатном EFB. Пока планшет не подтвердил назначение, SkyRoute не передаёт этот план в авионику.'};
+    if(tablet!==airport)return null;
+    if(detail.code==='AVIONICS_EMPTY_ROUTE')
+      return {title:airport+' есть в EFB, но ответ авионики пуст',tone:'warn',
+        next:'Открой страницу RTE в Boeing и проверь DEST. Пустой ответ не доказывает, что в активном FMC нет маршрута.'};
+    if(avionics&&avionics!==airport)
+      return {title:'Авионика вернула другое назначение: '+avionics,tone:'warn',
+        next:'Сверь DEST в FMC с '+airport+'. Ответ системы может относиться к другому плану, а не к только что отправленному.'};
+    if(avionics===airport)
+      return {title:'Назначение '+airport+' подтверждено EFB и авионикой',tone:'good',
+        next:'Если на ND нет линии до аэропорта, проверь выбранный заход и последнюю страницу LEGS. Ответ авионики не подтверждает, что план активирован.'};
+    return {title:airport+' подтверждён в EFB, не подтверждён в авионике',tone:'warn',
+      next:'Проверь назначение в FMC. Повторно отправлять маршрут только для проверки не нужно.'};
   }
 
   function review(state){
@@ -226,10 +272,12 @@
         domAppend(report,elt(doc,'p','sky-kicker','Не совпали: '+issues.join(', ')+'.'+
           (detail.firstDifferentLeg?' Первая отличающаяся точка: №'+detail.firstDifferentLeg+'.':'')));
       }
-      if(detail.code==='AVIONICS_EMPTY_ROUTE')
-        domAppend(report,elt(doc,'p','sky-kicker','Точка назначения подтверждена планшетом. Пустой ответ авионики не подтверждает, что пуст активный FMC.'));
-      if(detail.mismatches?.includes('DESTINATION')&&detail.stage==='avionics-readback'){
-        domAppend(report,elt(doc,'p','sky-kicker','Проверь поля DEST и LEGS в FMC. Ответ авионики не подтверждает активацию маршрута.'));
+      const evidence=arrivalEvidence(detail);
+      if(evidence){
+        const note=elt(doc,'div','sky-diagnostic-item sky-arrival-evidence');
+        note.dataset.tone=evidence.tone;
+        domAppend(note,elt(doc,'strong','sky-diagnostic-value',evidence.title),elt(doc,'p','sky-kicker',evidence.next));
+        domAppend(report,note);
       }
     }
 
@@ -253,7 +301,7 @@
     return {render:drawHealth,start,finish,mark,routeResult};
   }
 
-  const api={mount,journal,review};
+  const api={mount,journal,review,transferOutcome,arrivalEvidence};
   root.SkyDiagnostics=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
