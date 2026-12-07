@@ -58,7 +58,9 @@
     return {code:value.code,stage:value.stage,expected:safeShape(value.expected),tablet:safeShape(value.tablet),
       avionics:safeShape(value.avionics),mismatches:fields,
       firstDifferentLeg:Number.isInteger(value.firstDifferentLeg)&&value.firstDifferentLeg>=1&&value.firstDifferentLeg<=60
-        ? value.firstDifferentLeg : null};
+        ? value.firstDifferentLeg : null,
+      ...(Number.isInteger(value.avionicsReadbacks)&&value.avionicsReadbacks>=1&&value.avionicsReadbacks<=3?
+        {avionicsReadbacks:value.avionicsReadbacks}:{})};
   }
   function compareRoute(expected, actual) {
     const near=(a,b)=>Number.isFinite(b)&&Math.abs(a-b)<0.0001;
@@ -190,9 +192,9 @@
       finally{try{source.off('AvionicsRouteRequestResponse',event);}catch(_){}}
     }
     async function send(plan, onStage = () => {}) {
-      let expected=null, tablet=null, avionics=null, diff=null;
+      let expected=null, tablet=null, avionics=null, diff=null, avionicsReadbacks=0;
       let code='ROUTE_INVALID', stage='validation';
-      const diagnostic=()=>normalizeDiagnostic({code,stage,expected,tablet,avionics,...diff});
+      const diagnostic=()=>normalizeDiagnostic({code,stage,expected,tablet,avionics,avionicsReadbacks,...diff});
       const result=(state,message)=>{
         const detail=diagnostic();
         return {state,message:message+destinationHint(detail),diagnostic:detail};
@@ -252,10 +254,25 @@
           const matched=await subscription.event;active();
           if(!matched)return tabletOnly('MSFS не подтвердил рассылку в авионику.');
           stage='avionics-readback';code='AVIONICS_READBACK_UNAVAILABLE';
-          const verified=await verifyAvionics();active();
+          let verified=await verifyAvionics();active();
           if(!verified)return result('broadcast','MSFS разослал маршрут. Прибор не вернул маршрут для проверки.');
-          avionics=shape(verified);
+          avionicsReadbacks++;
           diff=compareRoute(route,verified);
+          // AvionicsRouteSync is a broadcast, not a notification that import
+          // has finished. An instrument can reply with the old/incomplete
+          // route while it is still loading. Re-read only; do not resend,
+          // change a runway, duplicate the destination, or trigger EXEC.
+          for(const wait of [300,600]){
+            if(!diff.mismatches.some(field=>field==='DESTINATION'||field==='LEG_COUNT'||field==='LEG_ORDER_OR_POSITION'))break;
+            await new Promise(resolve=>setTimeout(resolve,wait));
+            active();
+            const next=await verifyAvionics();active();
+            if(!next)break;
+            avionicsReadbacks++;
+            verified=next;
+            diff=compareRoute(route,verified);
+          }
+          avionics=shape(verified);
           if(diff.mismatches.length){
             code='AVIONICS_ROUTE_MISMATCH';
             return result('avionics-different','Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.');

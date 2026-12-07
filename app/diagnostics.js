@@ -200,7 +200,11 @@
       if(!detail)return;
       const title=elt(doc,'h3','','Последняя проверка маршрута');
       const code=elt(doc,'p','sky-kicker',
-        (routeStages[detail.stage]||'Обмен маршрутом')+(detail.code?' · '+detail.code:''));
+        (routeStages[detail.stage]||'Обмен маршрутом')+(detail.code?' · '+detail.code:'')+
+        (detail.avionicsReadbacks>1?' · ответов авионики: '+detail.avionicsReadbacks:''));
+      const oldPlugin=detail.code==='PLUGIN_RESULT_UNDETAILED'
+        ?elt(doc,'p','sky-kicker','Этот плагин сообщил итог без данных маршрута. Обнови плагин, чтобы увидеть аэропорт прилёта в ответе MSFS.')
+        :null;
       const readbacks=elt(doc,'dl','sky-diagnostic-checks');
       function row(label,data){
         const column=elt(doc,'div','sky-diagnostic-item');
@@ -213,7 +217,9 @@
       row('SkyRoute',detail.expected);
       row('Планшет MSFS',detail.tablet);
       row('Авионика',detail.avionics);
-      domAppend(report,title,code,readbacks);
+      domAppend(report,title,code);
+      if(oldPlugin)domAppend(report,oldPlugin);
+      else domAppend(report,readbacks);
       const issues=(detail.mismatches||[]).map(key=>routeFields[key]).filter(Boolean);
       if(issues.length){
         domAppend(report,elt(doc,'p','sky-kicker','Не совпали: '+issues.join(', ')+'.'+
