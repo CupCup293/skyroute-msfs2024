@@ -50,3 +50,11 @@ jobs:
       - run: npm run data:runways
       - run: npx --no-install electron-builder --config desktop-builder.yml --win --x64 --dir --publish never
       - run: node --test tests/desktop.smoke.cjs
+      - name: Retain desktop UX screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: desktop-ux
+          path: dist/windows/ux/*.png
+          if-no-files-found: warn
+          retention-days: 7
