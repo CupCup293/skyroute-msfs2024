@@ -372,7 +372,8 @@
         const approachLive=Array.isArray(reply?.approaches);
         const approaches=approachLive?R.approachOptions(reply.approaches):previous?.approaches;
         liveRunways.set(code,{strips:strips??previous?.strips,approaches,approachLive,
-          next:Date.now()+(strips===null||code===plan.to?.code&&!approachLive?20000:120000)});
+          next:Date.now()+(reply===null&&code===plan.to?.code?4500:
+            strips===null||code===plan.to?.code&&!approachLive?20000:120000)});
         if(plan.to?.code===code){
           if(plan.arrivalApproach)render();
           else syncArrivalApproaches();

@@ -1,6 +1,7 @@
 name: Build and verify SkyRoute 0.5.0 candidate
 on:
   push:
+    # Trigger candidates only when the build definition is deliberately updated.
     branches: [main]
     paths: ['.github/workflows/candidate-0.5.0.yml']
 concurrency:

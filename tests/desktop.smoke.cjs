@@ -321,6 +321,9 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     const showArrival=page.getByRole('button',{name:'Показать участок до EPKK на карте SkyRoute',exact:true});
     await showArrival.click();
     assert.equal(await page.locator('.sky-map > canvas').evaluate(canvas=>canvas.ownerDocument.activeElement===canvas),true);
+    const stripEndpoint='http://127.0.0.1:48921/skyroute/v1/runways';
+    // Start the facility relay poll before announcing the simulated plugin heartbeat.
+    assert.equal((await fetch(stripEndpoint,{headers})).status,204);
     assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({state:'position',version:'0.4.0',fix:{lat:65.123,lon:55.702,heading:270}})})).status,204);
     await page.waitForFunction(()=>document.querySelector('[data-act=ownship]')?.title.includes('65.123'));
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт вне экрана'));
@@ -333,10 +336,9 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     const approachSettings=page.locator('[data-route-settings]');
     if(await approachSettings.getAttribute('open')===null)await approachSettings.locator('summary').click();
     await approachSettings.getByRole('combobox',{name:'Правила',exact:true}).selectOption('IFR');
-    const stripEndpoint='http://127.0.0.1:48921/skyroute/v1/runways';
     const selectedApproach={type:'ILS',runway:selectedRunway,suffix:'Z'};
     let catalogSent=false;
-    for(let i=0;i<36&&!catalogSent;i++){
+    for(let i=0;i<56&&!catalogSent;i++){
       const res=await fetch(stripEndpoint,{headers});
       if(res.status===200){
         const {id,code}=await res.json();
