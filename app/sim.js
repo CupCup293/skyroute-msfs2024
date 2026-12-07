@@ -21,16 +21,69 @@
     'ROUTE_INVALID', 'ROUTE_BUSY', 'ROUTE_API_UNAVAILABLE', 'BRIDGE_CLOSED', 'LISTENER_UNAVAILABLE',
     'EFB_WRITE_FAILED', 'EFB_WRITE_REJECTED', 'EFB_READBACK_FAILED', 'EFB_ROUTE_MISMATCH',
     'AVIONICS_SYNC_UNAVAILABLE', 'AVIONICS_SEND_FAILED', 'AVIONICS_SEND_REJECTED', 'AVIONICS_SYNC_TIMEOUT',
-    'AVIONICS_READBACK_UNAVAILABLE', 'AVIONICS_ROUTE_MATCHED', 'AVIONICS_ROUTE_MISMATCH',
+    'AVIONICS_READBACK_UNAVAILABLE', 'AVIONICS_EMPTY_ROUTE', 'AVIONICS_ROUTE_MATCHED', 'AVIONICS_ROUTE_MISMATCH',
     'PLUGIN_UNREACHABLE', 'PLUGIN_RESULT_TIMEOUT', 'PLUGIN_RESULT_UNDETAILED', 'DESKTOP_CHANNEL_UNAVAILABLE'
   ]);
   const stages = Object.freeze(['validation','listener','tablet-write','tablet-readback','avionics-sync','avionics-readback','handoff']);
-  const mismatches = Object.freeze(['DEPARTURE','DESTINATION','ARRIVAL_RUNWAY','RULES','CRUISE_ALTITUDE','LEG_COUNT','LEG_ORDER_OR_POSITION']);
+  const mismatches = Object.freeze(['DEPARTURE','DESTINATION','ARRIVAL_RUNWAY','ARRIVAL_PROCEDURE','APPROACH','RULES','CRUISE_ALTITUDE','LEG_COUNT','LEG_ORDER_OR_POSITION']);
   function airportCode(text) {
     return typeof text==='string' && /^[A-Z0-9]{3,8}$/.test(text) ? text : null;
   }
   function runwayCode(text) {
     return typeof text==='string' && /^(?:0[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(text) ? text : null;
+  }
+  function routeToken(value,limit){
+    const text=typeof value==='string'?value.trim():'';
+    return text.length<=limit&&/^[A-Z0-9][A-Z0-9 /.-]*$/i.test(text)?text:'';
+  }
+  function runwayIdentifier(value){
+    const code=root.SkyRoute.arrivalRunway(String(value?.number??'')+String(value?.designator??''));
+    return code?{__Type:'JS_RunwayIdentifier',number:code.slice(0,2),designator:code.slice(2)}:null;
+  }
+  function runwayName(value){return value?value.number+value.designator:'';}
+  function approachIdentifier(value){
+    const type=routeToken(value?.type,16);
+    if(!type)return null;
+    return {
+      __Type:'JS_ApproachIdentifier', type, suffix:routeToken(value?.suffix,5),
+      runway:runwayIdentifier(value?.runway)||{__Type:'JS_RunwayIdentifier',number:'',designator:''}
+    };
+  }
+  function approachName(approach){
+    return approach?[approach.type,runwayName(approach.runway),approach.suffix].filter(Boolean).join(' ').toUpperCase():'';
+  }
+  function sameLastLeg(current,prior){
+    const a=current.enroute?.[current.enroute.length-1],b=prior?.enroute?.[prior.enroute.length-1];
+    if(!b)return true;
+    return a?.hasLatLon===true&&b?.hasLatLon===true&&Number.isFinite(b.lat)&&Number.isFinite(b.lon)&&
+      Math.abs(a.lat-b.lat)<0.0001&&Math.abs(root.SkyRoute.wrapLon(a.lon-b.lon))<0.0001;
+  }
+  function preserveSelectedArrival(route,prior){
+    if(!prior||prior.destinationAirport?.ident!==route.destinationAirport.ident||
+       prior.departureAirport?.ident&&prior.departureAirport.ident!==route.departureAirport.ident||
+       typeof prior.isVfr==='boolean'&&prior.isVfr!==route.isVfr)return route;
+    const approach=approachIdentifier(prior.approach);
+    const arrival=routeToken(prior.arrival,20);
+    const approachTransition=routeToken(prior.approachTransition,20);
+    const arrivalTransition=routeToken(prior.arrivalTransition,20);
+    const connected=sameLastLeg(route,prior);
+    // Keep an approach the user actually chose in the sim. A procedure
+    // transition for a different incoming leg cannot be assumed compatible.
+    const reuseApproach=approach&&(!approachTransition||connected);
+    const reuseArrival=arrival&&connected;
+    const requested=runwayIdentifier(route.destinationRunway);
+    const selected=runwayIdentifier(prior.destinationRunway);
+    const forApproach=reuseApproach?runwayIdentifier(approach.runway):null;
+    const candidates=[requested,selected,forApproach].filter(Boolean);
+    if(candidates.some(runway=>runwayName(runway)!==runwayName(candidates[0])))return route;
+    const runway=candidates[0];
+    if(!reuseApproach&&!reuseArrival&&!selected)return route;
+    return {
+      ...route,
+      destinationRunway:runway||route.destinationRunway,
+      ...(reuseApproach?{approach,approachTransition}:{}),
+      ...(reuseArrival?{arrival,arrivalTransition}:{})
+    };
   }
   function safeShape(value) {
     if(!value||typeof value!=='object')return null;
@@ -38,7 +91,9 @@
       departure:airportCode(value.departure),
       destination:airportCode(value.destination),
       arrivalRunway:runwayCode(value.arrivalRunway),
-      legs:Number.isInteger(value.legs)&&value.legs>=0&&value.legs<=500 ? value.legs : null
+      legs:Number.isInteger(value.legs)&&value.legs>=0&&value.legs<=500 ? value.legs : null,
+      ...(routeToken(value.approach,32)?{approach:routeToken(value.approach,32)}:{}),
+      ...(routeToken(value.arrival,20)?{arrival:routeToken(value.arrival,20)}:{})
     };
   }
   function shape(route) {
@@ -49,7 +104,9 @@
       destination:route.destinationAirport?.ident,
       arrivalRunway:typeof r?.number==='string'||Number.isInteger(r?.number)
         ? root.SkyRoute.arrivalRunway(String(r.number)+String(r.designator||'')) : null,
-      legs:Array.isArray(route.enroute)?route.enroute.length:null
+      legs:Array.isArray(route.enroute)?route.enroute.length:null,
+      approach:approachName(approachIdentifier(route.approach)),
+      arrival:routeToken(route.arrival,20)
     });
   }
   function normalizeDiagnostic(value) {
@@ -70,6 +127,10 @@
     if(wanted?.departure!==seen?.departure)fields.push('DEPARTURE');
     if(wanted?.destination!==seen?.destination)fields.push('DESTINATION');
     if(wanted?.arrivalRunway&&wanted.arrivalRunway!==seen?.arrivalRunway)fields.push('ARRIVAL_RUNWAY');
+    if(wanted?.arrival&&(wanted.arrival!==seen?.arrival||routeToken(expected.arrivalTransition,20)!==routeToken(actual?.arrivalTransition,20)))
+      fields.push('ARRIVAL_PROCEDURE');
+    if(wanted?.approach&&(wanted.approach!==seen?.approach||routeToken(expected.approachTransition,20)!==routeToken(actual?.approachTransition,20)))
+      fields.push('APPROACH');
     if(expected.isVfr!==actual?.isVfr)fields.push('RULES');
     if(!near(expected.cruiseAltitude.altitude,actual?.cruiseAltitude?.altitude)||
        expected.cruiseAltitude.isFlightLevel!==actual?.cruiseAltitude?.isFlightLevel)fields.push('CRUISE_ALTITUDE');
@@ -110,7 +171,7 @@
       listeners.clear();
     }};
   }
-  function createBridge(host, {ms = 5000} = {}) {
+  function createBridge(host, {ms = 5000, preserveArrival = false} = {}) {
     let listener, ready, sending = false;
     const lifecycle = routeLifecycle();
     const signal=lifecycle.signal;
@@ -214,12 +275,20 @@
           code='ROUTE_API_UNAVAILABLE';
           throw Error('Для отправки открой SkyRoute на планшете MSFS 2024.');
         }
-        const route=root.SkyRoute.toSimRoute(plan);
+        let route=root.SkyRoute.toSimRoute(plan);
         expected=shape(route);
         sending=ownsSend=true;
         stage='listener';code='LISTENER_UNAVAILABLE';
         onStage('Подключение к планировщику MSFS…');
         await connect();active();
+        if(preserveArrival){
+          let prior;
+          try {
+            prior=await deadline(host.Coherent.call('GET_EFB_ROUTE'),'EFB previous route unavailable',1400,signal);
+          } catch(_) { active(); }
+          route=preserveSelectedArrival(route,prior);
+          expected=shape(route);
+        }
         stage='tablet-write';code='EFB_WRITE_FAILED';
         onStage('Загрузка маршрута в планшет…');
         // SEND acknowledgments alone aren't proof that a plan was accepted.
@@ -273,6 +342,11 @@
             diff=compareRoute(route,verified);
           }
           avionics=shape(verified);
+          if(!avionics?.departure&&!avionics?.destination&&avionics?.legs===0){
+            code='AVIONICS_EMPTY_ROUTE';
+            diff=null;
+            return result('broadcast','Планшет принял план, но авионика вернула пустой маршрут. Проверь DEST в FMC.');
+          }
           if(diff.mismatches.length){
             code='AVIONICS_ROUTE_MISMATCH';
             return result('avionics-different','Авионика вернула другой маршрут. Проверь назначение и последний участок в FMC.');
@@ -290,6 +364,6 @@
     }
     return {send,dispose};
   }
-  root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint};
+  root.SkySim = {createBridge,sameRoute,shape,normalizeDiagnostic,destinationHint,preserveSelectedArrival};
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SkySim;
 })(globalThis);

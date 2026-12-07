@@ -44,7 +44,7 @@ const version = __SKYROUTE_EFB_VERSION__;
     require('../app/route.js');
     // Both the tablet UI and the desktop inbox use one listener. Concurrent
     // attempts are rejected by the same bridge instead of racing the EFB plan.
-    routeBridge=routeBridge||require('../app/sim.js').createBridge(host);
+    routeBridge=routeBridge||require('../app/sim.js').createBridge(host,{preserveArrival:true});
     return routeBridge.send(plan,onStage);
   }
   function startRelay(){

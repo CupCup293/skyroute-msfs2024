@@ -29,7 +29,7 @@
   };
   const maxEntries=12;
   const routeFields=Object.freeze({
-    DEPARTURE:'аэропорт вылета',DESTINATION:'аэропорт прилёта',ARRIVAL_RUNWAY:'ВПП прилёта',
+    DEPARTURE:'аэропорт вылета',DESTINATION:'аэропорт прилёта',ARRIVAL_RUNWAY:'ВПП прилёта',ARRIVAL_PROCEDURE:'схема прибытия',APPROACH:'заход',
     RULES:'правила полёта',CRUISE_ALTITUDE:'высота',LEG_COUNT:'число промежуточных точек',
     LEG_ORDER_OR_POSITION:'порядок или координаты точек'
   });
@@ -210,6 +210,7 @@
         const column=elt(doc,'div','sky-diagnostic-item');
         const text=data?((data.departure||'—')+' → '+(data.destination||'—')+
           (data.arrivalRunway?' · ВПП '+data.arrivalRunway:'')+
+          (data.arrival?' · схема '+data.arrival:'')+(data.approach?' · заход '+data.approach:'')+
           (Number.isInteger(data.legs)?' · промежуточных точек: '+data.legs:'')):'Ответ не получен';
         domAppend(column,elt(doc,'dt','',label),elt(doc,'dd','',text));
         domAppend(readbacks,column);
@@ -225,6 +226,8 @@
         domAppend(report,elt(doc,'p','sky-kicker','Не совпали: '+issues.join(', ')+'.'+
           (detail.firstDifferentLeg?' Первая отличающаяся точка: №'+detail.firstDifferentLeg+'.':'')));
       }
+      if(detail.code==='AVIONICS_EMPTY_ROUTE')
+        domAppend(report,elt(doc,'p','sky-kicker','Точка назначения подтверждена планшетом. Пустой ответ авионики не подтверждает, что пуст активный FMC.'));
       if(detail.mismatches?.includes('DESTINATION')&&detail.stage==='avionics-readback'){
         domAppend(report,elt(doc,'p','sky-kicker','Проверь поля DEST и LEGS в FMC. Ответ авионики не подтверждает активацию маршрута.'));
       }

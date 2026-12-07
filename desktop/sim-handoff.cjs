@@ -27,8 +27,16 @@ function start({port=PORT,claimMs=8000,resultMs=45000,record=()=>{}}={}){
   function settle(result){
     if(!pending)return;
     const job=pending;pending=null;clearTimeout(job.timer);
-    const diagnostic=sim.normalizeDiagnostic({...result.diagnostic,expected:job.expected});
-    const message=result.message+sim.destinationHint(diagnostic);
+    const reply=sim.normalizeDiagnostic(result.diagnostic);
+    const intended=reply?.expected;
+    const matches=intended&&job.expected&&intended.departure===job.expected.departure&&intended?.destination===job.expected?.destination&&
+      intended?.legs===job.expected?.legs;
+    const expected=matches?{...job.expected,arrivalRunway:job.expected.arrivalRunway||intended.arrivalRunway,
+      arrival:intended.arrival,approach:intended.approach}:job.expected;
+    const diagnostic=sim.normalizeDiagnostic({...reply,expected});
+    const message=(diagnostic?.code==='AVIONICS_EMPTY_ROUTE'
+      ?'Планшет принял план, но авионика вернула пустой маршрут. Проверь DEST в FMC.'
+      :result.message)+sim.destinationHint(diagnostic);
     record('route.result',{operation:job.operation,state:result.state,diagnostic});
     job.resolve({...result,message,diagnostic});
   }
