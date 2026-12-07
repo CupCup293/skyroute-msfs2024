@@ -333,7 +333,10 @@
         runwaySession=simPluginVersion;
         runwayEpoch++;
         if(liveRunways.size){
-          liveRunways.clear();runwayOptionsFor=null;syncArrivalRunways();syncArrivalApproaches();drawAirportCard();schedule();
+          liveRunways.clear();runwayOptionsFor=null;
+          if(plan.arrivalApproach)render();
+          else {syncArrivalRunways();syncArrivalApproaches();}
+          drawAirportCard();schedule();
         }
       }
       if(!runwaySession||runwayRequest)return;
@@ -366,9 +369,14 @@
         const changed=strips!==null&&JSON.stringify(strips)!==JSON.stringify(previous?.strips);
         if(!previous&&liveRunways.size>=80)liveRunways.delete(liveRunways.keys().next().value);
         liveRunways.delete(code);
-        const approaches=Array.isArray(reply?.approaches)?R.approachOptions(reply.approaches):previous?.approaches;
-        liveRunways.set(code,{strips:strips??previous?.strips,approaches,next:Date.now()+(strips===null?20000:120000)});
-        if(plan.to?.code===code)syncArrivalApproaches();
+        const approachLive=Array.isArray(reply?.approaches);
+        const approaches=approachLive?R.approachOptions(reply.approaches):previous?.approaches;
+        liveRunways.set(code,{strips:strips??previous?.strips,approaches,approachLive,
+          next:Date.now()+(strips===null||code===plan.to?.code&&!approachLive?20000:120000)});
+        if(plan.to?.code===code){
+          if(plan.arrivalApproach)render();
+          else syncArrivalApproaches();
+        }
         if(changed){
           if(airportCard?.code===code)drawAirportCard();
           if(plan.to?.code===code){runwayOptionsFor=null;syncArrivalRunways();}
@@ -725,7 +733,8 @@
     let approachOptionKey='';
     function syncArrivalApproaches(){
       const code=plan.to?.code;
-      const source=liveRunways.get(code)?.approaches;
+      const cached=liveRunways.get(code);
+      const source=cached?.approachLive?cached.approaches:null;
       const active=R.approachKey(plan.arrivalApproach);
       const field=q('[data-arrival-approach]'),row=q('[data-approach-row]'),note=q('[data-approach-note]');
       row.hidden=!code||plan.rules!=='IFR'||!runwayLookup;
@@ -839,12 +848,16 @@
       if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
       q('[data-out=stats]').textContent=info.legs.length?
         info.legs.length+' тчк. · '+units.distance(info.distance).toFixed(1)+' '+units.distanceUnit:'Нет точек';
-      const problem=info.issue;
+      const selectedApproach=R.approachKey(plan.arrivalApproach);
+      const entry=liveRunways.get(plan.to?.code);
+      const outdated=selectedApproach&&(!entry?.approachLive||
+        !entry.approaches.some(approach=>R.approachKey(approach)===selectedApproach));
+      const problem=info.issue||(outdated?'Выбранный заход не подтверждён: обнови данные MSFS или сними выбор.':'');
       const send = q('[data-act=send]');
       send.disabled = pending || !canSend || Boolean(problem) || Boolean(editingAirport);
       send.title = !canSend ? 'Доступно внутри MSFS 2024' : (problem || 'Передать текущий план');
       q('[data-act=reverse]').disabled = !plan.from || !plan.to || Boolean(editingAirport);
-      q('[data-act=export]').disabled = Boolean(problem || editingAirport);
+      q('[data-act=export]').disabled = Boolean(info.issue || editingAirport);
       q('[data-act=coordinate]').disabled = plan.via.length >= R.MAX_WAYPOINTS;
       q('[data-act=send-from-pane]').disabled=send.disabled;
       diagnostic.render({connected:Boolean(bridge),desktopLink:nativeSend,routeProblem:problem,fuelEstimate:fuelResult,
@@ -1788,7 +1801,8 @@
     on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(false); render(); });
     on(q('[data-field=alt]'),'change',()=>{save();render();});
     on(q('[data-arrival-approach]'),'change',event=>{
-      const choices=liveRunways.get(plan.to?.code)?.approaches||[];
+      const candidate=liveRunways.get(plan.to?.code);
+      const choices=candidate?.approachLive?candidate.approaches:[];
       const selected=choices.find(item=>R.approachKey(item)===event.target.value&&
         (!plan.arrivalRunway||plan.arrivalRunway===item.runway));
       if(selected)plan.arrivalApproach=selected;
