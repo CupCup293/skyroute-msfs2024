@@ -329,6 +329,39 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.match(await page.locator('[data-sim-instructions]').textContent(),/0\.4\.0/);
     await page.getByRole('button',{name:'Найти мой самолёт',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-sim-badge]')?.textContent.includes('самолёт на карте'));
+    await page.getByRole('tab',{name:'Маршрут',exact:true}).click();
+    const approachSettings=page.locator('[data-route-settings]');
+    if(await approachSettings.getAttribute('open')===null)await approachSettings.locator('summary').click();
+    await approachSettings.getByRole('combobox',{name:'Правила',exact:true}).selectOption('IFR');
+    const stripEndpoint='http://127.0.0.1:48921/skyroute/v1/runways';
+    const selectedApproach={type:'ILS',runway:selectedRunway,suffix:'Z'};
+    let catalogSent=false;
+    for(let i=0;i<36&&!catalogSent;i++){
+      const res=await fetch(stripEndpoint,{headers});
+      if(res.status===200){
+        const {id,code}=await res.json();
+        assert.equal((await fetch(stripEndpoint,{method:'POST',headers,body:JSON.stringify({
+          id,code,strips:null,approaches:code==='EPKK'?[selectedApproach]:[]
+        })})).status,204);
+        catalogSent=code==='EPKK';
+      }else await new Promise(resolve=>setTimeout(resolve,125));
+    }
+    assert.equal(catalogSent,true);
+    const approachSelector=page.getByRole('combobox',{name:'Заход из MSFS',exact:true});
+    await approachSelector.selectOption('ILS|'+selectedRunway+'|Z');
+    await page.locator('[data-act=send]').click();
+    const approachEndpoint=endpoint+'/approach';
+    let selectedJob;
+    for(let i=0;i<30&&!selectedJob;i++){
+      const res=await fetch(approachEndpoint,{headers});
+      if(res.status===200)selectedJob=await res.json();
+      else await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.deepEqual(selectedJob?.plan.arrivalApproach,selectedApproach);
+    assert.equal((await fetch(endpoint,{headers})).status,204,'The old route endpoint cannot drop an explicit approach');
+    for(const state of ['claim','error']){
+      assert.equal((await fetch(approachEndpoint,{method:'POST',headers,body:JSON.stringify({id:selectedJob.id,state})})).status,204);
+    }
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
   }finally{
     if(application)await application.close();
