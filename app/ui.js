@@ -53,14 +53,16 @@
     const {plan,view} = R.readDraft(storage,airportByCode);
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
-    function save() {
+    const history=R.planHistory(plan);
+    function save(record=true) {
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
+      if(record!==false)history.push({...plan,alt:lastAltitude});
       R.writeDraft(storage,plan,view,lastAltitude);
     }
     let rulerActive=false, rulerStart=null, rulerEnd=null, rulerHover=null, following=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false;
-    let inspecting=false, movingPoint=null;
+    let inspecting=false, movingPoint=null, inserting=false;
     const airportSearches=new Map();
     let trackCache;
     const reducedMotion = root.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -69,6 +71,8 @@
     el.innerHTML = `
       <header class="sky-header"><h1>SkyRoute <small>2024</small> <span class="sky-desktop-build" data-desktop-build hidden></span></h1>
         <div class="sky-actions"><button data-act="demo">Пример</button>
+        <button data-act="undo-route" title="Отменить правку (Ctrl+Z)" aria-label="Отменить правку маршрута" disabled>Отменить</button>
+        <button data-act="redo-route" title="Повторить правку (Ctrl+Shift+Z)" aria-label="Повторить правку маршрута" disabled>Повторить</button>
         <button data-act="fit">Показать маршрут</button>
         <button data-act="pln-picker" ${bridge?'hidden':''}>Открыть .PLN</button>
         <input type="file" data-file="pln" accept=".pln,application/xml,text/xml" hidden>
@@ -120,6 +124,7 @@
           <div class="sky-point-tools" data-point-tools hidden>
             <span data-point-message role="status" aria-live="polite"></span>
             <button data-act="move-map-point" hidden>Переместить</button>
+            <button data-act="insert-map-point" hidden>Вставить точку</button>
             <button data-act="cancel-map-move" hidden>Отмена</button>
           </div>
           </div>
@@ -433,6 +438,10 @@
       const selected=info.legs.findIndex(leg=>leg.point===selectedPoint);
       if(selected<0)selectedPoint=null;
       if(movingPoint&&!plan.via.includes(movingPoint))movingPoint=null;
+      if(!plan.from||!plan.to)inserting=false;
+      const historyBlocked=pending||fueling||Boolean(editingAirport)||Boolean(editingPoint);
+      q('[data-act=undo-route]').disabled=historyBlocked||!history.canUndo();
+      q('[data-act=redo-route]').disabled=historyBlocked||!history.canRedo();
       syncPointTools();
       if(selected>=0)routeReview.select(selected);
       else routeReview.clear();
@@ -558,10 +567,12 @@
       q('[data-act=inspect-map]').setAttribute('aria-pressed',String(inspecting));
       const viaIndex=plan.via.indexOf(selectedPoint);
       const label=selectedPoint?.code||(viaIndex>=0?'WP'+String(viaIndex+1).padStart(2,'0'):'');
-      q('[data-point-message]').textContent=movingPoint?'Выбери новое место для '+label:
+      q('[data-point-message]').textContent=inserting?'Кликни на участок маршрута':movingPoint?'Выбери новое место для '+label:
         label?'Выбрана точка '+label:'Выбери точку маршрута на карте';
-      q('[data-act=move-map-point]').hidden=viaIndex<0||Boolean(movingPoint);
-      q('[data-act=cancel-map-move]').hidden=!movingPoint;
+      q('[data-act=move-map-point]').hidden=viaIndex<0||Boolean(movingPoint)||inserting;
+      q('[data-act=insert-map-point]').hidden=!plan.from||!plan.to||Boolean(movingPoint)||inserting;
+      q('[data-act=insert-map-point]').disabled=plan.via.length>=R.MAX_WAYPOINTS;
+      q('[data-act=cancel-map-move]').hidden=!movingPoint&&!inserting;
     }
     function syncRuler(){
       const panel=q('[data-ruler-panel]');
@@ -783,7 +794,7 @@
       airportSearches.set(kind,search);
     }
     for (const b of Array.from(el.querySelectorAll('[data-mode]'))) on(b,'click',() => {
-      if(inspecting){inspecting=false;movingPoint=null;syncPointTools();}
+      if(inspecting){inspecting=false;movingPoint=null;inserting=false;syncPointTools();}
       if(rulerActive){rulerActive=false;resetRuler();}
       setMode(b.dataset.mode);
     });
@@ -792,13 +803,13 @@
     action('map-fit',fit);
     action('ruler',()=>{
       rulerActive=!rulerActive;
-      if(rulerActive){inspecting=false;movingPoint=null;syncPointTools();}
+      if(rulerActive){inspecting=false;movingPoint=null;inserting=false;syncPointTools();}
       resetRuler();
       if(rulerActive)canvas.focus({preventScroll:true});
     });
     action('ruler-clear',resetRuler);
     action('inspect-map',()=>{
-      inspecting=!inspecting;movingPoint=null;
+      inspecting=!inspecting;movingPoint=null;inserting=false;
       if(inspecting){rulerActive=false;resetRuler();canvas.focus({preventScroll:true});}
       syncPointTools();
     });
@@ -809,12 +820,40 @@
       canvas.focus({preventScroll:true});
       syncPointTools();
     });
-    action('cancel-map-move',()=>{movingPoint=null;syncPointTools();});
+    action('insert-map-point',()=>{
+      if(!plan.from||!plan.to||plan.via.length>=R.MAX_WAYPOINTS)return;
+      if(following)setFollowing(false);
+      inserting=true;movingPoint=null;
+      canvas.focus({preventScroll:true});syncPointTools();
+    });
+    action('cancel-map-move',()=>{movingPoint=null;inserting=false;syncPointTools();});
+    function restoreHistory(direction){
+      if(pending||fueling||editingAirport||editingPoint)return;
+      const snapshot=history[direction]();
+      if(!snapshot)return;
+      delete plan.alternate;
+      Object.assign(plan,snapshot);
+      selectedPoint=movingPoint=null;inserting=false;
+      alternatePanel.sync();syncAirports();nextMapMode();
+      q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
+      save(false);render();
+      status(direction==='undo'?'Правка маршрута отменена.':'Правка маршрута повторена.');
+    }
+    action('undo-route',()=>restoreHistory('undo'));
+    action('redo-route',()=>restoreHistory('redo'));
+    on(el,'keydown',event=>{
+      if(!(event.ctrlKey||event.metaKey)||event.altKey||event.repeat||
+        event.key.toLowerCase()!=='z'||event.target?.isContentEditable||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName||''))return;
+      const direction=event.shiftKey?'redo':'undo';
+      if(q('[data-act='+direction+'-route]').disabled)return;
+      event.preventDefault();restoreHistory(direction);
+    });
     action('follow-plane',()=>{if(aircraftFix)setFollowing(!following);});
     on(canvas,'keydown',event=>{
       if(event.key==='Escape'&&inspecting){
         event.preventDefault();
-        if(movingPoint)movingPoint=null;
+        if(movingPoint||inserting){movingPoint=null;inserting=false;}
         else inspecting=false;
         syncPointTools();
         return;
@@ -1101,7 +1140,8 @@
       if (!from || !to) return;
       closeEditor(false);
       delete plan.alternate;alternatePanel.sync();
-      plan.via=[{lat:51.38,lon:20.60}]; setAirport('from',from); setAirport('to',to); fit();
+      plan.via=[{lat:51.38,lon:20.60}]; plan.from=from;plan.to=to;editingAirport=null;
+      syncAirports();nextMapMode();fit();save();render();
     });
     action('reverse',() => {
       if (!plan.from || !plan.to || editingAirport) return;
@@ -1147,7 +1187,8 @@
       }
       finally { pending=false; if (!disposed) render(); }
     });
-    on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(); render(); });
+    on(q('[data-field=alt]'),'input', e => { plan.alt=e.target.valueAsNumber; save(false); render(); });
+    on(q('[data-field=alt]'),'change',()=>{save();render();});
     on(q('[data-field=rules]'),'change',e => { plan.rules=e.target.value; save(); render(); });
     function nearestAirport(x,y,radius){
       let airport=null,best=radius;
@@ -1172,6 +1213,17 @@
       schedule();
     }
     function inspectTap({x,y,w,h}){
+      if(inserting){
+        const hit=L.nearestLeg(track(elements(),view.zoom),view,{x,y,w,h},R.wrapLon);
+        if(!hit){status('Кликни ближе к линии маршрута.',true);return;}
+        const target=unproject(hit.x,hit.y,w,h);
+        try{
+          plan.via=R.insertWaypoint(plan,hit.index,{lat:target.lat.toFixed(7),lon:target.lon.toFixed(7)});
+          selectedPoint=plan.via[hit.index];inserting=false;
+          save();render();status('Точка вставлена в маршрут.');
+        }catch(error){status(error.message,true);}
+        return;
+      }
       if(movingPoint){
         const index=plan.via.indexOf(movingPoint);
         if(index<0){movingPoint=null;syncPointTools();return;}

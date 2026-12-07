@@ -157,6 +157,46 @@
     via[index]=point;
     return via;
   }
+  function insertWaypoint(plan,index,input){
+    if(plan.via.length>=MAX_WAYPOINTS)throw Error('Не больше 60 промежуточных точек.');
+    if(!Number.isInteger(index)||index<0||index>plan.via.length)throw Error('Участок больше не существует.');
+    const via=plan.via.slice();
+    via.splice(index,0,null);
+    return placeWaypoint({...plan,via},index,input);
+  }
+  function planHistory(initial,limit=40){
+    function copy(plan){
+      const snapshot={from:plan.from||null,to:plan.to||null,
+        via:plan.via.map(point=>({lat:point.lat,lon:point.lon})),alt:plan.alt,rules:plan.rules};
+      if(plan.alternate)snapshot.alternate=plan.alternate;
+      return snapshot;
+    }
+    function equal(a,b){
+      return a.from?.code===b.from?.code&&a.to?.code===b.to?.code&&a.alternate?.code===b.alternate?.code&&
+        a.alt===b.alt&&a.rules===b.rules&&a.via.length===b.via.length&&
+        a.via.every((p,i)=>p.lat===b.via[i].lat&&p.lon===b.via[i].lon);
+    }
+    const back=[],forward=[];
+    let current=copy(initial);
+    return {
+      canUndo:()=>Boolean(back.length),canRedo:()=>Boolean(forward.length),
+      push(plan){
+        const next=copy(plan);
+        if(equal(current,next))return false;
+        back.push(current);
+        if(back.length>limit)back.shift();
+        current=next;forward.length=0;return true;
+      },
+      undo(){
+        if(!back.length)return null;
+        forward.push(current);current=back.pop();return copy(current);
+      },
+      redo(){
+        if(!forward.length)return null;
+        back.push(current);current=forward.pop();return copy(current);
+      }
+    };
+  }
   function dms(value, positive, negative) {
     const units=Math.round(Math.abs(value)*360000);
     const degrees=Math.floor(units/360000);
@@ -202,7 +242,7 @@
     return {lat:clamp(anchor.lat+(y-h/2)/scale,-88,88),lon:wrapLon(anchor.lon-(x-w/2)/scale)};
   }
   const api = {validate, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
-    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
+    MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
 })(globalThis);

@@ -134,6 +134,27 @@ test('packaged EFB app opens the planner without legacy gauge globals',async()=>
     await mapCanvas.click({position:{x:Math.floor(box.width/2)+45,y:Math.floor(box.height/2)-25}});
     assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
     assert.equal(await page.locator('tbody tr').count(),beforeCount);
+    const undo=page.getByRole('button',{name:'Отменить правку маршрута'});
+    const redo=page.getByRole('button',{name:'Повторить правку маршрута'});
+    await undo.click();
+    assert.equal(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
+    await redo.click();
+    assert.notEqual(await runwayRow.locator('td').nth(1).textContent(),oldCoords);
+    await page.getByRole('button',{name:'Показать маршрут',exact:true}).click();
+    await page.getByRole('button',{name:'Вставить точку',exact:true}).click();
+    const onLine=await mapCanvas.evaluate(canvas=>{
+      const R=window.SkyRoute, saved=JSON.parse(localStorage.getItem(R.DRAFT_KEY));
+      const from={lat:52.166,lon:20.967};
+      const arc=R.greatCircle(from,saved.via[0],5);
+      const p=arc[Math.floor(arc.length/2)];
+      const {width:w,height:h}=canvas.getBoundingClientRect();
+      const scale=w*saved.view.zoom/360;
+      return {x:w/2+R.wrapLon(p.lon-saved.view.lon)*scale,y:h/2+(saved.view.lat-p.lat)*scale};
+    });
+    await mapCanvas.click({position:onLine});
+    assert.equal(await page.locator('tbody tr').count(),beforeCount+1);
+    await undo.click();
+    assert.equal(await page.locator('tbody tr').count(),beforeCount);
     await mapCanvas.press('Escape');
     assert.equal(await inspect.getAttribute('aria-pressed'),'false');
     // Saving a PLN records a file event; this catches DOM helpers being

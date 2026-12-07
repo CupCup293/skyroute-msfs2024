@@ -83,6 +83,22 @@
     }
     return copies;
   }
+  function nearestLeg(tracks,view,hit,wrap,tolerance=14){
+    let best=tolerance*tolerance, chosen=null;
+    for(let i=0;i<tracks.length;i++){
+      for(const line of wrappedTrack(tracks[i],view,hit.w,hit.h,wrap)){
+        for(let j=1;j<line.length;j++){
+          const [ax,ay]=line[j-1], [bx,by]=line[j];
+          const dx=bx-ax,dy=by-ay,length=dx*dx+dy*dy;
+          if(!length)continue;
+          const t=Math.max(0,Math.min(1,((hit.x-ax)*dx+(hit.y-ay)*dy)/length));
+          const ex=hit.x-(ax+t*dx), ey=hit.y-(ay+t*dy), distance=ex*ex+ey*ey;
+          if(distance<best){best=distance;chosen={index:i,x:ax+t*dx,y:ay+t*dy};}
+        }
+      }
+    }
+    return chosen;
+  }
   function rulerStats(from,to,route){
     if(!from||!to)return null;
     const nm=route.distance(from,to);
@@ -238,7 +254,7 @@
       dispose(){listeners.forEach(remove=>remove());}
     };
   }
-  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,wrappedTrack,rulerStats,background,borderLabels,panel};
+  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,wrappedTrack,nearestLeg,rulerStats,background,borderLabels,panel};
   root.SkyLayers=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
