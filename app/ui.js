@@ -128,98 +128,114 @@
         <span data-pln-summary></span><button data-act="pln-apply">Открыть маршрут</button><button data-act="pln-cancel">Отмена</button>
       </div>
       <div class="sky-work">
-        <section class="sky-map" aria-label="Карта планирования">
-          <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
-          <div class="sky-map-tools">
-          <div class="sky-toolbar">
-            <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
-            <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
-            <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
-            <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
-            <button data-act="follow-plane" aria-label="Следить за самолётом" aria-pressed="false" hidden disabled>Слежение</button>
-            <button data-act="inspect-map" aria-label="Осмотреть точки маршрута" aria-pressed="false" title="Осмотреть точки маршрута">Точки</button>
-            <button data-act="map-menu" aria-label="Действия на карте" title="Открыть меню в центре карты" aria-haspopup="true" aria-expanded="false">Действия</button>
-            <details class="sky-connection" data-sim-link ${xplaneRead?'':'hidden'}>
-              <summary data-sim-badge>Самолёт не подключён</summary>
-              <div class="sky-connection-popup">
-                <p data-sim-instructions class="sky-kicker"></p>
-                <div class="sky-plugin-install" data-plugin-install hidden>
-                  <p class="sky-kicker" data-plugin-summary role="status"></p>
-                  <div class="sky-actions">
-                    <button data-act="plugin-retry" type="button" hidden>Проверить плагин снова</button>
-                    <button data-act="plugin-choose" type="button" hidden>Выбрать Community…</button>
+        <div class="sky-map-column">
+          <section class="sky-map" aria-label="Карта планирования">
+            <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
+            <div class="sky-map-tools">
+            <div class="sky-toolbar">
+              <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
+              <button data-act="minus" aria-label="Отдалить" title="Отдалить (−)">−</button>
+              <button data-act="map-fit" aria-label="Уместить маршрут на карте" title="Уместить маршрут (Home)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
+              <button data-act="ownship" aria-label="Показать мой самолёт" title="Показать мой самолёт" hidden disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c.7 0 1 1 1 2v3l5 3v2L9 9v3l2 1v2l-3-1-3 1v-2l2-1V9l-5 2V9l5-3V3c0-1 .3-2 1-2Z"/></svg></button>
+              <button data-act="follow-plane" aria-label="Следить за самолётом" aria-pressed="false" hidden disabled>Слежение</button>
+              <button data-act="inspect-map" aria-label="Осмотреть точки маршрута" aria-pressed="false" title="Осмотреть точки маршрута">Точки</button>
+              <button data-act="map-menu" aria-label="Действия на карте" title="Открыть меню в центре карты" aria-haspopup="true" aria-expanded="false">Действия</button>
+              <details class="sky-connection" data-sim-link ${xplaneRead?'':'hidden'}>
+                <summary data-sim-badge>Самолёт не подключён</summary>
+                <div class="sky-connection-popup">
+                  <p data-sim-instructions class="sky-kicker"></p>
+                  <div class="sky-plugin-install" data-plugin-install hidden>
+                    <p class="sky-kicker" data-plugin-summary role="status"></p>
+                    <div class="sky-actions">
+                      <button data-act="plugin-retry" type="button" hidden>Проверить плагин снова</button>
+                      <button data-act="plugin-choose" type="button" hidden>Выбрать Community…</button>
+                    </div>
+                  </div>
+                  <button data-act="sim-center" disabled>Найти мой самолёт</button>
+                </div>
+              </details>
+              <details class="sky-map-layers" data-map-layers>
+                <summary aria-label="Слои карты">Слои карты</summary>
+                <div class="sky-layer-controls">
+                  <label class="sky-layer-select">Аэродромы
+                    <select data-layer="airports" aria-label="Аэродромы на карте">
+                      <option value="auto">По масштабу</option>
+                      <option value="large">Только крупные</option>
+                      <option value="all">Все доступные</option>
+                      <option value="off">Скрыты</option>
+                    </select>
+                  </label>
+                  <label><input type="checkbox" data-layer="airportNames"> Коды аэродромов</label>
+                  <label><input type="checkbox" data-layer="borders"> Границы стран</label>
+                  <label><input type="checkbox" data-layer="countryNames"> Названия стран</label>
+                  <label><input type="checkbox" data-layer="grid"> Координатная сетка</label>
+                  <label><input type="checkbox" data-layer="runways"> Взлётно-посадочные полосы</label>
+                  <div class="sky-layer-footer">
+                    <span data-layer-count class="sky-kicker"></span>
+                    <button type="button" data-layer-reset>Сбросить</button>
                   </div>
                 </div>
-                <button data-act="sim-center" disabled>Найти мой самолёт</button>
+              </details>
+            </div>
+            <div class="sky-point-tools" data-point-tools hidden>
+              <span data-point-message role="status" aria-live="polite"></span>
+              <button data-act="move-map-point" hidden>Переместить</button>
+              <button data-act="insert-map-point" hidden>Вставить точку</button>
+              <button data-act="cancel-map-move" hidden>Отмена</button>
+            </div>
+            </div>
+            <div class="sky-map-context" data-map-menu hidden role="group" aria-label="Действия с выбранным местом">
+              <strong data-map-menu-title></strong>
+              <button data-act="ctx-departure">Назначить вылет</button>
+              <button data-act="ctx-destination">Назначить прилёт</button>
+              <button data-act="ctx-alternate">Назначить запасным</button>
+              <button data-act="ctx-airport">Превью аэропорта</button>
+              <button data-act="ctx-runways">Показать ВПП</button>
+              <button data-act="ctx-add">Добавить точку</button>
+              <button data-act="ctx-insert">Вставить точку в участок</button>
+              <button data-act="ctx-edit-point" hidden>Изменить координаты</button>
+              <button data-act="ctx-move-point" hidden>Переместить точку</button>
+              <button data-act="ctx-delete-point" hidden>Удалить точку</button>
+              <button data-act="ctx-close">Закрыть</button>
+            </div>
+            <p class="sky-status sky-map-status" role="status" aria-live="polite" hidden></p>
+            <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
+            <div class="sky-map-hover" data-map-hover hidden>
+              <strong data-map-code></strong><span data-map-airport></span>
+            </div>
+          </section>
+          <details class="sky-bottom" open>
+            <summary><span>План полёта</span><output data-out="stats"></output></summary>
+            <div class="sky-bottom-views" role="group" aria-label="Вид плана полёта">
+              <button type="button" data-act="bottom-route" aria-pressed="true">Точки маршрута</button>
+              <button type="button" data-act="bottom-profile" aria-pressed="false">Профиль высоты</button>
+            </div>
+            <div class="sky-table" data-bottom-route>
+              <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th data-leg-unit>Отрезок, NM</th><th>Ист. курс</th></tr></thead><tbody></tbody></table></div>
+              <p data-route-empty class="sky-kicker sky-route-empty">Выбери вылет и прилёт или открой .PLN через меню «Файл».</p>
+              <div class="sky-actions sky-selected-point-tools">
+                <button data-act="expand-waypoints" aria-pressed="false" hidden>Развернуть список</button>
+                <button data-act="selected-edit" hidden>Изменить</button>
+                <button data-act="selected-up" aria-label="Поднять выбранную точку" hidden>↑</button>
+                <button data-act="selected-down" aria-label="Опустить выбранную точку" hidden>↓</button>
+                <button data-act="selected-remove" hidden>Убрать</button>
               </div>
-            </details>
-            <details class="sky-map-layers" data-map-layers>
-              <summary aria-label="Слои карты">Слои карты</summary>
-              <div class="sky-layer-controls">
-                <label class="sky-layer-select">Аэродромы
-                  <select data-layer="airports" aria-label="Аэродромы на карте">
-                    <option value="auto">По масштабу</option>
-                    <option value="large">Только крупные</option>
-                    <option value="all">Все доступные</option>
-                    <option value="off">Скрыты</option>
-                  </select>
-                </label>
-                <label><input type="checkbox" data-layer="airportNames"> Коды аэродромов</label>
-                <label><input type="checkbox" data-layer="borders"> Границы стран</label>
-                <label><input type="checkbox" data-layer="countryNames"> Названия стран</label>
-                <label><input type="checkbox" data-layer="grid"> Координатная сетка</label>
-                <label><input type="checkbox" data-layer="runways"> Взлётно-посадочные полосы</label>
-                <div class="sky-layer-footer">
-                  <span data-layer-count class="sky-kicker"></span>
-                  <button type="button" data-layer-reset>Сбросить</button>
-                </div>
+            </div>
+            <section class="sky-route-profile" data-bottom-profile hidden aria-label="Профиль высоты">
+              <p class="sky-kicker" data-profile-note></p>
+              <div data-profile-chart hidden>
+                <strong data-profile-alt></strong>
+                <div class="sky-profile-track" data-profile-track></div>
+                <div class="sky-profile-distance"><span data-profile-start></span><span data-profile-end></span></div>
               </div>
-            </details>
-          </div>
-          <div class="sky-point-tools" data-point-tools hidden>
-            <span data-point-message role="status" aria-live="polite"></span>
-            <button data-act="move-map-point" hidden>Переместить</button>
-            <button data-act="insert-map-point" hidden>Вставить точку</button>
-            <button data-act="cancel-map-move" hidden>Отмена</button>
-          </div>
-          </div>
-          <div class="sky-map-context" data-map-menu hidden role="group" aria-label="Действия с выбранным местом">
-            <strong data-map-menu-title></strong>
-            <button data-act="ctx-departure">Назначить вылет</button>
-            <button data-act="ctx-destination">Назначить прилёт</button>
-            <button data-act="ctx-alternate">Назначить запасным</button>
-            <button data-act="ctx-airport">Превью аэропорта</button>
-            <button data-act="ctx-runways">Показать ВПП</button>
-            <button data-act="ctx-add">Добавить точку</button>
-            <button data-act="ctx-insert">Вставить точку в участок</button>
-            <button data-act="ctx-edit-point" hidden>Изменить координаты</button>
-            <button data-act="ctx-move-point" hidden>Переместить точку</button>
-            <button data-act="ctx-delete-point" hidden>Удалить точку</button>
-            <button data-act="ctx-close">Закрыть</button>
-          </div>
-          <p class="sky-status sky-map-status" role="status" aria-live="polite" hidden></p>
-          <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
-          <div class="sky-map-hover" data-map-hover hidden>
-            <strong data-map-code></strong><span data-map-airport></span>
-          </div>
-        </section>
+            </section>
+          </details>
+        </div>
         <div class="sky-dock-split" tabindex="0" role="separator" aria-orientation="vertical"
           aria-label="Ширина панели маршрута" aria-valuemin="262" aria-valuemax="520" aria-valuenow="330"></div>
         <aside class="sky-panel" aria-label="Аэропорты и параметры">
           <div class="sky-input" data-field="from"><label>Вылет<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
           <div class="sky-input" data-field="to"><label>Прилёт<input placeholder="ICAO, IATA или название" autocomplete="off"></label><div class="sky-options"></div></div>
-      <details class="sky-table" open aria-label="Точки маршрута">
-        <summary class="sky-table-head"><span>Точки маршрута</span><output data-out="stats"></output></summary>
-        <div class="sky-legs"><table><thead><tr><th>Точка</th><th>Позиция</th><th data-leg-unit>Отрезок, NM</th><th>Ист. курс</th></tr></thead><tbody></tbody></table></div>
-        <p data-route-empty class="sky-kicker sky-route-empty">Выбери вылет и прилёт выше или открой .PLN через меню «Файл».</p>
-        <div class="sky-actions sky-selected-point-tools">
-          <button data-act="expand-waypoints" aria-pressed="false" hidden>Развернуть список</button>
-          <button data-act="selected-edit" hidden>Изменить</button>
-          <button data-act="selected-up" aria-label="Поднять выбранную точку" hidden>↑</button>
-          <button data-act="selected-down" aria-label="Опустить выбранную точку" hidden>↓</button>
-          <button data-act="selected-remove" hidden>Убрать</button>
-        </div>
-      </details>
           <section class="sky-airport-card" data-airport-card hidden tabindex="-1" aria-label="Превью аэропорта">
             <div class="sky-airport-card-head"><strong data-airport-title></strong><button data-act="airport-card-close" aria-label="Закрыть превью аэропорта">×</button></div>
             <p class="sky-kicker" data-airport-meta></p>
@@ -783,7 +799,7 @@
       const automatic=A.snapshot(plan,R);
       manual.disabled=Boolean(automatic);
       manual.title=automatic?'Расстояние вычисляется по запасному аэродрому':'Расстояние вручную';
-      const tbody=q('tbody');
+      const tbody=q('.sky-legs tbody');
       const focused=document.activeElement?.dataset?.pointIndex;
       const rail=q('.sky-legs'),routeScroll=rail.scrollTop;
       renderFuel(info.distance,info.issue);
@@ -849,6 +865,26 @@
       if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
       q('[data-out=stats]').textContent=info.legs.length?
         info.legs.length+' тчк. · '+units.distance(info.distance).toFixed(1)+' '+units.distanceUnit:'Нет точек';
+      const hasProfile=!info.code&&info.distance>0;
+      q('[data-profile-chart]').hidden=!hasProfile;
+      q('[data-profile-note]').textContent=hasProfile?
+        'Крейсерская высота по плану. Данные о высоте рельефа недоступны.':
+        'Для профиля нужен маршрут ненулевой длины с вылетом и прилётом.';
+      if(hasProfile){
+        q('[data-profile-alt]').textContent=units.altitude(info.altitude).toFixed(0)+' '+units.altitudeUnit;
+        q('[data-profile-start]').textContent='0 '+units.distanceUnit;
+        q('[data-profile-end]').textContent=units.distance(info.distance).toFixed(1)+' '+units.distanceUnit;
+      }
+      const markers=hasProfile?info.legs.map(leg=>{
+        const marker=document.createElement('button');
+        marker.type='button';
+        marker.title=leg.id+' · '+units.distance(leg.cumulative).toFixed(1)+' '+units.distanceUnit;
+        marker.setAttribute('aria-label','Показать на карте '+marker.title);
+        marker.style.left=(leg.cumulative/info.distance*100)+'%';
+        marker.addEventListener('click',()=>{selectPoint(leg);revealPoint(leg.point);});
+        return marker;
+      }):[];
+      domReset(q('[data-profile-track]'),...markers);
       const selectedApproach=R.approachKey(plan.arrivalApproach);
       const entry=liveRunways.get(plan.to?.code);
       const outdated=selectedApproach&&(!entry?.approachLive||
@@ -1266,6 +1302,13 @@
     });
     action('airport-search-open',()=>openAirportSearch(browseHost.hidden));
     action('airport-search-close',()=>openAirportSearch(false));
+    for(const view of ['route','profile'])action('bottom-'+view,()=>{
+      for(const section of ['route','profile']){
+        const active=section===view;
+        q('[data-bottom-'+section+']').hidden=!active;
+        q('[data-act=bottom-'+section+']').setAttribute('aria-pressed',String(active));
+      }
+    });
     action('expand-waypoints',()=>{
       waypointsExpanded=!waypointsExpanded;
       q('.sky-legs').dataset.expanded=String(waypointsExpanded);

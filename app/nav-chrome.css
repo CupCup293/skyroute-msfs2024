@@ -95,20 +95,6 @@
 .sky-shell[data-nav-chrome=true] .sky-flight-panel{
   margin:0 4px 4px;background:var(--panel);
 }
-@media(min-width:681px) {
-  .sky-shell[data-nav-chrome=true]:not([data-flight-expanded=true]) :is(.sky-panel,.sky-map>canvas) {
-    max-height:clamp(280px,calc(100vh - 105px),1050px);
-  }
-  .sky-shell[data-nav-chrome=true]:not([data-flight-expanded=true]) .sky-map>canvas {
-    min-height:280px;height:clamp(280px,calc(100vh - 105px),1050px);
-  }
-  .sky-shell[data-nav-chrome=true][data-flight-expanded=true] .sky-map>canvas{
-    height:clamp(235px,calc(100vh - 330px),820px);
-  }
-  .sky-shell[data-nav-chrome=true][data-flight-expanded=true] .sky-panel{
-    max-height:clamp(235px,calc(100vh - 330px),820px);
-  }
-}
 @media(max-width:620px){
   .sky-shell[data-nav-chrome=true] .sky-header-actions { gap:3px 5px;padding-inline:5px }
   .sky-shell[data-nav-chrome=true] .sky-header .sky-send{margin-inline-start:0}
