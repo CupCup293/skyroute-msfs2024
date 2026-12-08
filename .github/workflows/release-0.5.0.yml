@@ -1,0 +1,65 @@
+name: Publish SkyRoute 0.5.0
+on:
+  push:
+    branches: ['release/0.5.0']
+    paths: ['.github/workflows/release-0.5.0.yml']
+concurrency: skyroute-release-0.5.0
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: CupCup293/skyroute-msfs2024
+      TARGET: 7cc5e0e009221c499ed026e1520d8b685ced9121
+      TAG: v0.5.0
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 7cc5e0e009221c499ed026e1520d8b685ced9121
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run data:runways
+      - run: npm run build && npm run verify:package
+      - name: Verify the tested Windows binary and package the EFB
+        shell: bash
+        run: |
+          set -euo pipefail
+          for run in 48012125236 48012126369; do
+            gh run view "$run" --json conclusion,headSha |
+              jq -e --arg sha "$TARGET" '.headSha == $sha and .conclusion == "success"'
+          done
+          gh run download 48012125236 -n skyroute-windows-x64 -D windows
+          exe=SkyRoute-2024-0.5.0-windows-x64.exe
+          efb=SkyRoute-2024-0.5.0-MSFS-EFB.zip
+          ( cd windows && tr -d '\r' < SHA256SUMS.txt | sha256sum --strict -c - )
+          mv "windows/$exe" "$exe"
+          ( cd dist && zip -q -r "../$efb" skyroute-msfs2024 )
+          unzip -tq "$efb"
+          sha256sum "$exe" "$efb" > SHA256SUMS.txt
+      - name: Verify uploaded assets and publish the draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=$(gh release view "$TAG" --json isDraft,databaseId,targetCommitish)
+          id=$(jq -er --arg sha "$TARGET" 'select(.isDraft and .targetCommitish == $sha) | .databaseId' <<< "$release")
+          gh release upload "$TAG" SkyRoute-2024-0.5.0-windows-x64.exe SkyRoute-2024-0.5.0-MSFS-EFB.zip SHA256SUMS.txt
+          assets=$(gh api "repos/$GH_REPO/releases/$id")
+          for file in SkyRoute-2024-0.5.0-windows-x64.exe SkyRoute-2024-0.5.0-MSFS-EFB.zip SHA256SUMS.txt; do
+            hash=$(sha256sum "$file" | cut -d ' ' -f1)
+            jq -e --arg file "$file" --arg digest "sha256:$hash" \
+              '.assets[] | select(.name == $file and .state == "uploaded" and .digest == $digest) | .name' <<< "$assets"
+          done
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" |
+            jq -e --arg tag "$TAG" 'select(.tag_name == $tag and (.draft|not) and (.assets|length == 3)) | .html_url'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
