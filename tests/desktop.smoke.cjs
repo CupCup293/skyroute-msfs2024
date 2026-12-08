@@ -119,7 +119,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-view-menu] > summary').click();
     await page.getByRole('button',{name:'Скопировать логи приложения',exact:true}).click();
     assert.match(await page.locator('.sky-status').textContent(),/Логи SkyRoute скопированы/);
-    assert.equal(await page.locator('.sky-panel .sky-table').count(),1);
+    assert.equal(await page.locator('.sky-bottom .sky-table').count(),1);
     assert.equal(await page.locator('select[data-fuel-profile] option[value=b38m]').textContent(),'Boeing 737 MAX 8');
     assert.equal(await page.getByRole('button',{name:'Пример',exact:true}).count(),0);
     for(const [role,code] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
@@ -143,13 +143,14 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
           return {x,y,width,height};
         };
         return {viewport:[innerWidth,innerHeight],overflow:document.documentElement.scrollWidth-innerWidth,
-          header:rect('.sky-header'),map:rect('.sky-map'),panel:rect('.sky-panel'),
+          header:rect('.sky-header'),map:rect('.sky-map'),panel:rect('.sky-panel'),bottom:rect('.sky-bottom'),
           toolbar:rect('.sky-toolbar'),status:rect('[data-sim-badge]')};
       });
       console.info('SkyRoute Windows layout',JSON.stringify(layout));
       assert.ok(layout.overflow<=1);
       assert.ok(layout.header.height<=100 && layout.toolbar.y>=layout.header.height);
       assert.ok(layout.map.width>0 && layout.panel.x>=layout.map.x+layout.map.width-1);
+      assert.ok(layout.bottom.y>=layout.map.y+layout.map.height-1);
       await capture(page,'graphite-route-'+width);
     }
     await mainWindow.evaluate((win,size)=>win.setContentSize(...size),originalSize);
