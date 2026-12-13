@@ -17,6 +17,13 @@
     const values=Object.values(data).filter(Number.isFinite);
     return values.length?Math.round(values.reduce((sum,n)=>sum+n,0)/values.length):null;
   }
+  function verticalScale(model,left,right){
+    if(!model)return ()=>16;
+    const floor=Math.min(model.at(left),model.at(right));
+    const high=model.at(clamp(model.top,left,right));
+    const range=Math.max(25,high-floor);
+    return x=>16+72*(high-model.at(x))/range;
+  }
   function arrivalSpan(info){
     const length=info.legs.at(-1)?.legDistance||0;
     return Math.min(info.distance,Math.max(.15,length*1.35));
@@ -156,8 +163,7 @@
       const fraction=d=>(d-left)/span;
       const dist=d=>number(units.distance(d))+' '+units.distanceUnit;
       const alt=h=>Math.round(units.altitude(h)).toLocaleString('ru-RU')+' '+units.altitudeUnit;
-      const min=model?Math.min(0,model.at(0),model.at(total)):0;
-      const y=x=>88-72*((model?model.at(x):info.altitude)-min)/Math.max(1,(model?.peak??info.altitude)-min);
+      const y=verticalScale(model,left,right);
       const line=[left,model?.top,model?.descent,right].filter(d=>Number.isFinite(d)&&d>=left&&d<=right)
         .map(d=>[fraction(d)*1000,y(d)]);
       const path='M'+line.map(p=>p.join(',')).join(' L');
@@ -189,8 +195,9 @@
         marker.dataset.align=f<.15?'left':f>.85?'right':'center';
         marker.title=leg.id+' · '+dist(leg.cumulative)+(model?' · ≈'+alt(model.at(leg.cumulative)):'');
       }
-      q('[data-profile-start]').textContent=dist(left);
-      q('[data-profile-end]').textContent=dist(right);
+      const caption=x=>dist(x)+(model?' · ≈'+alt(model.at(x)):'');
+      q('[data-profile-start]').textContent=caption(left);
+      q('[data-profile-end]').textContent=caption(right);
       q('[data-peak]').textContent=(model?'Пик ≈ ':'План ')+alt(model?.peak??info.altitude);
       q('[data-range=out]').disabled=span>=total;
       q('[data-range=in]').disabled=span<=.10001;
@@ -245,7 +252,7 @@
     }
     return {updateDiagram,updateProfile};
   }
-  const api={mount,estimate,elevation,arrivalSpan,followZoom};
+  const api={mount,verticalScale,estimate,elevation,arrivalSpan,followZoom};
   root.SkyArrivalView=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

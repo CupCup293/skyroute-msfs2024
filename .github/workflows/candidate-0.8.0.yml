@@ -1,4 +1,4 @@
-name: Verify SkyRoute 0.8.0 arrival views and Windows package
+name: Verify SkyRoute 0.8.0 approach zoom, pan and Windows package
 on:
   push:
     # Trigger candidates only when the build definition is deliberately updated.

@@ -60,3 +60,12 @@ test('arrival and terrain options have safe bounds and preserve prior settings',
   assert.equal(p.terrainBrightness,defaults.terrainBrightness);
   assert.equal(p.profileZoom,false);
 });
+test('zoom near arrival scales the visible descent, keeping cruise segments flat',()=>{
+  const model=A.estimate(300,1200,1100,30000,450,320);
+  const y=A.verticalScale(model,299.8,300);
+  assert.equal(y(299.8),16);
+  assert.equal(y(300),88);
+  const cruise=A.verticalScale(model,110,120);
+  assert.equal(cruise(110),cruise(120));
+  assert.equal(A.verticalScale(null,0,1)(0),16);
+});
