@@ -460,7 +460,9 @@
       if(fromSearch)card.focus({preventScroll:true});
       const panel=q('.sky-panel');
       const cardBox=card.getBoundingClientRect(), panelBox=panel.getBoundingClientRect();
-      if(panel.scrollHeight>panel.clientHeight&&cardBox.bottom>panelBox.bottom)panel.scrollTop+=cardBox.bottom-panelBox.bottom+8;
+      if(el.dataset.navChrome==='true'){
+        panel.scrollTop=0;
+      }else if(panel.scrollHeight>panel.clientHeight&&cardBox.bottom>panelBox.bottom)panel.scrollTop+=cardBox.bottom-panelBox.bottom+8;
     }
     const layerPanel=L.panel(el,{
       storage,
@@ -491,7 +493,7 @@
         schedule();
       }
     });
-    domAfter(q('[data-field=to]'),routeBriefAnchor);
+    domAfter(q('.nav-endpoints')||q('[data-field=to]'),routeBriefAnchor);
     domAfter(routeBriefAnchor,brief);
     function revealPoint(point){
       if(following)setFollowing(false);
@@ -542,6 +544,9 @@
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
     };
+    if(el.dataset.navChrome==='true') {
+      root.SkyNavChrome.connect(el,{on,storage,cleanups});
+    }
     let cursor, editingAirport = null, editingPoint = null;
     function status(message,error = false) {
       const out = q('.sky-status');
@@ -1021,6 +1026,7 @@
         detail='В MSFS начни полёт и открой SkyRoute на планшете. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
       }
       if(badge.textContent!==title)badge.textContent=title;
+      if(el.dataset.navChrome==='true') badge.dataset.link=aircraftFix?'live':simLinkStatus;
       if(help.textContent!==detail)help.textContent=detail;
       center.disabled=!aircraftFix;
     }

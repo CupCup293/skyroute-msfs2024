@@ -103,7 +103,7 @@ async function openSettings(){
     preferencesWindow.show();preferencesWindow.focus();return {status:'ok'};
   }
   const win=new BrowserWindow({
-    parent:mainWindow,width:460,height:380,minWidth:370,minHeight:300,
+    parent:mainWindow,width:540,height:514,minWidth:390,minHeight:350,
     backgroundColor:'#111619',title:'Настройки · SkyRoute',show:false,
     webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:false}
   });

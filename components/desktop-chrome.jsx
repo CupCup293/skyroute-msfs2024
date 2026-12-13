@@ -1,12 +1,18 @@
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Crosshair, LocateFixed, MapPin, Maximize, Minus, PanelRight, Plane, Plus,
-  Redo2, Search, Send, Settings2, Undo2, Waypoints } from "lucide-react"
+  Redo2, Search, Send, Settings2, Undo2, Waypoints, Navigation, Layers, Map, Library,
+  PlaneTakeoff, PlaneLanding, ListOrdered, ChartLine, ArrowDownUp, Radio, Route, Compass, Trash2 } from "lucide-react"
 import { Button } from "./ui/button.jsx"
 import { ButtonGroup } from "./ui/button-group.jsx"
 
 const commands = [
-  ["airport-search-open", Search, "Найти аэропорт", "Найти аэропорт (F4 или Ctrl+K)"],
+  ["airport-search-open", Search, "Найти аэропорт", "Найти аэропорт (F4 или Ctrl+K)", "outline", true],
+  ["bottom-route", ListOrdered, "Точки маршрута", null, "ghost", true],
+  ["bottom-profile", ChartLine, "Профиль высоты", null, "ghost", true],
+  ["reverse", ArrowDownUp, "Обратный маршрут", "Поменять вылет и прилёт местами и развернуть маршрут"],
+  ["clear", Trash2, "Очистить маршрут", null, "ghost", true],
+  ["coordinate", MapPin, "Ввести координаты…", null, "outline", true],
   ["undo-route", Undo2, "Отменить правку маршрута", "Отменить правку (Ctrl+Z)"],
   ["redo-route", Redo2, "Повторить правку маршрута", "Повторить правку (Ctrl+Shift+Z)"],
   ["fit", Maximize, "Показать маршрут"],
@@ -29,10 +35,30 @@ export function chromeMarkup() {
       title={title || label} variant={variant} size={showText ? "sm" : "icon-sm"}>
       <Icon aria-hidden="true" focusable="false" size={16} strokeWidth={1.75} />
       {showText && <span>{label}</span>}
+      {action === "airport-search-open" && <kbd aria-hidden="true">Ctrl K</kbd>}
     </Button>),
   ]))
   return {
     buttons,
+    icons: Object.fromEntries(Object.entries({
+      brand: Navigation, layers: Layers, from: PlaneTakeoff, to: PlaneLanding,
+      route: Route, aircraft: Plane, library: Library, simulator: Radio,
+    }).map(([key, Icon]) => [key, renderToStaticMarkup(
+      <Icon aria-hidden="true" size={key === 'brand' ? 21 : 16} strokeWidth={1.8} />
+    )])),
+    footer: renderToStaticMarkup(<footer className="nav-statusbar" aria-label="Состояние карты">
+      <div className="nav-tracker" title="Координаты курсора или центра карты">
+        <Compass size={14} aria-hidden="true" /><output data-out="coords" aria-live="off" />
+      </div>
+      <span className="nav-help">ПКМ · действия на карте　 /　 Home · весь маршрут</span>
+    </footer>),
+    divider: renderToStaticMarkup(<div className="nav-plan-split" tabIndex={0} role="separator"
+      aria-orientation="horizontal" aria-label="Высота плана полёта" aria-controls="nav-plan"
+      title="Изменить высоту плана · ↑ ↓ · двойной щелчок для сброса" />),
+    focus: renderToStaticMarkup(<Button type="button" className="nav-focus" size="icon-sm"
+      title="Только карта (F9)" aria-label="Только карта" aria-pressed="false" aria-keyshortcuts="F9">
+      <Map size={16} aria-hidden="true" />
+    </Button>),
     groups: Object.fromEntries([
       ["route", "Правки плана"], ["map", "Инструменты карты"], ["workspace", "Панели и настройки"],
       ["zoom", "Навигация по карте"],

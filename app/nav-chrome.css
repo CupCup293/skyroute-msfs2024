@@ -1,117 +1,25 @@
-/* Desktop workspace. The EFB does not load this stylesheet or the desktop markup. */
-.sky-shell[data-nav-chrome=true] {
+/* Desktop only. The EFB uses the shared planner and its own layout. */
+.sky-shell:is([data-nav-chrome=true],.sky-settings-window) {
   --nav-surface:var(--sky-surface,var(--panel));
-  --nav-control:var(--sky-control,var(--panel));
+  --nav-control:var(--sky-control,var(--control,var(--panel)));
   --nav-hover:var(--sky-hover,var(--select));
   --nav-ring:var(--sky-focus,var(--accent));
-  --nav-radius:4px;
-  min-height:100vh;
+  --nav-accent:var(--accent);
+  --nav-radius:6px;
+  --nav-subtle:color-mix(in srgb,var(--nav-accent) 11%,var(--panel));
+  --nav-outline:color-mix(in srgb,var(--text) 20%,var(--panel));
+  --nav-ready:#85c9a7;
+  --nav-danger:#faab9d;
+  font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;
+  scrollbar-width:thin;
+  scrollbar-color:var(--nav-outline) var(--panel);
 }
-.sky-shell[data-nav-chrome=true] .sky-header {
-  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title sim" "tools tools";
-  gap:0;padding:0;position:relative;z-index:8;min-height:0;
-  background:var(--nav-surface);border-radius:0;
-}
-.sky-shell[data-nav-chrome=true] .sky-header h1 {
-  grid-area:title;padding:5px 11px;font-size:13px;font-weight:600;line-height:20px;
-}
-.sky-shell[data-nav-chrome=true] .sky-header-actions {
-  grid-area:tools;justify-content:flex-start;gap:4px 8px;padding:4px 9px;
-  border-top:1px solid var(--soft-line);background:var(--nav-surface);min-width:0;
-}
-.sky-shell[data-nav-chrome=true] .nav-button-group {
-  display:flex;align-items:stretch;gap:1px;flex:none;min-width:0;
-}
-.sky-shell[data-nav-chrome=true] .sky-header-actions>.nav-button-group {
-  border-inline-start:1px solid var(--line);padding-inline-start:6px;
-}
-.sky-shell[data-nav-chrome=true] button.nav-button {
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
-  line-height:1;font-size:12px;min-height:29px;min-width:29px;
-  border-radius:var(--nav-radius);white-space:nowrap;flex:none;
-}
-.sky-shell[data-nav-chrome=true] button.nav-button[hidden]{display:none}
-.sky-shell[data-nav-chrome=true] button.nav-icon{padding:0;width:30px}
-.sky-shell[data-nav-chrome=true] button.nav-small{padding:0 8px}
-.sky-shell[data-nav-chrome=true] button.nav-ghost:not([aria-pressed=true]){
-  background:transparent;border-color:transparent;
-}
-.sky-shell[data-nav-chrome=true] button.nav-ghost:hover:not(:disabled),
-.sky-shell[data-nav-chrome=true] button.nav-ghost[aria-pressed=true]{
-  background:var(--nav-hover);border-color:var(--line);
-}
-.sky-shell[data-nav-chrome=true] button.nav-button:focus-visible,
-.sky-shell[data-nav-chrome=true] .sky-header summary:focus-visible{
-  position:relative;z-index:1;outline:2px solid var(--nav-ring);outline-offset:-2px;
-}
-.sky-shell[data-nav-chrome=true] button.nav-button svg{flex:none;pointer-events:none}
-.sky-shell[data-nav-chrome=true] button.nav-outline{
-  background:var(--nav-control);border-color:var(--line);
-}
-.sky-shell[data-nav-chrome=true] .sky-header .sky-send{margin-inline-start:auto}
-.sky-shell[data-nav-chrome=true] .sky-transfer-hint{min-width:0;overflow-wrap:anywhere;line-height:1.2}
-.sky-shell[data-nav-chrome=true] .nav-sim{grid-area:sim;margin-inline-end:8px;max-width:100%}
-.sky-shell[data-nav-chrome=true] .nav-sim summary{
-  min-height:24px;padding:3px 7px;background:transparent;border-color:transparent;
-  font-size:11px;color:var(--muted);
-}
-.sky-shell[data-nav-chrome=true] .nav-sim summary::before{
-  content:"";display:inline-block;width:6px;height:6px;margin-inline-end:6px;
-  border-radius:50%;background:currentColor;opacity:.8;vertical-align:.1em;
-}
-.sky-shell[data-nav-chrome=true] .nav-sim .sky-connection-popup{right:0;left:auto;z-index:19}
-.sky-shell[data-nav-chrome=true] .sky-header details[open]>summary,
-.sky-shell[data-nav-chrome=true] .sky-header details>summary:hover{
-  background:var(--nav-hover);border-color:var(--line);
-}
-.sky-shell[data-nav-chrome=true] .sky-header .sky-map-layers{position:relative;align-self:stretch}
-.sky-shell[data-nav-chrome=true] .sky-header :is(.sky-map-layers,.sky-header-menu)>summary{
-  display:flex;align-items:center;gap:4px;min-height:29px;
-  padding:0 7px;background:transparent;border-color:transparent;color:var(--text);font-size:12px;
-}
-.sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls,
-.sky-shell[data-nav-chrome=true] .sky-header .sky-header-menu-popup{
-  background:var(--panel);border-color:var(--line);z-index:18;
-}
-.sky-shell[data-nav-chrome=true] .sky-work{padding:4px}
-.sky-shell[data-nav-chrome=true] .sky-panel{gap:7px;padding:7px}
-.sky-shell[data-nav-chrome=true] :is(.sky-panel,.sky-map,.sky-table,.sky-flight-panel){
-  border-radius:var(--nav-radius);
-}
-.sky-shell[data-nav-chrome=true] .nav-dock-title{
-  margin:0;padding:4px 5px 5px;font-size:12px;font-weight:600;border-bottom:1px solid var(--line);
-  display:flex;align-items:center;gap:7px;
-}
-.sky-shell[data-nav-chrome=true] .nav-dock-title svg{color:var(--muted)}
-.sky-shell[data-nav-chrome=true] .sky-panel :is(.sky-brief,.sky-performance,.sky-airport-card){
-  border-radius:var(--nav-radius);
-}
-.sky-shell[data-nav-chrome=true] .sky-map-tools{top:7px;left:7px;right:7px}
-.sky-shell[data-nav-chrome=true] .nav-map-zoom{
-  pointer-events:auto;
-  color:var(--text);font:13px/1.35 "Segoe UI", Tahoma, sans-serif;
-  border:1px solid var(--line);background:var(--nav-surface);border-radius:var(--nav-radius);padding:2px;
-}
-.sky-shell[data-nav-chrome=true] .sky-flight-panel{
-  margin:0 4px 4px;background:var(--panel);
-}
-@media(max-width:620px){
-  .sky-shell[data-nav-chrome=true] .sky-header-actions { gap:3px 5px;padding-inline:5px }
-  .sky-shell[data-nav-chrome=true] .sky-header .sky-send{margin-inline-start:0}
-  .sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls{left:0;right:auto}
-}
-@media(max-width:390px){
-  .sky-shell[data-nav-chrome=true] .sky-header .sky-layer-controls{
-    left:auto;right:0;min-width:172px;max-width:calc(100vw - 20px);
-  }
-}
+.sky-shell[data-sky-theme=light] {--nav-ready:#19704c;--nav-danger:#a03526}
 
-/* Neutral black desktop chrome. Keep route and simulator signal colors as
-   data accents rather than tinting every surface blue. */
 .sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] {
   --frame:#101010;--panel:#1a1a1a;--line:#393939;--soft-line:#2b2b2b;
   --text:#ededed;--muted:#b3b3b3;--accent:#d2d2d2;--select:#353535;
-  --nav-surface:#191919;--nav-control:#272727;--nav-hover:#333333;--nav-ring:#eeeeee;
+  --nav-surface:#191919;--nav-control:#272727;--nav-hover:#333333;--nav-ring:#98d5ff;--nav-accent:#92caff;
 }
 body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#101010}
 .sky-shell:is([data-nav-chrome=true],.sky-settings-window)[data-sky-theme=dark] :is(
@@ -134,10 +42,325 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   .sky-workbench-tab[aria-selected=true],.sky-legs tbody tr[data-selected=true]){
   background:var(--select);border-color:#656565;color:var(--text);
 }
-.sky-shell[data-nav-chrome=true][data-sky-theme=dark] .sky-header button.sky-send:not(:disabled){
-  background:#e2e2e2;border-color:#eeeeee;color:#171717;
+
+.sky-shell[data-nav-chrome=true] {
+  position:relative;
+  & * {scrollbar-width:thin}
+  & [hidden] {display:none!important}
+  & :is(button,input,select,summary) {border-radius:var(--nav-radius)}
+  & :is(button,input,select,summary,[role=separator]):focus-visible {
+    outline:2px solid var(--nav-ring);outline-offset:-2px;
+  }
+  & button.nav-button {
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;vertical-align:middle;
+    line-height:1;font-size:12px;min-height:31px;min-width:31px;
+    white-space:nowrap;flex:none;padding:0 10px;
+  }
+  & button.nav-icon {width:31px;padding:0}
+  & button.nav-ghost:not(:hover):not([aria-pressed=true]){
+    background:transparent;border-color:transparent;
+  }
+  & button.nav-button svg {flex:none;pointer-events:none}
+  & button.nav-button:is(:hover:not(:disabled),[aria-pressed=true]),
+  & .sky-header details:is([open],:hover)>summary {
+    background:var(--nav-hover);border-color:var(--nav-outline);
+  }
+  & button.nav-button[aria-pressed=true] {color:var(--nav-accent)}
+  & .nav-button-group {display:flex;align-items:center;gap:2px;flex:none}
+  & .sky-header {
+    padding:6px 10px;gap:12px;position:relative;z-index:8;min-height:0;
+    border-radius:0;background:var(--nav-surface);border-color:var(--line);
+  }
+  & .sky-header h1 {
+    display:flex;align-items:center;gap:6px;font-size:15px;letter-spacing:-.03em;
+    font-weight:650;line-height:30px;white-space:nowrap;
+  }
+  & .sky-header h1 small {display:none}
+  & .sky-header h1 svg {color:var(--nav-accent);fill:var(--nav-subtle)}
+  & .sky-header-actions {flex:1;justify-content:flex-start;gap:4px;min-width:0}
+  & .sky-header-actions>.nav-button-group {border-left:1px solid var(--soft-line);padding-left:5px}
+  & .sky-header-actions [data-act=airport-search-open] {
+    min-width:0;flex:0 1 270px;justify-content:flex-start;margin-inline:6px;
+    background:var(--frame);border-color:var(--nav-outline);color:var(--muted);
+  }
+  & .sky-header-actions [data-act=airport-search-open]:is(:hover,[aria-expanded=true]) {
+    border-color:var(--nav-accent);color:var(--text);
+  }
+  & kbd {margin-left:auto;border:1px solid var(--line);border-radius:4px;padding:3px 4px;font:11px/1 "Segoe UI",sans-serif}
+  & .sky-header .sky-send {margin-left:auto;font-weight:600}
+  & .sky-header .sky-send:not(:disabled) {
+    background:var(--nav-accent);border-color:var(--nav-accent);color:var(--frame);
+  }
+  & .sky-header .sky-send:hover:not(:disabled) {background:color-mix(in srgb,var(--nav-accent) 85%,var(--text))}
+  & .sky-header .sky-map-layers {position:relative;align-self:stretch}
+  & .sky-header :is(.sky-map-layers,.sky-header-menu)>summary {
+    display:flex;align-items:center;gap:5px;min-height:31px;
+    padding:0 7px;background:transparent;border-color:transparent;color:var(--text);font-size:12px;
+  }
+  & .sky-header :is(.sky-layer-controls,.sky-header-menu-popup), & .sky-connection-popup,
+  & .sky-browse-airport, & .sky-options {
+    background:var(--panel);border-color:var(--nav-outline);box-shadow:0 5px 16px #0002;
+  }
+  & .sky-header-menu-popup button {background:transparent;border-color:transparent;padding:7px 10px}
+  & .sky-header-menu-popup button:hover:not(:disabled) {background:var(--nav-hover)}
+  & .sky-browse-airport {
+    position:absolute;left:clamp(8px,16vw,209px);top:45px;margin:0;
+    width:min(440px,calc(100% - 24px));padding:12px;
+  }
+  & .sky-input input {font:13px/1.3 "Segoe UI",sans-serif;text-overflow:ellipsis;min-height:32px}
+  & .sky-input input::placeholder {color:var(--muted);opacity:.86}
+  & .sky-input:not(:has([aria-invalid=true])) input {border-color:var(--nav-outline)}
+  & .sky-input input:focus {border-color:var(--nav-ring)}
+  & .sky-options button {padding:7px 9px;border-radius:0}
+  & .sky-options [role=option][aria-selected=true] {background:var(--select);border-left:3px solid var(--nav-accent)}
+
+  /* Map surface and a fixed status line keep transfer messages out of the tools. */
+  & .sky-work {padding:0;min-height:0}
+  & .sky-map-column {gap:0;min-height:0;container:map / inline-size}
+  & .sky-map {border:0;border-radius:0}
+  & .sky-map-tools {top:10px;left:10px;right:10px}
+  & .sky-map-meta {z-index:2;align-items:flex-end}
+  & .nav-map-zoom, & .sky-toolbar:has(button:not([hidden])) {
+    width:max-content;max-width:100%;gap:1px;padding:2px;
+    border:1px solid var(--nav-outline);background:var(--nav-surface);border-radius:8px;
+    color:var(--text);font:13px/1.35 "Segoe UI",sans-serif;pointer-events:auto;
+  }
+  & .sky-map-scale {background:var(--panel);color:var(--text);border-color:var(--muted)}
+  & .sky-map-hover {bottom:46px;max-width:calc(100% - 20px)}
+  & .sky-map-status:not([hidden])~.sky-map-hover {display:none}
+  & .nav-statusbar {
+    display:flex;align-items:center;flex:none;gap:12px;padding:2px 10px;
+    border-top:1px solid var(--line);background:var(--nav-surface);color:var(--muted);font-size:11px;
+  }
+  & .nav-statusbar .sky-desktop-build {color:var(--muted);font-size:11px;margin:0;background:transparent;padding:0}
+  & .nav-tracker {display:flex;align-items:center;gap:7px;font:12px Consolas,monospace;white-space:pre}
+  & .nav-tracker svg {color:var(--nav-accent)}
+  & .sky-transfer-hint {margin-left:auto;overflow-wrap:anywhere;line-height:1.3}
+  & .nav-statusbar:has(.sky-transfer-hint:not([hidden])) .nav-help {display:none}
+  & .nav-sim {margin-left:auto;flex:none}
+  & .nav-sim summary {min-height:22px;padding:2px 6px;background:transparent;border-color:transparent;color:var(--text)}
+  & .nav-sim summary:hover {background:var(--nav-hover)}
+  & .nav-sim summary::before {
+    content:"";display:inline-block;width:7px;height:7px;margin-right:6px;
+    border-radius:50%;background:var(--muted);vertical-align:.05em;
+  }
+  & .nav-sim summary[data-link=live]::before {background:var(--nav-ready)}
+  & .nav-sim .sky-connection-popup {
+    right:0;left:auto;top:auto;bottom:calc(100% + 6px);z-index:19;
+    width:min(330px,90vw);max-width:none;max-height:70vh;overflow:auto;padding:12px;
+  }
 }
-.sky-shell[data-nav-chrome=true][data-sky-theme=dark] .sky-header button.sky-send:hover:not(:disabled){
-  background:#ffffff;
+
+/* The dock scrolls independently. The tab strip stays opaque over the scrolled content. */
+.sky-shell[data-nav-chrome=true] {
+  & .sky-panel {
+    container:dock / inline-size;padding:0;gap:0;min-height:0;
+    border:0;border-left:1px solid var(--line);border-radius:0;scroll-padding-top:60px;
+  }
+  & .sky-workbench-title,& .sky-workbench-shortcuts {display:none}
+  & .sky-workbench-tabs {background:var(--panel);z-index:7}
+  & .sky-workbench-tabs button.sky-workbench-tab {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    height:54px;font-size:11px;border:0;border-radius:0;border-bottom:2px solid transparent;
+    background:var(--panel);color:var(--muted);
+  }
+  & .sky-workbench-tabs button.sky-workbench-tab:hover {background:var(--nav-hover);color:var(--text)}
+  & .sky-workbench-tabs button.sky-workbench-tab[aria-selected=true] {
+    color:var(--nav-accent);background:var(--nav-subtle);border-bottom-color:currentColor;
+  }
+  & .sky-workbench-panels {padding:12px}
+  & .sky-workbench-panel {gap:10px;grid-template-columns:minmax(0,1fr)}
+  & .sky-workbench-panel>* {min-width:0}
+  & .sky-workbench-panel .sky-route-check {
+    border:0;border-radius:0;background:transparent;padding:0 0 11px;border-bottom:1px solid var(--soft-line);
+    display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:5px;
+  }
+  & .sky-route-check-head {
+    grid-column:1/-1;align-items:center;flex-direction:row-reverse;
+  }
+  & .sky-route-check-head strong {font-size:11px;font-weight:600;color:var(--muted)}
+  & .sky-route-check[data-tone=good] strong {color:var(--nav-ready)}
+  & .sky-route-check[data-tone=warn] strong {color:var(--nav-danger)}
+  & .sky-route-check .sky-route-airports {font-size:19px;color:var(--text);font-weight:600}
+  & .sky-route-check>p {font-size:12px;margin:0;color:var(--muted)}
+  & .sky-route-warnings,& .sky-route-check:not([data-tone=good])>.sky-kicker {grid-column:1/-1}
+  & .sky-route-check:not([data-tone=good]) .sky-route-amount {display:none}
+  & .nav-dock-title {display:flex;align-items:center;gap:6px;margin:0;font:600 13px "Segoe UI",sans-serif}
+  & .nav-dock-title svg {color:var(--muted)}
+  & .nav-endpoints {
+    display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:7px;
+  }
+  & .nav-endpoints .sky-input {grid-column:1;min-width:0}
+  & .nav-endpoints label {display:grid;grid-template-columns:17px auto;gap:3px 4px;align-items:center;color:var(--muted)}
+  & .nav-endpoints label svg {color:var(--nav-accent)}
+  & .nav-endpoints input {grid-column:1/-1}
+  & .nav-endpoints [data-act=reverse] {grid-row:1/3;grid-column:2;background:var(--nav-control);border-color:var(--line)}
+  & .nav-endpoints .sky-options {right:-38px}
+  & .sky-panel .sky-brief {
+    padding:10px 0 0;background:transparent;border:0;border-top:1px solid var(--soft-line);border-radius:0;
+  }
+  & .sky-brief label {color:var(--muted)}
+  & .sky-brief label select {min-height:32px}
+  & .sky-brief-summary {gap:0;padding:9px 0;border-radius:6px;background:var(--nav-subtle)}
+  & .sky-brief-summary div {border:0;padding:0 8px;gap:3px}
+  & .sky-brief-summary div+div {border-left:1px solid var(--nav-outline)}
+  & .sky-brief-summary span {font-size:11px;color:var(--muted)}
+  & .sky-brief-summary strong {font-size:13px;font-weight:600}
+  & .sky-panel button[data-act=go-aircraft] {
+    justify-self:start;padding:0;color:var(--nav-accent);font-size:12px;min-height:22px;border:0;background:none;
+  }
+  & .sky-panel button[data-act=go-aircraft]:hover {text-decoration:underline}
+  & .sky-panel .sky-performance {border-color:var(--line);padding:8px 10px}
+  & .sky-panel-actions {border-top:1px solid var(--soft-line);padding:6px 0 0}
+  & .sky-panel-actions button[data-act=clear] {justify-content:flex-start;color:var(--nav-danger);padding-left:0}
+  & .nav-gestures {font-size:12px;color:var(--muted)}
+  & .nav-gestures summary {cursor:pointer}
+  & .nav-gestures p {margin-top:5px}
+  & .sky-panel .sky-airport-card {order:-1;padding:10px;border-color:var(--nav-outline)}
+  & .sky-airport-card-head strong {font-size:14px}
+  & .sky-airport-card-actions {display:grid;grid-template-columns:1fr 1fr}
+  & .sky-airport-card-actions button:first-child {grid-column:1/-1}
+  & .sky-airport-diagram {height:clamp(120px,20vh,188px)}
+  & .sky-dock-split {background:var(--frame)}
+  & .sky-dock-split:after {left:3px;right:3px;height:36px}
 }
-.sky-shell[data-nav-chrome=true] .sky-map-meta{z-index:2;align-items:flex-end}
+.sky-shell[data-nav-chrome=true]:has([data-route-empty]:not([hidden])) .sky-route-check .sky-route-airports {display:none}
+.sky-shell[data-nav-chrome=true]:has([data-route-empty]:not([hidden])) .sky-route-check-head {justify-content:flex-end}
+@container dock (max-width:290px){
+  .sky-shell[data-nav-chrome=true] .sky-workbench-tab-label {font-size:0}
+  .sky-shell[data-nav-chrome=true] .sky-workbench-tab-label:after {content:attr(data-short);font-size:11px}
+  .sky-shell[data-nav-chrome=true] .sky-brief-summary div {padding:0 4px}
+  .sky-shell[data-nav-chrome=true] .sky-brief-summary strong {font-size:12px}
+}
+@media(min-width:681px){
+  .sky-shell[data-nav-chrome=true] {
+    display:flex;flex-direction:column;height:100dvh;min-height:420px;overflow:hidden;
+    &>.sky-work {flex:1;grid-template-rows:minmax(0,1fr)}
+    &>.sky-work>.sky-map-column {height:auto}
+    & .sky-panel {max-height:none;overflow:auto}
+    & :is(.sky-header,.sky-settings-tray,.sky-import) {flex:none}
+    & .sky-settings-tray {max-height:32vh;overflow:auto}
+  }
+}
+.sky-shell[data-nav-chrome=true][data-map-only=true] {
+  & .sky-work {grid-template-columns:minmax(0,1fr)}
+  & :is(.sky-panel,.sky-dock-split,.sky-bottom,.nav-plan-split) {display:none}
+}
+
+/* The table is the only scroll area of the normal plan view. */
+.sky-shell[data-nav-chrome=true] {
+  & .nav-plan-split {height:7px;flex:none;cursor:row-resize;touch-action:none;display:grid;place-items:center}
+  & .nav-plan-split:after {content:"";width:38px;height:2px;background:var(--line)}
+  & .nav-plan-split:is(:hover,:focus-visible):after {background:var(--nav-accent)}
+  & .sky-map-column:not(:has(.sky-bottom[open] [data-bottom-route]:not([hidden]) tbody tr)) .nav-plan-split {display:none}
+  & .sky-bottom {
+    position:relative;border:0;border-top:1px solid var(--line);border-radius:0;max-height:60%;
+    --plan-height:var(--nav-plan-height,196px);--head:39px;
+  }
+  & .sky-bottom>summary {height:var(--head);line-height:24px;padding:7px 12px;font-weight:600;white-space:nowrap}
+  & .sky-bottom[open]>summary {margin-right:310px}
+  & .sky-bottom>summary output {float:none;font-size:12px;margin-left:12px;font-weight:400}
+  & .sky-bottom-views {position:absolute;right:6px;top:4px;padding:0;gap:2px;flex-wrap:nowrap}
+  & .sky-bottom-views button.nav-button[aria-pressed=true] {
+    color:var(--nav-accent);background:var(--nav-subtle);border-color:transparent;
+  }
+  & .sky-bottom:has(.sky-legs[data-expanded=true]) {--plan-height:clamp(245px,44vh,540px)}
+  & .sky-bottom .sky-table {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+    border-radius:0;border-width:1px 0 0;height:calc(var(--plan-height) - var(--head) - 1px);
+    min-height:0;
+  }
+  & .sky-bottom .sky-table:has([data-route-empty]:not([hidden])) {display:block;height:auto}
+  & .sky-table:has([data-route-empty]:not([hidden])) .sky-legs {display:none}
+  & .sky-route-empty {font-size:12px;padding:9px 12px;margin:0}
+  & .sky-bottom .sky-legs {min-height:0;max-height:none;scroll-padding-top:28px}
+  & .sky-legs table {font-size:13px;border-collapse:separate;border-spacing:0}
+  & .sky-legs :is(td,th) {padding:3px 11px;border:0;white-space:nowrap}
+  & .sky-legs th {z-index:1;background:var(--nav-control);font-size:12px;font-weight:500;color:var(--muted)}
+  & .sky-legs td:nth-child(2) {font-size:12px}
+  & .sky-legs :is(td,th):nth-child(n+3) {text-align:right}
+  & .sky-legs tr:not([data-selected=true]):hover {background:var(--nav-hover)}
+  & .sky-legs tr[data-selected=true] {background:var(--nav-subtle)}
+  & .sky-legs tr[data-selected=true] td:first-child {border:0;box-shadow:inset 3px 0 var(--nav-accent)}
+  & .sky-legs td button.sky-point-info {border:0;background:transparent;color:var(--text);padding:0;font-weight:600}
+  & .sky-legs tr[data-selected=true] button.sky-point-info {color:var(--nav-accent)}
+  & .sky-selected-point-tools {grid-column:1;align-self:end;gap:3px;padding-inline:8px}
+  & .sky-selected-point-tools button {font-size:12px;min-height:26px;margin:3px 0}
+  & .sky-selected-point-tools:not(:has(button:not([hidden]))) {display:none}
+  & .sky-table .sky-leg-inspector {
+    min-width:0;margin:0;border:0;border-left:1px solid var(--line);border-radius:0;
+    grid-column:2;grid-row:1/3;overflow:auto;padding:9px 12px;background:var(--nav-surface);
+  }
+  & .sky-leg-inspector-title {align-items:center;font-size:12px}
+  & .sky-leg-inspector-title strong {overflow-wrap:anywhere}
+  & .sky-leg-inspector-title button {white-space:nowrap}
+  & .sky-leg-fields {grid-template-columns:1.55fr 1fr;gap:8px;margin-top:8px;font-size:12px;font-variant-numeric:tabular-nums}
+  & .sky-route-profile {padding:9px 14px 12px;border-top:1px solid var(--line)}
+}
+@container map (min-width:756px){
+  .sky-shell[data-nav-chrome=true] .sky-bottom .sky-table:has(.sky-leg-inspector:not([hidden])){
+    grid-template-columns:minmax(0,1fr) 276px;
+  }
+}
+@container map (max-width:755px){
+  .sky-shell[data-nav-chrome=true] {
+    & .sky-bottom {--plan-height:var(--nav-plan-height,225px)}
+    & .sky-bottom .sky-table {grid-template-rows:minmax(0,1fr) auto auto}
+    & .sky-table .sky-leg-inspector {
+      grid-column:1;grid-row:3;padding:3px 9px;border:0;border-top:1px solid var(--line);max-height:69px;
+    }
+    & .sky-leg-fields {grid-template-columns:1.8fr .85fr .85fr 1.15fr;gap:4px;margin:1px 0}
+    & .sky-leg-fields :is(dt,dd) {font-size:11px}
+    & .sky-legs :is(td,th) {padding:2px 6px;font-size:12px}
+    & .sky-bottom-views button.nav-button {padding:0 7px}
+    & .sky-bottom-views button.nav-button span {display:none}
+    & .sky-bottom[open]>summary {margin-right:92px}
+  }
+}
+@container map (max-width:410px) {
+  .sky-shell[data-nav-chrome=true] .sky-legs :is(td,th):nth-child(2) {display:none}
+  .sky-shell[data-nav-chrome=true] .sky-bottom[open]>summary output {display:none}
+}
+@media(max-width:1050px) {
+  .sky-shell[data-nav-chrome=true] {
+    & .sky-header {gap:5px;padding-inline:7px}
+    & .sky-header-actions [data-act=airport-search-open] {flex:0 1 auto;margin:0}
+    & kbd,& .sky-header .sky-send span {display:none}
+    & .sky-header .sky-send {padding:0;width:33px}
+  }
+}
+@media(max-width:900px) {
+  .sky-shell[data-nav-chrome=true] {
+    & .sky-header-actions {gap:2px}
+    & .sky-header-actions [data-act=airport-search-open] span {display:none}
+    & .sky-header-actions [data-act=airport-search-open] {padding:0;width:32px;justify-content:center}
+    & .sky-header .sky-layer-controls {left:auto;right:0}
+    & .nav-help {display:none}
+  }
+}
+@media(max-width:680px){
+  .sky-shell[data-nav-chrome=true] {
+    & .sky-header h1 {display:none}
+    & .sky-header-actions {flex-wrap:wrap}
+    & .sky-browse-airport {top:72px;left:8px}
+    & .nav-statusbar {flex-wrap:wrap;gap:4px}
+    & .nav-plan-split {display:none!important}
+    & .sky-bottom {max-height:none}
+    & .sky-map-column .sky-map {flex:auto}
+    & .sky-header .sky-layer-controls {left:auto;right:0}
+  }
+}
+
+.sky-shell.sky-settings-window {
+  padding:20px 24px;
+  & h1 {font-size:21px;font-weight:600;letter-spacing:-.02em}
+  & h2 {font-size:13px;font-weight:600;color:var(--nav-accent);margin:0 0 3px}
+  & .sky-kicker {margin:0;font-size:12px}
+  & [data-settings-controls] {margin:14px 0}
+  & .sky-appearance-controls {padding:15px;gap:9px;border-radius:9px}
+  & .sky-appearance-controls h2:not(:first-child) {margin-top:5px;border-top:1px solid var(--soft-line);padding-top:12px}
+  & .sky-appearance-row select {width:48%;min-height:32px;border-radius:5px}
+  & .sky-appearance-toggle input {width:17px;height:17px;accent-color:var(--nav-accent)}
+  & .sky-appearance-hint {font-size:12px;margin-top:-4px}
+  & .sky-appearance-reset {margin-top:6px;border-radius:5px;min-height:30px}
+}
