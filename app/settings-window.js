@@ -3,7 +3,41 @@
   let storage;try{storage=root.localStorage;}catch(_){}
   const host=root.document.querySelector('[data-settings-controls]');
   if(!host||!root.SkyAppearance)return;
-  const panel=root.SkyAppearance.mount(host,{shell:root.document.body,storage});
+  const custom=document.getElementById('arrival');
+  const controls=[...custom.querySelectorAll('[data-pref]')];
+  const terrain=custom.querySelector('[data-enable-terrain]');
+  const reset=custom.querySelector('[data-reset-custom]');
+  const defaults=root.SkyAppearance.defaults;
+  const panel=root.SkyAppearance.mount(host,{shell:root.document.body,storage,onChange:reflect});
+  function reflect(){
+    const settings=panel.read();
+    for(const input of controls){
+      const key=input.dataset.pref;
+      if(input.type==='checkbox')input.checked=settings[key];
+      else{
+        const suffix=key==='arrivalRange'?' NM':key.startsWith('terrain')?'%':'';
+        input.value=settings[key];
+        input.nextElementSibling.textContent=input.value+suffix;
+        input.setAttribute('aria-valuetext',input.value+suffix);
+      }
+    }
+    custom.querySelector('[data-pref=arrivalRange]').disabled=!settings.arrivalZoom;
+    reset.disabled=controls.every(el=>defaults[el.dataset.pref]===settings[el.dataset.pref]);
+    terrain.disabled=settings.basemap==='terrain';
+    terrain.textContent=terrain.disabled?'Рельеф включён':'Показать рельеф на карте';
+  }
+  for(const input of controls)input.addEventListener('input',()=>{
+    panel.update({[input.dataset.pref]:input.type==='checkbox'?input.checked:input.valueAsNumber});
+  });
+  for(const button of document.querySelectorAll('[data-page]'))button.addEventListener('click',()=>{
+    for(const peer of document.querySelectorAll('[data-page]')){
+      peer.setAttribute('aria-pressed',String(peer===button));
+      document.getElementById(peer.dataset.page).hidden=peer!==button;
+    }
+  });
+  terrain.addEventListener('click',()=>panel.update({basemap:'terrain'}));
+  reset.addEventListener('click',()=>panel.update(Object.fromEntries(controls.map(el=>[el.dataset.pref,defaults[el.dataset.pref]]))));
+  reflect();
   // Use native radios for keyboard navigation. The shared select remains
   // the source of the available themes in both the EFB and Windows.
   const select=host.querySelector('[data-appearance-theme]');

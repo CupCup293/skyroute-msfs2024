@@ -76,6 +76,7 @@
       dockHidden=dock?.hidden===true;
     }catch(_){}
     let following=false, dragPreview=null, waypointInput;
+    let arrivalView=null,manualZoom=false;
     let frame = 0, mapInput, zoomMotion, pending = false, disposed = false, markers = [];
     let selectedPoint=null, aircraftFix=null, paintFailed=false,waypointsExpanded=false;
     let inspecting=false, movingPoint=null, inserting=false;
@@ -450,7 +451,8 @@
         }));
       }
       const diagram=q('.sky-airport-diagram');diagram.hidden=!runways.length;
-      if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:mapTheme()});
+      if(arrivalView)arrivalView.updateDiagram(airportCard,runways,mapTheme());
+      else if(runways.length)root.SkyAtlas?.airportDiagram(diagram,{airport:airportCard,runways,theme:mapTheme()});
     }
     function showAirportCard(airport,{fromSearch=false}={}){
       if(dockHidden){dockHidden=false;applyDock(true);}
@@ -527,7 +529,7 @@
           }
           const legStart=plan.via[plan.via.length-1]||plan.from;
           if(!legStart)return false;
-          const fitted=L.fitRoute([legStart,plan.to],{...size(),route:R});
+          const fitted=L.fitRoute([legStart,plan.to],{...size(),route:R,maxZoom});
           if(!fitted)return false;
           if(following)setFollowing(false);
           zoomMotion=null;
@@ -553,6 +555,12 @@
         q('[data-airport-card]').focus({preventScroll:true});
       }
     }):null;
+    if(desktopView&&root.SkyArrivalView){
+      arrivalView=root.SkyArrivalView.mount(el,{
+        on,cleanups,plan,atlas:root.SkyAtlas,settings:()=>appearance.read(),
+        showArrival(){if(plan.to)zoomToAirport(plan.to,true);}
+      });
+    }
     let cursor, editingAirport = null, editingPoint = null;
     function status(message,error = false) {
       const out = q('.sky-status');
@@ -664,6 +672,8 @@
       editingAirport = null;
       syncAirports();
       if (move) { zoomMotion=null; view.lon = a.lon; view.lat = a.lat; view.zoom = Math.max(4,view.zoom); }
+      if(move&&desktopView&&plan.from&&plan.to&&appearance.read().arrivalZoom&&
+          elements().every(point=>R.distance(point,plan.from)<60))fit();
       nextMapMode();
       save(); render();
     }
@@ -904,6 +914,7 @@
         return marker;
       }):[];
       domReset(q('[data-profile-track]'),...markers);
+      arrivalView?.updateProfile(info,units);
       const selectedApproach=R.approachKey(plan.arrivalApproach);
       const entry=liveRunways.get(plan.to?.code);
       const outdated=selectedApproach&&(!entry?.approachLive||
@@ -944,7 +955,8 @@
       setFollowing(false);
       const focused=elements();
       if(A.snapshot(plan,R))focused.push(plan.alternate);
-      const next=L.fitRoute(focused,{...size(),route:R});
+      const short=focused.length>=2&&focused.every(point=>R.distance(point,focused[0])<60);
+      const next=L.fitRoute(focused,{...size(),route:R,maxZoom:desktopView&&short?maxZoom:28});
       if(!next)return;
       zoomMotion=null;
       Object.assign(view,next);
@@ -1075,10 +1087,14 @@
       ctx.setTransform(width/w,0,0,height/h,0,0);
       ctx.lineJoin='round';ctx.lineCap='round';
       const theme=mapTheme(), light=theme==='light', black=theme==='black';
+      if(el.dataset.navChrome==='true')canvas.dataset.viewZoom=String(view.zoom);
       const basemap=appearance?.read().basemap||'navigation';
       ctx.fillStyle = light?'#c5dae0':black?'#101010':theme==='graphite'?'#181c1d':'#11171b'; ctx.fillRect(0,0,w,h);
       const s = scale(w);
-      const hasTerrain=basemap==='terrain'&&terrain?.draw(ctx,view,w,h,{theme});
+      const prefs=desktopView?appearance?.read():null;
+      const hasTerrain=basemap==='terrain'&&terrain?.draw(ctx,view,w,h,{
+        theme,brightness:prefs?.terrainBrightness,color:prefs?.terrainColor
+      });
       canvas.dataset.terrainReady=String(Boolean(hasTerrain));
       mapBackground.draw(ctx,view,w,h,{...layers,theme,terrain:Boolean(hasTerrain),borders:basemap!=='minimal'&&layers.borders});
       if(layers.grid&&basemap==='navigation'){
@@ -1206,12 +1222,19 @@
       });
     }
     function setFollowing(active){
+      if(active!==following)manualZoom=false;
       following=active;
       q('[data-act=follow-plane]').setAttribute('aria-pressed',String(active));
       if(active&&aircraftFix){
-        zoomMotion=null;
+        if(!manualZoom)zoomMotion=null;
         view.lat=Math.max(-88,Math.min(88,aircraftFix.lat));
         view.lon=R.wrapLon(aircraftFix.lon);
+        if(arrivalView&&!manualZoom&&plan.to){
+          const {w,h}=size();
+          const suggested=root.SkyArrivalView.followZoom(aircraftFix,plan.to,stripsFor(plan.to.code),
+            w,h,appearance.read(),R,maxZoom);
+          if(suggested!==null&&suggested>view.zoom*1.04)view.zoom=suggested;
+        }
         schedule();
       }
     }
@@ -1236,6 +1259,7 @@
     }
     function zoom(factor, point) {
       const {w,h}=size(); if (!w || !h || factor===1 || mapInput?.busy()) return;
+      if(following&&desktopView)manualZoom=true;
       const [x,y]=point || [w/2,h/2];
       const motion={x:x/w,y:y/h,anchor:unproject(x,y,w,h),
         target:Math.min(maxZoom,Math.max(1,(zoomMotion?.target || view.zoom)*factor))};
@@ -1400,12 +1424,21 @@
       if(event.key!=='Escape')return;
       event.preventDefault();event.stopPropagation();closeAirportCard();
     });
-    function zoomToAirport(airport){
+    function zoomToAirport(airport,arrivalOnly=false){
       if(following)setFollowing(false);
       if(!layers.runways)q('[data-layer=runways]').click();
       zoomMotion=null;
       view.lat=airport.lat;view.lon=R.wrapLon(airport.lon);
-      view.zoom=Math.max(view.zoom,stripsFor(airport.code).length||runwayLookup&&runwaySession?420:35);
+      const strips=stripsFor(airport.code);
+      if(desktopView&&strips.length){
+        const selected=arrivalOnly&&plan.arrivalRunway?strips.filter(s=>
+          [s[4],s[5]].some(id=>R.arrivalRunway(id)===plan.arrivalRunway)):[];
+        const points=(selected.length?selected:strips).flatMap(s=>[
+          {lat:s[0],lon:s[1]},{lat:s[2],lon:s[3]}
+        ]);
+        const framed=L.fitRoute(points,{...size(),route:R,maxZoom});
+        if(framed)Object.assign(view,framed);
+      }else view.zoom=Math.max(view.zoom,strips.length||runwayLookup&&runwaySession?420:35);
       save();schedule();
     }
     action('airport-card-center',()=>{if(airportCard)zoomToAirport(airportCard);});
@@ -1892,6 +1925,7 @@
       const runway=R.arrivalRunway(event.target.value);
       if(runway)plan.arrivalRunway=runway;
       else delete plan.arrivalRunway;
+      if(arrivalView&&airportCard?.code===plan.to?.code)drawAirportCard();
       if(runway&&plan.arrivalApproach?.runway!==runway)delete plan.arrivalApproach;
       save();render();
     });

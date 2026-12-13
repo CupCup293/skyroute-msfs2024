@@ -23,7 +23,7 @@
       image.src=src;
     }
     return {
-      draw(ctx,view,w,h,{theme='dark'}={}){
+      draw(ctx,view,w,h,{theme='dark',brightness,color}={}){
         load();
         if(!ready||failed)return false;
         const positions=tiles(view,w,h);
@@ -32,7 +32,8 @@
         try{
           const palette=C[theme]||C.dark;
           ctx.fillStyle=palette.water;ctx.fillRect(0,0,w,h);
-          ctx.globalAlpha=theme==='light'?.83:.44;
+          ctx.globalAlpha=Number.isFinite(brightness)?Math.max(.35,Math.min(1,brightness/100)):(theme==='light'?.83:.44);
+          if(Number.isFinite(color)&&'filter' in ctx)ctx.filter='saturate('+color+'%) contrast(108%)';
           for(const tile of positions){
             // Trim to the visible image rect so extreme zoom never hands an
             // enormous destination bitmap to the simulator's canvas backend.
@@ -151,7 +152,7 @@
       }
     }finally{ctx.restore();}
   }
-  function drawSurface(ctx,r,theme){
+  function drawSurface(ctx,r,theme,diagram=false){
     drawAuxiliary(ctx,r,theme);
     const [a,b]=[r.a,r.b],length=distance(a,b);
     if(length<2)return false;
@@ -162,7 +163,7 @@
     // At airport scale a properly surveyed width can still project to one
     // pixel. Give the diagram a minimum visible width without moving either
     // endpoint or changing the geographic geometry used by the map.
-    const minVisible=!r.fromMSFS&&length>=35?5.5:0;
+    const minVisible=diagram&&length>=35?Math.min(14,length*.12):!r.fromMSFS&&length>=35?5.5:0;
     const width=Math.max(actualWidth,minVisible);
     const normal=[(b[1]-a[1])/length*width/2,-(b[0]-a[0])/length*width/2];
     const side=(p,sign)=>[p[0]+normal[0]*sign,p[1]+normal[1]*sign];
@@ -265,7 +266,7 @@
     }finally{ctx.restore();}
     return results;
   }
-  function diagramGeometry(airport,runways,w,h){
+  function diagramGeometry(airport,runways,w,h,{zoom=1,panX=0,panY=0}={}){
     if(!finitePoint(airport&&airport.lat,airport&&airport.lon)||w<45||h<45)return null;
     const cos=Math.max(.02,Math.cos(airport.lat*Math.PI/180));
     const local=([lat,lon])=>[wrap(lon-airport.lon)*cos*METRES,(airport.lat-lat)*METRES];
@@ -274,15 +275,16 @@
     const points=lines.reduce((all,r)=>all.concat(boundsPoints(r).map(local)),[]);
     const [loX,loY,hiX,hiY]=box(points);
     const midX=(loX+hiX)/2,midY=(loY+hiY)/2;
-    const scale=Math.min((w-48)/Math.max(500,hiX-loX),(h-42)/Math.max(500,hiY-loY));
+    const factor=Math.min(32,Math.max(1,Number.isFinite(zoom)?zoom:1));
+    const scale=factor*Math.min((w-48)/Math.max(40,hiX-loX),(h-42)/Math.max(40,hiY-loY));
     if(scale<=0)return null;
     const screen=(p)=>{
       const [x,y]=local(p);
-      return [w/2+(x-midX)*scale,h/2+(y-midY)*scale];
+      return [w/2+panX+(x-midX)*scale,h/2+panY+(y-midY)*scale];
     };
     return {scale,lines:lines.map(r=>transformRunway(r,screen))};
   }
-  function airportDiagram(canvas,{airport,runways,theme='dark'}={}){
+  function airportDiagram(canvas,{airport,runways,theme='dark',zoom=1,panX=0,panY=0,schematic=false}={}){
     const result={count:0,drawn:false};
     if(!canvas)return result;
     const g=canvas.getBoundingClientRect&&canvas.getBoundingClientRect();
@@ -295,17 +297,17 @@
     const palette=C[theme]||C.dark;
     ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
     ctx.fillStyle=palette.paper;ctx.fillRect(0,0,w,h);
-    const data=diagramGeometry(airport,runways,w,h);
+    const data=diagramGeometry(airport,runways,w,h,{zoom,panX,panY});
     if(!data)return result;
-    const spacing=1000*data.scale;
+    const spacing=([10,20,50,100,200,500,1000,2000,5000].find(n=>n*data.scale>=35)||10000)*data.scale;
     if(spacing>=10){
       ctx.lineWidth=1;ctx.strokeStyle=palette.grid;ctx.beginPath();
-      for(let x=w/2-Math.floor(w/(2*spacing))*spacing;x<w;x+=spacing){ctx.moveTo(x,0);ctx.lineTo(x,h);}
-      for(let y=h/2-Math.floor(h/(2*spacing))*spacing;y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+      for(let x=((w/2+panX)%spacing+spacing)%spacing;x<w;x+=spacing){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+      for(let y=((h/2+panY)%spacing+spacing)%spacing;y<h;y+=spacing){ctx.moveTo(0,y);ctx.lineTo(w,y);}
       ctx.stroke();
     }
     result.count=data.lines.length;
-    for(const runway of data.lines)result.drawn=drawSurface(ctx,runway,theme)||result.drawn;
+    for(const runway of data.lines)result.drawn=drawSurface(ctx,runway,theme,schematic)||result.drawn;
     const used=[[w-24,2,w,24],[0,h-19,65,h]];
     for(const runway of data.lines){
       paintLabels(ctx,runway,w,h,{theme,font:'sans-serif',used,showHeading:w>=320});
@@ -314,7 +316,7 @@
     ctx.font='600 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText('N',w-13,8);
     lineTo(ctx,[w-13,14],[w-13,23]);
-    const metres=[1000,500,200,100,50].find(m=>m*data.scale<=54);
+    const metres=[2000,1000,500,200,100,50,20,10,5,2,1].find(m=>m*data.scale<=54);
     const length=metres*data.scale;
     if(metres&&length>=12){
       lineTo(ctx,[7,h-8],[7+length,h-8]);

@@ -90,6 +90,13 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await capture(page,'light');
     await settings.locator('[data-appearance-basemap]').selectOption('terrain');
     await page.waitForFunction(()=>document.querySelector('.sky-map > canvas').dataset.terrainReady==='true');
+    await settings.locator('[data-page=arrival]').click();
+    await settings.locator('[data-pref=terrainBrightness]').press('End');
+    await settings.locator('[data-pref=arrivalRange]').press('ArrowRight');
+    await settings.locator('[data-pref=arrivalZoom]').uncheck();
+    await capture(settings,'arrival-settings');
+    await capture(page,'relief');
+    await settings.locator('[data-page=general]').click();
     await settings.locator('[data-appearance-basemap]').selectOption('minimal');
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyBasemap==='minimal');
     await settings.locator('[data-appearance-basemap]').selectOption('navigation');
@@ -117,6 +124,13 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await settingsAgain.locator('input[name=theme]:checked').inputValue(),'graphite');
     assert.equal(await settingsAgain.locator('[data-appearance-units]').inputValue(),'metric');
     assert.equal(await settingsAgain.locator('[data-appearance-smart-waypoint]').isChecked(),false);
+    await settingsAgain.locator('[data-page=arrival]').click();
+    assert.equal(await settingsAgain.locator('[data-pref=arrivalZoom]').isChecked(),false);
+    assert.equal(await settingsAgain.locator('[data-pref=terrainBrightness]').inputValue(),'100');
+    assert.equal(await settingsAgain.locator('[data-pref=arrivalRange]').inputValue(),'30');
+    await settingsAgain.locator('[data-reset-custom]').click();
+    assert.equal(await settingsAgain.locator('[data-pref=arrivalZoom]').isChecked(),true);
+    await settingsAgain.locator('[data-page=general]').click();
     await settingsAgain.locator('[data-appearance-smart-waypoint]').check();
     await settingsAgain.locator('[data-appearance-units]').selectOption('aviation');
     await settingsAgain.close();
@@ -142,6 +156,23 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('tbody tr').count(),3);
     assert.match(await page.locator('.sky-legs tbody tr:last-child td:last-child').textContent(),/мин|ч/);
     const mainWindow=await application.browserWindow(page);
+    assert.equal(await mainWindow.evaluate(win=>win.isMenuBarVisible()),false);
+    await page.locator('[data-act=bottom-profile]').click();
+    const profile=page.locator('[data-profile-chart]');
+    assert.equal(await profile.isVisible(),true);
+    assert.match(await profile.locator('[data-peak]').textContent(),/Пик/);
+    const range=async()=>Number(await profile.getAttribute('data-range'));
+    const total=await range();
+    assert.ok(total>100);
+    await capture(page,'flight-profile');
+    await profile.locator('[data-range=last]').click();
+    assert.ok(await range()<total*.5);
+    await profile.locator('[data-range=in]').click();
+    assert.ok(await range()<total*.25);
+    await capture(page,'arrival-profile');
+    await profile.locator('[data-range=all]').click();
+    assert.equal(await range(),total);
+    await page.locator('[data-act=bottom-route]').click();
     const originalSize=await mainWindow.evaluate(win=>win.getContentSize());
     for(const [width,height] of [[820,620],[1360,840]]){
       await mainWindow.evaluate((win,size)=>win.setContentSize(...size),[width,height]);
@@ -224,6 +255,15 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.deepEqual(await page.locator('.sky-map').boundingBox(),beforeSearch);
     assert.match(await page.locator('[data-airport-title]').textContent(),/EPKT/);
     await capture(page,'graphite-airport');
+    const stripCanvas=page.locator('.sky-airport-diagram');
+    await page.locator('[data-diagram=in]').click();
+    assert.equal(await stripCanvas.getAttribute('data-zoom'),'2');
+    await stripCanvas.press('+');
+    assert.equal(await stripCanvas.getAttribute('data-zoom'),'4');
+    await stripCanvas.press('ArrowRight');
+    await capture(page,'runway-zoom');
+    await page.locator('[data-diagram=reset]').click();
+    assert.equal(await stripCanvas.getAttribute('data-zoom'),'1');
     assert.equal(await page.locator('tbody tr').count(),3);
     assert.match(await page.locator('[data-field=to] input').inputValue(),/EPKK/);
     await page.getByRole('button',{name:'Закрыть превью аэропорта',exact:true}).click();
@@ -430,6 +470,30 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       assert.equal((await fetch(approachEndpoint,{method:'POST',headers,body:JSON.stringify({id:selectedJob.id,state})})).status,204);
     }
     await page.screenshot({path:'dist/windows/windows-interface.png',scale:'css'});
+    await page.locator('.arr-focus').click();
+    await page.waitForFunction(()=>Number(document.querySelector('.sky-map > canvas').dataset.viewZoom)>420);
+    await capture(page,'arrival-map');
+    await page.locator('[data-act=map-fit]').click();
+    const position=async lat=>{
+      const response=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({
+        state:'position',version:'0.7.0',fix:{lat,lon:19.785,heading:180}
+      })});
+      assert.equal(response.status,204);
+      await page.waitForFunction(value=>document.querySelector('[data-act=ownship]').title.includes(value),lat.toFixed(3));
+    };
+    await position(50.22);
+    await page.locator('[data-act=follow-plane]').click();
+    await page.waitForFunction(()=>Number(document.querySelector('.sky-map > canvas').dataset.viewZoom)>100);
+    const zoomLevel=async()=>Number(await mapCanvas.getAttribute('data-view-zoom'));
+    const auto=await zoomLevel();
+    await page.locator('[data-act=minus]').click();
+    await page.waitForFunction(previous=>Number(document.querySelector('.sky-map > canvas').dataset.viewZoom)<previous*.73,auto);
+    await position(50.13);
+    assert.ok((await zoomLevel())<auto*.75,'Manual zoom must survive the next aircraft position');
+    await page.locator('[data-act=follow-plane]').click();
+    await page.locator('[data-act=follow-plane]').click();
+    await page.waitForFunction(before=>Number(document.querySelector('.sky-map > canvas').dataset.viewZoom)>before,auto);
+    await capture(page,'follow-arrival');
   }finally{
     if(application)await application.close();
     xp.close();xp.closeAllConnections();

@@ -28,7 +28,27 @@
         <span></span>
       </label>
     </template>
-    <section data-settings-controls aria-label="Оформление карты"></section>
+    <nav class="prefs-pages" aria-label="Разделы настроек">
+      <button data-page="general" aria-pressed="true" aria-controls="general">Оформление</button>
+      <button data-page="arrival" aria-pressed="false" aria-controls="arrival">Карта и прилёт</button>
+    </nav>
+    <section id="general" data-settings-controls aria-label="Оформление карты"></section>
+    <section id="arrival" hidden class="sky-appearance-controls" aria-label="Карта и прилёт">
+      <h2>Рельефная карта</h2>
+      <label>Яркость рельефа <input data-pref="terrainBrightness" type="range" min="35" max="100"><output></output></label>
+      <label>Насыщенность <input data-pref="terrainColor" type="range" min="50" max="180" step="5"><output></output></label>
+      <button type="button" data-enable-terrain>Показать рельеф на карте</button>
+      <h2>Масштаб при прилёте</h2>
+      <label>Приближать карту при слежении за самолётом <input data-pref="arrivalZoom" type="checkbox"></label>
+      <label>От аэропорта <input data-pref="arrivalRange" type="range" min="5" max="60" step="5"><output></output></label>
+      <p class="sky-appearance-hint">Ручной зум отключает автоприближение до следующего включения слежения.</p>
+      <label>Выделять выбранную ВПП на схеме <input data-pref="runwayDetail" type="checkbox"></label>
+      <h2>Расчётный профиль высоты</h2>
+      <label>Приближать короткий участок прилёта <input data-pref="profileZoom" type="checkbox"></label>
+      <label>Набор, ft/NM <input data-pref="climbGradient" type="range" min="100" max="900" step="25"><output></output></label>
+      <label>Снижение, ft/NM <input data-pref="descentGradient" type="range" min="100" max="650" step="10"><output></output></label>
+      <button type="button" data-reset-custom>Сбросить настройки этого раздела</button>
+    </section>
     <p class="sky-kicker">Данные карты предоставлены OurAirports и Natural Earth.</p>
   </main>
 </body>

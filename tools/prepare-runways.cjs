@@ -62,6 +62,28 @@ function compact(text,codes){
   }
   return result;
 }
+// Runway-end elevations are optional. Keep them separate from runway
+// geometry (also populated by the simulator), preserving missing values.
+function elevations(text,codes){
+  const [header,...rows]=csv(text.replace(/^\uFEFF/,''));
+  const ix=k=>header.indexOf(k);
+  const airport=ix('airport_ident'),closed=ix('closed');
+  const ends=['le','he'].map(prefix=>[ix(prefix+'_ident'),ix(prefix+'_elevation_ft')]);
+  const result=Object.create(null);
+  for(const row of rows){
+    const code=row[airport];
+    if(!codes.has(code)||row[closed]==='1')continue;
+    for(const [id,ft] of ends){
+      const name=row[id]?.toUpperCase();
+      if(!/^[0-9]{1,2}[LRC]?$/.test(name)||!row[ft]?.trim())continue;
+      const value=Number(row[ft]);
+      if(Number.isFinite(value)&&value>=-1500&&value<=20000){
+        (result[code]??=Object.create(null))[name.replace(/^(\d)(?=[LRC]?$)/,'0$1')]=Math.round(value);
+      }
+    }
+  }
+  return result;
+}
 async function main(){
   require('../data/world.js');
   const codes=new Set(globalThis.SkyWorld.airports.map(row=>row[0]));
@@ -71,9 +93,10 @@ async function main(){
   if(bytes.length<10000||bytes.length>10000000)throw Error('Unexpected runway data size');
   const data=compact(bytes.toString('utf8'),codes);
   if(Object.keys(data).length<500||!(data.EPWA?.length>=2)||!data.EPKK?.length)throw Error('Incomplete runway snapshot');
+  const heights=elevations(bytes.toString('utf8'),codes);
   const file=path.join(__dirname,'../data/runways.js');
-  await fs.writeFile(file,'// OurAirports (public domain); pinned source '+pin+'\nglobalThis.SkyRunways = '+JSON.stringify(data)+';\n');
+  await fs.writeFile(file,'// OurAirports (public domain); pinned source '+pin+'\nglobalThis.SkyRunways = '+JSON.stringify(data)+';\nglobalThis.SkyRunwayElevations = '+JSON.stringify(heights)+';\n');
   console.log('Bundling offline runway geometry for '+Object.keys(data).length+' airports');
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
-module.exports={compact};
+module.exports={compact,elevations};

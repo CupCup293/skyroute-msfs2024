@@ -57,13 +57,14 @@
     const lats=sampled.map(p=>p.lat);
     const low=Math.min(...lats),high=Math.max(...lats);
     const padding=options.w<500?45:64;
+    const maxZoom=Number.isFinite(options.maxZoom)?Math.min(2880,options.maxZoom):28;
     const horizontal=Math.max(options.w*.62,options.w-padding*2);
     const vertical=Math.max(options.h*.58,options.h-padding*2);
     return {
       lon:r.wrapLon(start+extent/2),
       lat:Math.max(-88,Math.min(88,(low+high)/2)),
-      zoom:Math.max(1,Math.min(28,360*horizontal/options.w/Math.max(1,extent),
-        360*vertical/options.w/Math.max(1,high-low)))
+      zoom:Math.max(1,Math.min(maxZoom,360*horizontal/options.w/Math.max(.00001,extent),
+        360*vertical/options.w/Math.max(.00001,high-low)))
     };
   }
   // Lay each track out continuously in longitude, then paint only world

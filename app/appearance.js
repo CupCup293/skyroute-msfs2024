@@ -1,7 +1,9 @@
 (function(root){
   'use strict';
   const KEY='skyroute.appearance.v1';
-  const defaults=Object.freeze({theme:'dark',basemap:'navigation',units:'aviation',smartWaypoint:true});
+  const defaults=Object.freeze({theme:'dark',basemap:'navigation',units:'aviation',smartWaypoint:true,
+    terrainBrightness:86,terrainColor:125,arrivalZoom:true,arrivalRange:25,
+    profileZoom:true,climbGradient:450,descentGradient:320,runwayDetail:true});
   const themes=[
     ['dark','Тёмная'],['light','Светлая'],['graphite','Графит'],['system','Как в системе']
   ];
@@ -10,11 +12,18 @@
   ];
   const unitChoices=[['aviation','Авиационные · NM, kt, ft'],['metric','Метрические · км, км/ч, м']];
   function normalize(value){
+    const number=(key,min,max)=>Number.isFinite(value?.[key])?
+      Math.min(max,Math.max(min,Math.round(value[key]))):defaults[key];
+    const flag=key=>typeof value?.[key]==='boolean'?value[key]:defaults[key];
     return {
       theme:themes.some(item=>item[0]===value?.theme)?value.theme:defaults.theme,
       basemap:maps.some(item=>item[0]===value?.basemap)?value.basemap:defaults.basemap,
       units:value?.units==='metric'?'metric':defaults.units,
-      smartWaypoint:typeof value?.smartWaypoint==='boolean'?value.smartWaypoint:defaults.smartWaypoint
+      smartWaypoint:flag('smartWaypoint'),
+      terrainBrightness:number('terrainBrightness',35,100),terrainColor:number('terrainColor',50,180),
+      arrivalZoom:flag('arrivalZoom'),arrivalRange:number('arrivalRange',5,60),
+      profileZoom:flag('profileZoom'),runwayDetail:flag('runwayDetail'),
+      climbGradient:number('climbGradient',100,900),descentGradient:number('descentGradient',100,650)
     };
   }
   function load(storage){

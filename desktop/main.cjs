@@ -103,7 +103,8 @@ async function openSettings(){
     preferencesWindow.show();preferencesWindow.focus();return {status:'ok'};
   }
   const win=new BrowserWindow({
-    parent:mainWindow,width:574,height:596,minWidth:390,minHeight:350,
+    parent:mainWindow,width:580,height:660,minWidth:390,minHeight:350,
+    icon:path.join(__dirname,'icon.ico'),
     backgroundColor:'#111619',title:'Настройки · SkyRoute',show:false,
     webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:false}
   });
@@ -272,6 +273,7 @@ async function newWindow(){
     const placement=geometry.resolveBounds(saved,screen.getAllDisplays(),screen.getPrimaryDisplay());
     const window=new BrowserWindow({
       ...placement.bounds,
+      autoHideMenuBar:true,
       minWidth:geometry.minWidth,
       minHeight:geometry.minHeight,
       backgroundColor:'#101112',
@@ -289,6 +291,7 @@ async function newWindow(){
         navigateOnDragDrop:false
       }
     });
+    window.setMenuBarVisibility(false);
     mainWindow=window;
     closing=false;
     forceClose=false;
