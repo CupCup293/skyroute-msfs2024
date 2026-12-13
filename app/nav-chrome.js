@@ -71,6 +71,19 @@
     caption.textContent='Управление картой';
     hint.append(caption,find('[data-out=hint]'));
     find('.sky-panel-actions').after(hint);
+    find('.sky-map').append(fragment(markup.selection));
+    find('[data-route-empty]').replaceChildren(fragment(markup.start));
+    const elapsed=document.createElement('th');
+    elapsed.textContent='От старта';
+    elapsed.title='Расчётное время полёта от вылета до точки';
+    find('.sky-legs thead tr').append(elapsed);
+    for(const metric of ['time','fuel','weight']){
+      const label=find('[data-brief='+metric+']').previousElementSibling;
+      label.prepend(fragment(markup.icons[metric]));
+    }
+    find('[data-act=go-aircraft]').append(fragment(markup.icons.next));
+    find('[data-route-settings] summary').prepend(fragment(markup.icons.rules));
+    for(const menu of el.querySelectorAll('.sky-header-menu>summary'))menu.append(fragment(markup.icons.expand));
     const dock = find('.sky-panel');
     const heading = document.createElement('h2');
     heading.className = 'nav-dock-title';
@@ -82,11 +95,76 @@
     fit.hidden = true; // One fit control remains on the map in every size.
     el.dataset.navChrome = 'true';
   }
-  function connect(el,{on,storage,cleanups}) {
+  function connect(el,{on,storage,cleanups,openEndpoint}) {
     const find=selector=>el.querySelector(selector);
     const panel=find('.sky-panel');
     for (const tab of panel.querySelectorAll('[data-tab]')) {
       tab.insertAdjacentHTML('afterbegin',root.SkyRouteNavChrome.icons[tab.dataset.tab]);
+    }
+    const markup=root.SkyRouteNavChrome;
+    const checkpoint=find('.sky-route-check');
+    const original=checkpoint.querySelector('.sky-route-airports');
+    original.hidden=true;
+    const title=document.createElement('span');
+    title.className='nav-summary-title';
+    title.textContent='План полёта';
+    checkpoint.querySelector('.sky-route-check-head').prepend(title);
+    checkpoint.querySelector('.sky-route-check-head').insertAdjacentHTML('afterend',markup.cityPair);
+    const ends=['from','to'].map(key=>{
+      const button=find('[data-endpoint='+key+']');
+      on(button,'click',()=>openEndpoint(key,button));
+      return {key,button,code:button.querySelector('strong')};
+    });
+    const readout=find('.nav-selection');
+    const segmentName=find('[data-selected-name]');
+    const segmentStats=find('[data-selected-stats]');
+    const steps=Array.from(readout.querySelectorAll('[data-step]'));
+    let current=-1;
+    for(const step of steps)on(step,'click',()=>{
+      const next=current+Number(step.dataset.step);
+      const target=find('[data-point-index="'+next+'"]');
+      if(!target)return;
+      target.click();
+      if(step.disabled)steps.find(item=>!item.disabled)?.focus({preventScroll:true});
+    });
+    const openFile=find('[data-open-file]');
+    on(openFile,'click',()=>find('[data-act=pln-picker]').click());
+    const rail=find('.sky-legs');
+    const inspector=find('.sky-leg-inspector-title button');
+    inspector.insertAdjacentHTML('afterbegin',markup.icons.locate);
+    for(const details of panel.querySelectorAll('.sky-performance>summary,.nav-gestures>summary')){
+      details.insertAdjacentHTML('beforeend',markup.icons.expand);
+    }
+    function summary(plan){
+      for(const {key,button,code} of ends){
+        const airport=plan[key];
+        const text=airport?.code||'Выбрать';
+        if(code.textContent!==text)code.textContent=text;
+        button.dataset.filled=String(Boolean(airport));
+        button.title=airport?'Схема аэропорта '+text:key==='from'?'Выбрать вылет':'Выбрать прилёт';
+        button.setAttribute('aria-label',button.title);
+      }
+    }
+    function select(info,index,units){
+      const leg=info.legs[index];
+      const changed=current!==index;
+      current=index;
+      readout.hidden=!leg;
+      if(!leg)return;
+      steps[0].disabled=index===0;
+      steps[1].disabled=index===info.legs.length-1;
+      segmentName.textContent=leg.fromId?leg.fromId+' → '+leg.id:leg.id;
+      const course=leg.trueCourse===null?'':String(leg.trueCourse).padStart(3,'0')+'° ист.  ·  ';
+      segmentStats.textContent=leg.fromId?course+units.distance(leg.legDistance).toLocaleString('ru-RU',{maximumFractionDigits:1})+' '+units.distanceUnit:'Начало маршрута';
+      if(changed){
+        const row=rail.querySelector('tr[data-index="'+index+'"]');
+        if(!row||!rail.clientHeight)return;
+        const bounds=rail.getBoundingClientRect();
+        const header=rail.querySelector('thead').offsetHeight;
+        const box=row.getBoundingClientRect();
+        if(box.top<bounds.top+header)rail.scrollTop+=box.top-bounds.top-header;
+        else if(box.bottom>bounds.bottom)rail.scrollTop+=box.bottom-bounds.bottom;
+      }
     }
     const tabs=new MutationObserver(()=>{panel.scrollTop=0;});
     tabs.observe(panel,{attributes:true,attributeFilter:['data-active-pane']});
@@ -179,6 +257,7 @@
     observer.observe(plan);
     cleanups.push(()=>observer.disconnect());
     sync();
+    return {summary,select};
   }
   // Reserve labels for the current selection and endpoints before the other
   // fixes and the background airport layer compete for the same pixels.

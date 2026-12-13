@@ -4,6 +4,28 @@
   const host=root.document.querySelector('[data-settings-controls]');
   if(!host||!root.SkyAppearance)return;
   const panel=root.SkyAppearance.mount(host,{shell:root.document.body,storage});
+  // Use native radios for keyboard navigation. The shared select remains
+  // the source of the available themes in both the EFB and Windows.
+  const select=host.querySelector('[data-appearance-theme]');
+  const gallery=document.createElement('fieldset');
+  gallery.className='nav-themes';
+  gallery.setAttribute('aria-label','Тема интерфейса');
+  const tiles=[];
+  function reflectTheme(){
+    for(const input of tiles)input.checked=input.value===select.value;
+  }
+  for(const option of select.options){
+    const tile=document.querySelector('#theme-tile').content.firstElementChild.cloneNode(true);
+    tile.dataset.palette=option.value;
+    const input=tile.querySelector('input');
+    input.value=option.value;
+    tile.querySelector('span').textContent=option.textContent;
+    input.addEventListener('change',()=>{if(input.checked)panel.update({theme:input.value});});
+    tiles.push(input);gallery.append(tile);
+  }
+  select.closest('label').replaceWith(gallery);
+  reflectTheme();
+  host.querySelector('[data-appearance-reset]').addEventListener('click',reflectTheme);
   const map=host.querySelector('[data-appearance-basemap]');
   const note=host.querySelector('[role=status]');
   map.closest('label').after(note);
@@ -14,9 +36,9 @@
     heading.textContent=text;
     before.before(heading);
   };
-  title(host.querySelector('.sky-appearance-row'),'Интерфейс и карта');
+  title(gallery,'Интерфейс и карта');
   title(host.querySelector('[data-appearance-units]').closest('label'),'Планирование');
   host.querySelector('[data-appearance-reset]').textContent='Вернуть исходные настройки';
-  root.addEventListener('storage',event=>{if(event.key===root.SkyAppearance.KEY)panel.reload();});
+  root.addEventListener('storage',event=>{if(event.key===root.SkyAppearance.KEY){panel.reload();reflectTheme();}});
   root.addEventListener('pagehide',()=>panel.dispose(),{once:true});
 })(window);

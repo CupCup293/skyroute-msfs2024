@@ -44,6 +44,9 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('tbody tr').count(),0);
     await page.locator('[data-route-empty]').waitFor({state:'visible'});
     await capture(page,'first-run');
+    await page.getByRole('button',{name:'Выбрать вылет',exact:true}).click();
+    assert.equal(await page.locator('[data-field=from] input').evaluate(node=>node===document.activeElement),true);
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator('#skyroute').getAttribute('data-nav-chrome'),'true');
     assert.equal(await page.getByRole('group',{name:'Правки плана'}).locator('[data-slot=button]').count(),2);
     assert.equal(await page.locator('.sky-header [data-map-layers]').count(),1);
@@ -82,7 +85,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await prefs.click();
     const settings=await opening;
     await settings.waitForURL('skyroute://desktop/settings.html');
-    await settings.locator('[data-appearance-theme]').selectOption('light');
+    await settings.locator('input[name=theme][value=light]').check();
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='light');
     await capture(page,'light');
     await settings.locator('[data-appearance-basemap]').selectOption('terrain');
@@ -90,13 +93,13 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await settings.locator('[data-appearance-basemap]').selectOption('minimal');
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyBasemap==='minimal');
     await settings.locator('[data-appearance-basemap]').selectOption('navigation');
-    await settings.locator('[data-appearance-theme]').selectOption('dark');
+    await settings.locator('input[name=theme][value=dark]').check();
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='dark');
     await capture(page,'dark');
-    await settings.locator('[data-appearance-theme]').selectOption('graphite');
+    await settings.locator('input[name=theme][value=graphite]').check();
     await page.waitForFunction(()=>document.querySelector('.sky-shell').dataset.skyTheme==='graphite');
     assert.equal(await settings.locator('body').getAttribute('data-sky-theme'),'graphite');
-    await settings.locator('[data-appearance-theme]').focus();
+    await settings.locator('input[name=theme]:checked').focus();
     await capture(settings,'graphite-settings');
     assert.ok(await settings.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
     await settings.locator('[data-appearance-units]').selectOption('metric');
@@ -111,7 +114,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await prefs.click();
     const settingsAgain=await reopening;
     await settingsAgain.waitForURL('skyroute://desktop/settings.html');
-    assert.equal(await settingsAgain.locator('[data-appearance-theme]').inputValue(),'graphite');
+    assert.equal(await settingsAgain.locator('input[name=theme]:checked').inputValue(),'graphite');
     assert.equal(await settingsAgain.locator('[data-appearance-units]').inputValue(),'metric');
     assert.equal(await settingsAgain.locator('[data-appearance-smart-waypoint]').isChecked(),false);
     await settingsAgain.locator('[data-appearance-smart-waypoint]').check();
@@ -132,6 +135,12 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
     await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
+    await page.getByRole('button',{name:'Схема аэропорта EPWA'}).click();
+    assert.match(await page.locator('[data-airport-title]').textContent(),/EPWA/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('[data-endpoint=from]').evaluate(node=>node===document.activeElement),true);
+    assert.equal(await page.locator('tbody tr').count(),3);
+    assert.match(await page.locator('.sky-legs tbody tr:last-child td:last-child').textContent(),/мин|ч/);
     const mainWindow=await application.browserWindow(page);
     const originalSize=await mainWindow.evaluate(win=>win.getContentSize());
     for(const [width,height] of [[820,620],[1360,840]]){
@@ -167,6 +176,18 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       }
       return false;
     });
+    // Validate the actual active route in every appearance, not only the empty workspace.
+    const optionsWindow=application.waitForEvent('window');
+    await prefs.click();
+    const options=await optionsWindow;
+    await options.waitForURL('skyroute://desktop/settings.html');
+    for(const skin of ['dark','light','graphite']){
+      await options.locator('input[name=theme][value='+skin+']').check();
+      await page.waitForFunction(value=>document.querySelector('.sky-shell').dataset.skyTheme===value,skin);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      await capture(page,skin+'-plan');
+    }
+    await options.close();
     const planDivider=page.getByRole('separator',{name:'Высота плана полёта'});
     const planHeight=async()=>Math.round((await page.locator('.sky-bottom').boundingBox()).height);
     const initialHeight=await planHeight();
@@ -179,6 +200,10 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.equal(await page.locator('.sky-bottom').isVisible(),false);
     assert.ok((await page.locator('.sky-map').boundingBox()).width>1300);
     await capture(page,'map-only');
+    await page.getByRole('button',{name:'Следующая точка',exact:true}).click();
+    assert.match(await page.locator('[data-selected-name]').textContent(),/EPKK$/);
+    await page.getByRole('button',{name:'Предыдущая точка',exact:true}).click();
+    assert.match(await page.locator('[data-selected-name]').textContent(),/^EPWA/);
     await page.keyboard.press('F9');
     assert.equal(await planHeight(),initialHeight);
     assert.equal(await page.locator('.sky-panel').isVisible(),true);

@@ -544,9 +544,15 @@
       target.addEventListener(type, fn, options);
       cleanups.push(() => target.removeEventListener(type, fn, options));
     };
-    if(el.dataset.navChrome==='true') {
-      root.SkyNavChrome.connect(el,{on,storage,cleanups});
-    }
+    const desktopView=el.dataset.navChrome==='true'?root.SkyNavChrome.connect(el,{
+      on,storage,cleanups,
+      openEndpoint(key,button){
+        if(!plan[key]){q('[data-field='+key+'] input').focus();return;}
+        showAirportCard(plan[key]);
+        returnFromAirport=button;
+        q('[data-airport-card]').focus({preventScroll:true});
+      }
+    }):null;
     let cursor, editingAirport = null, editingPoint = null;
     function status(message,error = false) {
       const out = q('.sky-status');
@@ -811,6 +817,7 @@
       const units=measure();
       q('[data-leg-unit]').textContent='Отрезок, '+units.distanceUnit;
       routeReview.render(info,fuelResult?.gs,units);
+      desktopView?.summary(plan);
       const selected=info.legs.findIndex(leg=>leg.point===selectedPoint);
       if(selected<0)selectedPoint=null;
       if(movingPoint&&!plan.via.includes(movingPoint))movingPoint=null;
@@ -830,6 +837,7 @@
           row.dataset.selected=String(current);
           row.querySelector('[data-point-index]')?.setAttribute('aria-pressed',String(current));
         }
+        desktopView?.select(info,leg.index,units);
         schedule();
       }
       const rows=info.legs.map(leg=>{
@@ -843,6 +851,10 @@
         choose.dataset.pointIndex=String(i);
         choose.className='sky-point-info';
         choose.textContent=leg.id;
+        if(desktopView){
+          row.dataset.pointType=p===plan.from?'from':p===plan.to?'to':'via';
+          choose.dataset.sequence=String(i+1).padStart(2,'0');
+        }
         choose.setAttribute('aria-label','Показать детали '+leg.id);
         choose.setAttribute('aria-pressed',String(i===selected));
         choose.addEventListener('click',()=>selectPoint(leg));
@@ -863,10 +875,12 @@
         textCell(row,p.lat.toFixed(3)+'° / '+p.lon.toFixed(3)+'°');
         textCell(row,leg.fromId?units.distance(leg.legDistance).toFixed(1):'—');
         textCell(row,leg.trueCourse===null?'—':String(leg.trueCourse).padStart(3,'0')+'°');
+        if(desktopView)textCell(row,leg.fromId?Review.duration(Review.timeFor(leg.cumulative,fuelResult?.gs)):'—');
         return row;
       });
       domReset(tbody,...rows);
       rail.scrollTop=routeScroll;pointActions(info.legs.length);
+      desktopView?.select(info,selected,units);
       if(focused!==undefined)tbody.querySelector('[data-point-index="'+focused+'"]')?.focus({preventScroll:true});
       q('[data-out=stats]').textContent=info.legs.length?
         info.legs.length+' тчк. · '+units.distance(info.distance).toFixed(1)+' '+units.distanceUnit:'Нет точек';

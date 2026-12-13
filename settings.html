@@ -11,6 +11,23 @@
   <main>
     <h1>Настройки</h1>
     <p class="sky-kicker">Изменения сразу видны на карте и сохраняются автоматически.</p>
+    <template id="theme-tile">
+      <label>
+        <input type="radio" name="theme">
+        <svg viewBox="0 0 118 68" aria-hidden="true">
+          <rect width="118" height="68" fill="var(--paper)"/>
+          <path fill="var(--sea)" d="M4 13H84V54H4Z"/>
+          <path fill="var(--land)" d="M4 13H56L46 24L49 31L33 33L26 47L4 51Z"/>
+          <path stroke="var(--path)" d="M17 25L47 42L71 22" fill="none" stroke-width="2.6"/>
+          <g fill="var(--path)">
+            <circle cx="17" cy="25" r="3.3"/><circle cx="47" cy="42" r="3.3"/><circle cx="71" cy="22" r="3.3"/>
+            <rect x="5" y="5" width="17" height="4" rx="2"/><rect x="92" y="5" width="20" height="4" rx="2"/>
+          </g>
+          <path stroke="var(--land)" stroke-width="4" d="M89 16h24M89 24h24M89 37h24M89 45h24M5 61h79"/>
+        </svg>
+        <span></span>
+      </label>
+    </template>
     <section data-settings-controls aria-label="Оформление карты"></section>
     <p class="sky-kicker">Данные карты предоставлены OurAirports и Natural Earth.</p>
   </main>
