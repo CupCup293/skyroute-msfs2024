@@ -1,0 +1,87 @@
+name: Publish SkyRoute 0.8.0
+on:
+  push:
+    branches: ['release/0.8.0']
+    paths: ['.github/workflows/release-0.8.0.yml']
+concurrency: skyroute-release-0.8.0
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_REPO: CupCup293/skyroute-msfs2024
+      TARGET: 06e3c2caa65bcb4db6cbaf7a518760d409bb55a3
+      TAG: v0.8.0
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 06e3c2caa65bcb4db6cbaf7a518760d409bb55a3
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run data:runways
+      - run: npm run build && npm run verify:package
+      - name: Verify the tested Windows binary and package the EFB
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for run in 49169950930 49169950983; do
+            gh run view "$run" --json conclusion,headSha |
+              jq -e --arg sha "$TARGET" '.headSha == $sha and .conclusion == "success"'
+          done
+          gh run download 49169950930 -n skyroute-0.8.0-windows-candidate -D windows
+          exe=SkyRoute-2024-0.8.0-windows-x64.exe
+          efb=SkyRoute-2024-0.8.0-MSFS-EFB.zip
+          ( cd windows && tr -d '\r' < SHA256SUMS.txt | sha256sum --strict -c - )
+          mv "windows/$exe" "$exe"
+          jq -e '.package_version == "0.8.0"' dist/skyroute-msfs2024/manifest.json
+          ( cd dist && zip -q -r "../$efb" skyroute-msfs2024 )
+          unzip -tq "$efb"
+          sha256sum "$exe" "$efb" > SHA256SUMS.txt
+      - name: Verify uploaded assets and publish the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          ## Что нового с версии 0.5.0
+
+          - Переработан интерфейс Windows. Можно менять размер панели плана полёта, переходить между участками и возвращать карту к маршруту.
+          - При выборе точки выделяется входящий участок. Подписи точек, аэропортов и географических объектов лучше читаются на фоне рельефа.
+          - Добавлены интерактивный просмотр района прибытия, оценка высоты на профиле снижения, настройки рельефа и предварительный просмотр тем.
+
+          ## Установка
+
+          - **Windows x64** — портативный EXE со встроенным плагином. Для установки или обновления плагина запустите SkyRoute при закрытом MSFS 2024.
+          - **MSFS 2024 EFB** — ZIP для ручной установки. Поместите папку `skyroute-msfs2024` из архива в Community. Если приложение уже установило плагин, распаковывать архив дополнительно не нужно.
+          - **SHA256SUMS.txt** — контрольные суммы EXE и ZIP.
+
+          Расчётная линия до аэропорта на карте не гарантирует непрерывный маршрут в FMC. После импорта проверьте DEST, LEGS и выбранные процедуры прибытия в самолёте.
+
+          [Все изменения с v0.5.0](https://github.com/CupCup293/skyroute-msfs2024/compare/v0.5.0...v0.8.0)
+          NOTES
+          gh release create "$TAG" --draft --target "$TARGET" --title "SkyRoute 2024 0.8.0 for Windows and MSFS 2024" --notes-file "$RUNNER_TEMP/notes.md"
+          release=$(gh release view "$TAG" --json isDraft,databaseId,targetCommitish)
+          id=$(jq -er --arg sha "$TARGET" 'select(.isDraft and .targetCommitish == $sha) | .databaseId' <<< "$release")
+          gh release upload "$TAG" SkyRoute-2024-0.8.0-windows-x64.exe SkyRoute-2024-0.8.0-MSFS-EFB.zip SHA256SUMS.txt
+          assets=$(gh api "repos/$GH_REPO/releases/$id")
+          for file in SkyRoute-2024-0.8.0-windows-x64.exe SkyRoute-2024-0.8.0-MSFS-EFB.zip SHA256SUMS.txt; do
+            hash=$(sha256sum "$file" | cut -d ' ' -f1)
+            jq -e --arg file "$file" --arg digest "sha256:$hash" \
+              '.assets[] | select(.name == $file and .state == "uploaded" and .digest == $digest) | .name' <<< "$assets"
+          done
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" |
+            jq -e --arg tag "$TAG" 'select(.tag_name == $tag and (.draft|not) and (.assets|length == 3)) | .html_url'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+            jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
