@@ -131,8 +131,9 @@
     on(openFile,'click',()=>find('[data-act=pln-picker]').click());
     const rail=find('.sky-legs');
     const inspector=find('.sky-leg-inspector-title button');
+    on(find('.nav-segment'),'click',()=>inspector.click());
     inspector.insertAdjacentHTML('afterbegin',markup.icons.locate);
-    for(const details of panel.querySelectorAll('.sky-performance>summary,.nav-gestures>summary')){
+    for(const details of panel.querySelectorAll('.sky-performance:not(.sky-alternate)>summary,.nav-gestures>summary')){
       details.insertAdjacentHTML('beforeend',markup.icons.expand);
     }
     function summary(plan){
@@ -268,9 +269,9 @@
     for(const {x,y} of visible)occupied.push({x:x-6,y:y-6,w:12,h:12});
     for(const node of visible){
       const {x,y,label}=node;
-      const width=ctx.measureText(label).width+8;
-      const choices=[[x+10,y-21],[x-width-10,y-21],[x+10,y+5],[x-width-10,y+5]]
-        .map(([x,y])=>({x,y,w:width,h:18}))
+      const width=ctx.measureText(label).width+12;
+      const choices=[[x+12,y-23],[x-width-12,y-23],[x+12,y+5],[x-width-12,y+5]]
+        .map(([x,y])=>({x,y,w:width,h:20}))
         .filter(box=>box.x>=1&&box.y>=1&&box.x+box.w<w&&box.y+box.h<h);
       node.box=choices.find(box=>!occupied.some(other=>collide(box,other)));
       if(!node.box&&node.p===selected)node.box=choices[0];
@@ -278,10 +279,46 @@
     }
   }
 
+  function selectionColor(theme){
+    return theme==='graphite'?'#e9bd72':theme==='light'?'#005380':'#75c6ff';
+  }
+
+  // Circle, diamond and square keep the three roles distinguishable in
+  // monochrome. Text and focus use the inbound segment's theme colour.
+  function drawFix(ctx,node,plan,selected,theme){
+    const {x,y,p,box,label}=node;
+    const light=theme==='light';
+    const ink=light?'#182d45':'#eef4ff';
+    const paper=light?'#fff':theme==='graphite'?'#22221f':'#161b22';
+    const active=p===selected;
+    const accent=selectionColor(theme);
+    const color=active?accent:p===plan.from?(light?'#167453':'#86d8bc'):ink;
+    ctx.save();
+    if(active){
+      ctx.beginPath();ctx.arc(x,y,10.5,0,Math.PI*2);
+      ctx.strokeStyle=accent;ctx.lineWidth=1.6;ctx.stroke();
+    }
+    ctx.beginPath();
+    if(p===plan.from)ctx.arc(x,y,5.5,0,Math.PI*2);
+    else if(p===plan.to)ctx.roundRect(x-5,y-5,10,10,2);
+    else {
+      ctx.moveTo(x,y-6);ctx.lineTo(x+6,y);ctx.lineTo(x,y+6);ctx.lineTo(x-6,y);ctx.closePath();
+    }
+    ctx.lineWidth=2;ctx.strokeStyle=paper;ctx.stroke();ctx.fillStyle=color;ctx.fill();
+    ctx.fillStyle=paper;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();
+    if(box){
+      ctx.beginPath();ctx.roundRect(box.x,box.y,box.w,box.h,5);
+      ctx.fillStyle=paper;ctx.fill();
+      ctx.strokeStyle=active?accent:light?'#afc3cf':'#495357';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle=color;ctx.fillText(label,box.x+6,box.y+14);
+    }
+    ctx.restore();
+  }
+
   // Trace the selected inbound leg using the same projected world copies
   // as the planner, including when a route crosses the date line.
   function highlightLeg(ctx,lines,theme) {
-    const ink=theme==='graphite'?'#e9bd72':theme==='light'?'#005380':'#75c6ff';
+    const ink=selectionColor(theme);
     ctx.save();
     for(const line of lines){
       if(line.length<2)continue;
@@ -315,5 +352,5 @@
     }
     ctx.restore();
   }
-  root.SkyNavChrome = { mount, connect, maxZoom, highlightLeg, placeLabels };
+  root.SkyNavChrome = { mount, connect, maxZoom, highlightLeg, placeLabels, drawFix };
 })(globalThis);

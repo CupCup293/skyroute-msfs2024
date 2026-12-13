@@ -105,6 +105,7 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   }
   & .sky-header kbd {margin-left:auto;border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:3px 5px;font:11px/1 "Segoe UI",sans-serif}
   & .sky-header .sky-send {margin-left:auto;font-weight:600;height:34px;min-width:34px;border-radius:8px}
+  & .sky-header .sky-send:disabled {background:var(--nav-control);color:var(--muted);border-color:var(--line);opacity:.75}
   & .sky-header .sky-send:not(:disabled) {
     background:var(--nav-brand);border-color:transparent;color:var(--nav-ink);padding:0 13px;
   }
@@ -160,7 +161,12 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     max-width:calc(100% - 112px);font-size:12px;font-variant-numeric:tabular-nums;
   }
   & .sky-map:has([data-point-tools]:not([hidden]),[data-map-menu]:not([hidden])) .nav-selection {display:none}
-  & .nav-segment {min-width:0;text-align:center;display:grid;gap:2px;line-height:16px}
+  & button.nav-segment {
+    background:transparent;padding:1px 5px;min-width:0;text-align:center;display:grid;gap:2px;
+    line-height:16px;font-size:12px;border:0;border-radius:6px;
+  }
+  & button.nav-segment:hover:not(:disabled) {background:var(--nav-subtle)}
+  & .nav-selection:has(button.nav-segment:hover) .nav-segment strong {text-decoration:underline}
   & .nav-segment strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
   & .nav-segment span {font:12px/16px var(--nav-digits);color:var(--nav-accent)}
   & .nav-help {display:inline-flex;align-items:center;gap:6px}
@@ -222,8 +228,8 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     background:color-mix(in srgb,currentColor 10%,var(--nav-deck));border-radius:10px;
   }
   & .sky-route-check-head strong::before {content:"";display:inline-block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:0 6px 1px 0}
-  & .sky-route-check[data-tone=good] strong {color:var(--nav-ready)}
-  & .sky-route-check[data-tone=warn] strong {color:var(--nav-danger)}
+  & .sky-route-check[data-tone=good] .sky-route-check-head strong {color:var(--nav-ready)}
+  & .sky-route-check[data-tone=warn] .sky-route-check-head strong {color:var(--nav-danger)}
   & .nav-city-pair {
     display:grid;grid-template-columns:minmax(0,auto) minmax(32px,1fr) minmax(0,auto);align-items:center;
     grid-column:1/-1;gap:10px;padding-block:2px;
@@ -285,7 +291,15 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   }
   & .sky-panel :is(.sky-performance,.nav-gestures)>summary svg {flex:none;color:var(--muted)}
   & .sky-panel :is(.sky-performance,.nav-gestures)>summary svg:last-child {margin-left:auto}
+  & .sky-panel .sky-workbench-panel .sky-airport-card {background:var(--nav-deck)}
+  & .sky-panel .sky-airport-card-actions button {border-radius:7px;min-height:32px}
+  & .sky-panel .sky-airport-card-actions button:first-child {color:var(--nav-accent);background:var(--nav-subtle);border-color:transparent}
   & .sky-panel details[open]>summary svg:last-child {transform:rotate(180deg)}
+  & .sky-panel .sky-alternate>summary::after {
+    content:"";width:6px;height:6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;
+    margin:-3px 4px 0 auto;transform:rotate(45deg);
+  }
+  & .sky-panel .sky-alternate[open]>summary::after {transform:rotate(225deg);margin-top:3px}
   & .sky-panel details[open]>summary {color:var(--nav-accent)}
   & .sky-panel .sky-performance :is(input:not([type=checkbox]),select) {min-height:31px;border-radius:6px;border-color:var(--nav-outline)}
   & .sky-panel .sky-performance .sky-fields {display:grid;grid-template-columns:1fr 1fr}
@@ -361,6 +375,9 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   & .sky-table:has([data-route-empty]:not([hidden])) .sky-legs {display:none}
   & .sky-route-empty {font-size:13px;padding:12px 14px;margin:0}
   & .nav-start {display:flex;align-items:center;gap:12px}
+  & .sky-input label:has(input:focus) {color:var(--nav-accent)}
+  & .nav-endpoints .sky-input:focus-within {box-shadow:inset 0 -2px var(--nav-accent)}
+  & .sky-panel .nav-endpoints .sky-input label input:focus-visible {outline:none}
   & .nav-start>svg {flex:none;color:var(--nav-accent)}
   & .nav-start button.nav-button {margin-left:auto;background:var(--nav-subtle);color:var(--nav-accent);border-color:transparent}
   & .sky-bottom>summary span {font-weight:600;font-size:14px}
@@ -384,7 +401,8 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   & .sky-legs tr[data-selected=true] {background:var(--nav-subtle)}
   & .sky-legs tr[data-selected=true] td:first-child {border:0;box-shadow:inset 3px 0 var(--nav-accent)}
   & .sky-legs td button.sky-point-info {border:0;background:transparent;color:var(--text);padding:0;font-weight:600}
-  & .sky-legs tr[data-selected=true] button.sky-point-info {color:var(--nav-accent)}
+  & .sky-legs tr[data-selected=true] td button.sky-point-info[aria-pressed=true] {color:var(--nav-accent);background:transparent}
+  & .sky-legs td button.sky-point-info:hover {text-decoration:underline}
   & .sky-selected-point-tools {grid-column:1;align-self:end;gap:3px;padding-inline:8px;background:var(--nav-deck);border-top:1px solid var(--soft-line)}
   & .sky-selected-point-tools button.nav-button,
   & .sky-selected-point-tools button {font-size:12px;min-height:26px;margin:3px 0;padding-inline:6px;min-width:28px}
@@ -434,7 +452,7 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     }
     & .sky-leg-fields {grid-template-columns:1.8fr .85fr .85fr 1.15fr;gap:4px;margin:1px 0}
     & .sky-leg-fields :is(dt,dd) {font-size:11px}
-    & .sky-legs :is(td,th) {padding:2px 6px;font-size:12px}
+    & .sky-legs :is(td,th) {padding:1px 6px;font-size:12px}
     & .sky-selected-point-tools {flex-wrap:nowrap;overflow-x:auto}
     & .sky-selected-point-tools button {flex:none;white-space:nowrap}
     & .sky-bottom:not(:has(.sky-leg-inspector:not([hidden]),.sky-legs[data-expanded=true])) {--plan-height:var(--nav-plan-height,198px)}
@@ -461,7 +479,7 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     & .sky-header h1 svg {height:25px;width:25px;padding:5px}
     & .sky-header .sky-send:not(:disabled) {padding:0 6px}
     & .sky-header-actions [data-act=airport-search-open] {flex:0 1 auto;margin:0}
-    & kbd {display:none}
+    & .sky-header kbd {display:none}
   }
 }
 @media(max-width:890px) {

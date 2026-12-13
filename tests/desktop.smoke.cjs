@@ -164,6 +164,7 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
       assert.ok(layout.map.width>0 && layout.panel.x>=layout.map.x+layout.map.width-1);
       assert.ok(layout.bottom.y>=layout.map.y+layout.map.height-1);
+      assert.ok(await page.locator('.sky-legs').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       await capture(page,'graphite-route-'+width);
     }
     // The amber inbound segment is drawn on the canvas itself, not just on the selected row.
@@ -204,6 +205,10 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
     assert.match(await page.locator('[data-selected-name]').textContent(),/EPKK$/);
     await page.getByRole('button',{name:'Предыдущая точка',exact:true}).click();
     assert.match(await page.locator('[data-selected-name]').textContent(),/^EPWA/);
+    await page.getByRole('button',{name:'Центрировать на выбранной точке'}).click();
+    assert.equal(await page.locator('.sky-map > canvas').evaluate(c=>c===document.activeElement),true);
+    await page.getByRole('button',{name:'Уместить маршрут на карте',exact:true}).click();
+    await page.locator('.sky-map > canvas').focus();
     await page.keyboard.press('F9');
     assert.equal(await planHeight(),initialHeight);
     assert.equal(await page.locator('.sky-panel').isVisible(),true);

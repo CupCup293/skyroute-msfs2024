@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { Crosshair, LocateFixed, MapPin, Maximize, Minus, PanelRight, Plane, Plus,
   Redo2, Search, Send, Settings2, Undo2, Waypoints, Navigation, Layers, Map, Library,
   PlaneTakeoff, PlaneLanding, ListOrdered, ChartLine, ArrowDownUp, Radio, Route, Compass, Trash2,
-  Timer, Fuel, Weight, ChevronDown, ChevronRight, ChevronLeft, ArrowUp, ArrowDown, FileUp,
-  SlidersHorizontal, Pencil, Gauge, FolderOpen, Locate, ArrowUpRight, CirclePlus } from "lucide-react"
+  Timer, Fuel, Weight, ChevronDown, ChevronRight, ChevronLeft, ArrowUp, ArrowDown,
+  SlidersHorizontal, Pencil, FolderOpen, Locate, ArrowUpRight, CirclePlus } from "lucide-react"
 import { Button } from "./ui/button.jsx"
 import { ButtonGroup } from "./ui/button-group.jsx"
 
@@ -62,10 +62,10 @@ export function chromeMarkup() {
         <Button type="button" size="icon-sm" data-step="-1" aria-label="Предыдущая точка" title="Предыдущая точка">
           <ChevronLeft size={17} />
         </Button>
-        <div className="nav-segment">
+        <button type="button" className="nav-segment" title="Показать выбранную точку на карте" aria-label="Центрировать на выбранной точке">
           <strong data-selected-name="" />
           <span data-selected-stats="" />
-        </div>
+        </button>
         <Button type="button" size="icon-sm" data-step="1" aria-label="Следующая точка" title="Следующая точка">
           <ChevronRight size={17} />
         </Button>
@@ -82,7 +82,7 @@ export function chromeMarkup() {
       brand: Navigation, layers: Layers, from: PlaneTakeoff, to: PlaneLanding,
       route: Route, aircraft: Plane, library: Library, simulator: Radio,
       time: Timer, fuel: Fuel, weight: Weight, expand: ChevronDown, next: ArrowUpRight,
-      rules: SlidersHorizontal, open: FileUp, locate: Locate, speed: Gauge,
+      rules: SlidersHorizontal, locate: Locate,
     }).map(([key, Icon]) => [key, renderToStaticMarkup(
       <Icon aria-hidden="true" size={key === 'brand' ? 21 : 16} strokeWidth={1.8} />
     )])),

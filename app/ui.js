@@ -1092,7 +1092,10 @@
           const [,y]=project(lat,0,w,h);
           ctx.moveTo(0,y);ctx.lineTo(w,y);
         }
-        ctx.lineWidth=1;ctx.strokeStyle=light?'#64808955':black?'#74747455':'#45596255';ctx.stroke();
+        ctx.lineWidth=1;ctx.strokeStyle=light?'#64808955':black?'#74747455':'#45596255';
+        if(el.dataset.navChrome==='true'){
+          ctx.save();ctx.globalAlpha=.7;ctx.setLineDash([3,5]);ctx.stroke();ctx.restore();
+        }else ctx.stroke();
       }
       markers = [];
       const nodes=elements();
@@ -1122,7 +1125,7 @@
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
         ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):black?(a.priority===3?'#c5c5c5':'#818181'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
         if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
-          ctx.font='10px '+labelFont;
+          ctx.font=(desktopMap?'11px ':'10px ')+labelFont;
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
             labels.push(box);
@@ -1135,7 +1138,7 @@
       ctx.beginPath();
       const segments=track(nodes,view.zoom);
       for (const leg of segments) traceMapLine(leg,w,h);
-      ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
+      ctx.strokeStyle=desktopMap&&light?'#ffffff':'#10171c';ctx.lineWidth=4.5;ctx.stroke();
       ctx.strokeStyle=light?'#286c8d':theme==='graphite'?'#c3d6c9':'#9dc4df';ctx.lineWidth=2;ctx.stroke();
       if(desktopMap&&selectedPoint){
         const inbound=segments[nodes.indexOf(selectedPoint)-1];
@@ -1143,7 +1146,12 @@
       }
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
       ctx.font=(desktopMap?'600 12px ':'600 11px ')+labelFont;
-      for(const {p,x,y,label,box} of nodeLabels) {
+      for(const node of nodeLabels) {
+        const {p,x,y,label}=node;
+        if(desktopMap){
+          if(x>=-12&&x<=w+12&&y>=-12&&y<=h+12)root.SkyNavChrome.drawFix(ctx,node,plan,selectedPoint,theme);
+          continue;
+        }
         if(p===selectedPoint){
           ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);
           ctx.strokeStyle='#e6ae78';ctx.lineWidth=1.5;ctx.stroke();
@@ -1151,15 +1159,7 @@
         ctx.beginPath();ctx.arc(x,y,4.3,0,2*Math.PI);
         ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3';ctx.fill();
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
-        if(desktopMap){
-          if(!box)continue;
-          ctx.fillStyle=light?'#f7fafc':'#13171a';
-          ctx.beginPath();ctx.roundRect(box.x,box.y,box.w,box.h,3);ctx.fill();
-          ctx.fillStyle=light?'#16374c':p===selectedPoint?'#ffda96':'#e5f1fc';
-          ctx.fillText(label,box.x+4,box.y+13);
-        }else{
-          ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
-        }
+        ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
       }
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);

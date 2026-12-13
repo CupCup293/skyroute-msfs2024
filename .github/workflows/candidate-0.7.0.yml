@@ -1,4 +1,4 @@
-name: Build and verify SkyRoute 0.7.0 Windows candidate
+name: Verify SkyRoute 0.7.0 desktop redesign and portable package
 on:
   push:
     # Trigger candidates only when the build definition is deliberately updated.
