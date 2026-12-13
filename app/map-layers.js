@@ -180,7 +180,18 @@
     }
     return {draw};
   }
-  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h,labelFont='"Segoe UI", Tahoma, sans-serif',theme='dark'){
+  function terrainLabel(ctx,text,x,y,ink){
+    ctx.save();
+    ctx.strokeStyle='rgba(250,253,246,.90)';
+    ctx.lineJoin='round';
+    ctx.lineWidth=3;
+    ctx.strokeText(text,x,y);
+    ctx.fillStyle=ink;
+    ctx.fillText(text,x,y);
+    ctx.restore();
+  }
+
+  function borderLabels(ctx,entries,projection,used,collide,zoom,w,h,labelFont='"Segoe UI", Tahoma, sans-serif',theme='dark',relief=false){
     if(!Array.isArray(entries)||zoom<5||zoom>55)return;
     const minRank=zoom>=17?10:4;
     ctx.save();
@@ -198,7 +209,8 @@
       if(box.x<7||box.x+box.w>w-7||box.y<26||box.y+box.h>h-35||
          used.some(existing=>collide(box,existing)))continue;
       used.push(box);
-      ctx.fillText(label,x,y);
+      if(relief)terrainLabel(ctx,label,x,y,'#405560');
+      else ctx.fillText(label,x,y);
       if(++count>=16)break;
     }
     ctx.restore();
@@ -258,7 +270,7 @@
       dispose(){listeners.forEach(remove=>remove());}
     };
   }
-  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,wrappedTrack,nearestLeg,rulerStats,background,borderLabels,panel};
+  const api={load,save,normalize,airportThreshold,visibleCopies,fitRoute,wrappedTrack,nearestLeg,rulerStats,background,terrainLabel,borderLabels,panel};
   root.SkyLayers=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

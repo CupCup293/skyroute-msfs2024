@@ -1125,8 +1125,9 @@
       ctx.font=(desktopMap?'600 12px ':'600 11px ')+labelFont;
       if(desktopMap)root.SkyNavChrome.placeLabels(ctx,nodeLabels,labels,collide,selectedPoint,w,h);
       else for(const {x,y,label} of nodeLabels)labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
+      const relief=desktopMap&&Boolean(hasTerrain);
       if(layers.countryNames&&basemap!=='minimal'){
-        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont,theme);
+        L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont,theme,relief);
       }
       const cell = view.zoom < 9 ? 37 : view.zoom < 55 ? 44 : 52, occupied = new Set();
       const threshold=L.airportThreshold(layers,view.zoom);
@@ -1139,13 +1140,21 @@
         if (occupied.has(key)&&a!==plan.from&&a!==plan.to) continue;
         occupied.add(key); markers.push({a,x,y});
         ctx.beginPath(); ctx.arc(x,y,a.priority===3?3.5:2.5,0,Math.PI*2);
-        ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):black?(a.priority===3?'#c5c5c5':'#818181'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
+        if(relief){
+          ctx.save();
+          ctx.strokeStyle='rgba(250,253,246,.88)';ctx.lineWidth=3;ctx.stroke();
+          ctx.strokeStyle=a.priority===3?'#194764':'#416472';ctx.lineWidth=1.5;ctx.stroke();
+          ctx.restore();
+        }else{
+          ctx.strokeStyle = light?(a.priority===3?'#285d76':'#567985'):black?(a.priority===3?'#c5c5c5':'#818181'):(a.priority===3?'#8bb6ce':'#688692'); ctx.stroke();
+        }
         if (layers.airportNames && view.zoom>=10 && a.priority===3 && a!==plan.from && a!==plan.to) {
-          ctx.font=(desktopMap?'11px ':'10px ')+labelFont;
+          ctx.font=(relief?'600 11px ':desktopMap?'11px ':'10px ')+labelFont;
           const box={x:x+2,y:y-14,w:ctx.measureText(a.code).width+7,h:14};
           if (box.x+box.w<=w && box.y>=0 && !labels.some(other=>collide(box,other))) {
             labels.push(box);
-            ctx.fillStyle=light?'#284d5d':black?'#c7c7c7':'#a9c5d5';ctx.fillText(a.code,x+5,y-3);
+            if(relief)L.terrainLabel(ctx,a.code,x+5,y-3,'#143a50');
+            else{ctx.fillStyle=light?'#284d5d':black?'#c7c7c7':'#a9c5d5';ctx.fillText(a.code,x+5,y-3);}
           }
         }
       }

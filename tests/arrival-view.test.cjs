@@ -69,3 +69,13 @@ test('zoom near arrival scales the visible descent, keeping cruise segments flat
   assert.equal(cruise(110),cruise(120));
   assert.equal(A.verticalScale(null,0,1)(0),16);
 });
+
+test('terrain labels retain a bright halo and dark ink independent of the window theme',()=>{
+  for(const theme of ['light','dark','graphite']){
+    const calls=[];
+    const ctx={save(){},restore(){},measureText(){return {width:48};},
+      strokeText(){calls.push(this.strokeStyle);},fillText(){calls.push(this.fillStyle);}};
+    L.borderLabels(ctx,[['Польша',20,51,1]],()=>[80,80],[],()=>false,12,240,200,'sans-serif',theme,true);
+    assert.deepEqual(calls,['rgba(250,253,246,.90)','#405560']);
+  }
+});
