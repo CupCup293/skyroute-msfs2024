@@ -157,6 +157,16 @@ test('packaged desktop planner uses its secure origin and native file dialogs',{
       assert.ok(layout.bottom.y>=layout.map.y+layout.map.height-1);
       await capture(page,'graphite-route-'+width);
     }
+    // The amber inbound segment is drawn on the canvas itself, not just on the selected row.
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector('.sky-map > canvas');
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let amber=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i]===233&&pixels[i+1]===189&&pixels[i+2]===114&&++amber>30)return true;
+      }
+      return false;
+    });
     const planDivider=page.getByRole('separator',{name:'Высота плана полёта'});
     const planHeight=async()=>Math.round((await page.locator('.sky-bottom').boundingBox()).height);
     const initialHeight=await planHeight();

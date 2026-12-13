@@ -1088,8 +1088,10 @@
         return {p,x,y,label:pointName(p)};
       });
       const collide = (a,b) => a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
-      ctx.font='600 11px '+labelFont;
-      for(const {x,y,label} of nodeLabels) labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
+      const desktopMap=el.dataset.navChrome==='true';
+      ctx.font=(desktopMap?'600 12px ':'600 11px ')+labelFont;
+      if(desktopMap)root.SkyNavChrome.placeLabels(ctx,nodeLabels,labels,collide,selectedPoint,w,h);
+      else for(const {x,y,label} of nodeLabels)labels.push({x:x-6,y:y-18,w:ctx.measureText(label).width+18,h:23});
       if(layers.countryNames&&basemap!=='minimal'){
         L.borderLabels(ctx,geography.labels,(lat,lon)=>project(lat,lon,w,h),labels,collide,view.zoom,w,h,labelFont,theme);
       }
@@ -1117,12 +1119,17 @@
       if(q('[data-map-layers]').open)layerPanel.markers(markers.length);
       paintRunways(w,h);
       ctx.beginPath();
-      for (const leg of track(nodes,view.zoom)) traceMapLine(leg,w,h);
+      const segments=track(nodes,view.zoom);
+      for (const leg of segments) traceMapLine(leg,w,h);
       ctx.strokeStyle='#10171c';ctx.lineWidth=4.5;ctx.stroke();
       ctx.strokeStyle=light?'#286c8d':theme==='graphite'?'#c3d6c9':'#9dc4df';ctx.lineWidth=2;ctx.stroke();
+      if(desktopMap&&selectedPoint){
+        const inbound=segments[nodes.indexOf(selectedPoint)-1];
+        if(inbound)root.SkyNavChrome.highlightLeg(ctx,L.wrappedTrack(inbound,view,w,h,R.wrapLon),theme);
+      }
       A.draw(ctx,A.snapshot(plan,R),(lat,lon)=>project(lat,lon,w,h),R,w,view.zoom);
-      ctx.font='600 11px '+labelFont;
-      for(const {p,x,y,label} of nodeLabels) {
+      ctx.font=(desktopMap?'600 12px ':'600 11px ')+labelFont;
+      for(const {p,x,y,label,box} of nodeLabels) {
         if(p===selectedPoint){
           ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);
           ctx.strokeStyle='#e6ae78';ctx.lineWidth=1.5;ctx.stroke();
@@ -1130,7 +1137,15 @@
         ctx.beginPath();ctx.arc(x,y,4.3,0,2*Math.PI);
         ctx.fillStyle=p===plan.from?'#a9c5a1':p===plan.to?'#d8bd9b':'#aacbe3';ctx.fill();
         ctx.strokeStyle='#10171c';ctx.lineWidth=1.3;ctx.stroke();
-        ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
+        if(desktopMap){
+          if(!box)continue;
+          ctx.fillStyle=light?'#f7fafc':'#13171a';
+          ctx.beginPath();ctx.roundRect(box.x,box.y,box.w,box.h,3);ctx.fill();
+          ctx.fillStyle=light?'#16374c':p===selectedPoint?'#ffda96':'#e5f1fc';
+          ctx.fillText(label,box.x+4,box.y+13);
+        }else{
+          ctx.lineWidth=2.7;ctx.strokeText(label,x+8,y-7);ctx.fillText(label,x+8,y-7);
+        }
       }
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);

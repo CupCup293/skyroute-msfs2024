@@ -104,7 +104,7 @@
     }
     const isMapOnly=()=>el.dataset.mapOnly==='true';
     on(focus,'click',()=>mapOnly(!isMapOnly()));
-    on(el,'keydown',event=>{
+    on(el.ownerDocument,'keydown',event=>{
       if(event.key==='F9'&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
         event.preventDefault();
         if(!event.repeat)mapOnly(!isMapOnly());
@@ -131,12 +131,13 @@
       if(Number.isFinite(px)&&px>=150)preferred=px;
     }catch(_){}
     function limits(){
-      const max=Math.max(150,Math.floor(column.clientHeight*.60));
-      return {min:150,max};
+      const min=column.clientWidth<756?198:150;
+      const max=Math.max(min,Math.floor(column.clientHeight*.60));
+      return {min,max};
     }
     function sync(){
       const {min,max}=limits();
-      if(preferred)column.style.setProperty('--nav-plan-height',Math.min(preferred,max)+'px');
+      if(preferred)column.style.setProperty('--nav-plan-height',Math.max(min,Math.min(preferred,max))+'px');
       else column.style.removeProperty('--nav-plan-height');
       divider.setAttribute('aria-valuemin',min);
       divider.setAttribute('aria-valuemax',max);
@@ -149,6 +150,8 @@
       }catch(_){}
     }
     function resize(px){
+      const expand=find('[data-act=expand-waypoints]');
+      if(expand.getAttribute('aria-pressed')==='true')expand.click();
       const {min,max}=limits();
       preferred=Math.max(min,Math.min(max,Math.round(px)));
       sync();
@@ -177,5 +180,61 @@
     cleanups.push(()=>observer.disconnect());
     sync();
   }
-  root.SkyNavChrome = { mount, connect, maxZoom };
+  // Reserve labels for the current selection and endpoints before the other
+  // fixes and the background airport layer compete for the same pixels.
+  function placeLabels(ctx,nodes,occupied,collide,selected,w,h){
+    const rank=node=>node.p===selected?0:node===nodes[0]||node===nodes.at(-1)?1:2;
+    const visible=nodes.filter(({x,y})=>x>=0&&x<=w&&y>=0&&y<=h);
+    visible.sort((a,b)=>rank(a)-rank(b));
+    for(const {x,y} of visible)occupied.push({x:x-6,y:y-6,w:12,h:12});
+    for(const node of visible){
+      const {x,y,label}=node;
+      const width=ctx.measureText(label).width+8;
+      const choices=[[x+10,y-21],[x-width-10,y-21],[x+10,y+5],[x-width-10,y+5]]
+        .map(([x,y])=>({x,y,w:width,h:18}))
+        .filter(box=>box.x>=1&&box.y>=1&&box.x+box.w<w&&box.y+box.h<h);
+      node.box=choices.find(box=>!occupied.some(other=>collide(box,other)));
+      if(!node.box&&node.p===selected)node.box=choices[0];
+      if(node.box)occupied.push(node.box);
+    }
+  }
+
+  // Trace the selected inbound leg using the same projected world copies
+  // as the planner, including when a route crosses the date line.
+  function highlightLeg(ctx,lines,theme) {
+    const ink=theme==='graphite'?'#e9bd72':theme==='light'?'#005380':'#75c6ff';
+    ctx.save();
+    for(const line of lines){
+      if(line.length<2)continue;
+      ctx.beginPath();
+      ctx.moveTo(...line[0]);
+      let length=0;
+      const distances=[0];
+      for(let i=1;i<line.length;i++){
+        const [x,y]=line[i];
+        length+=Math.hypot(x-line[i-1][0],y-line[i-1][1]);
+        distances.push(length);
+        ctx.lineTo(x,y);
+      }
+      ctx.lineWidth=5.5;
+      ctx.strokeStyle=theme==='light'?'#fff':'#111';
+      ctx.stroke();
+      ctx.lineWidth=3.25;ctx.strokeStyle=ink;ctx.stroke();
+      if(length<54)continue;
+      const mid=length*.5;
+      const i=distances.findIndex(d=>d>=mid);
+      const [x,y]=line[i-1];
+      const dx=line[i][0]-x,dy=line[i][1]-y;
+      const fraction=(mid-distances[i-1])/(distances[i]-distances[i-1]);
+      ctx.save();
+      ctx.translate(x+dx*fraction,y+dy*fraction);
+      ctx.rotate(Math.atan2(dy,dx));
+      ctx.beginPath();ctx.moveTo(-4,-5);ctx.lineTo(4,0);ctx.lineTo(-4,5);
+      ctx.lineWidth=5;ctx.strokeStyle=theme==='light'?'#fff':'#111';ctx.stroke();
+      ctx.lineWidth=2.5;ctx.strokeStyle=ink;ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  root.SkyNavChrome = { mount, connect, maxZoom, highlightLeg, placeLabels };
 })(globalThis);

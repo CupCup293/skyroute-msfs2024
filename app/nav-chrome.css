@@ -211,7 +211,8 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   }
   & .sky-panel button[data-act=go-aircraft]:hover {text-decoration:underline}
   & .sky-panel .sky-performance {border-color:var(--line);padding:8px 10px}
-  & .sky-panel-actions {border-top:1px solid var(--soft-line);padding:6px 0 0}
+  & .nav-gestures {order:1}
+  & .sky-panel-actions {order:2;border-top:1px solid var(--soft-line);padding:6px 0 0}
   & .sky-panel-actions button[data-act=clear] {justify-content:flex-start;color:var(--nav-danger);padding-left:0}
   & .nav-gestures {font-size:12px;color:var(--muted)}
   & .nav-gestures summary {cursor:pointer}
@@ -304,7 +305,7 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
 }
 @container map (max-width:755px){
   .sky-shell[data-nav-chrome=true] {
-    & .sky-bottom {--plan-height:var(--nav-plan-height,225px)}
+    & .sky-bottom {--plan-height:var(--nav-plan-height,232px)}
     & .sky-bottom .sky-table {grid-template-rows:minmax(0,1fr) auto auto}
     & .sky-table .sky-leg-inspector {
       grid-column:1;grid-row:3;padding:3px 9px;border:0;border-top:1px solid var(--line);max-height:69px;
@@ -312,6 +313,9 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     & .sky-leg-fields {grid-template-columns:1.8fr .85fr .85fr 1.15fr;gap:4px;margin:1px 0}
     & .sky-leg-fields :is(dt,dd) {font-size:11px}
     & .sky-legs :is(td,th) {padding:2px 6px;font-size:12px}
+    & .sky-selected-point-tools {flex-wrap:nowrap;overflow-x:auto}
+    & .sky-selected-point-tools button {flex:none;white-space:nowrap}
+    & .sky-bottom:not(:has(.sky-leg-inspector:not([hidden]),.sky-legs[data-expanded=true])) {--plan-height:var(--nav-plan-height,198px)}
     & .sky-bottom-views button.nav-button {padding:0 7px}
     & .sky-bottom-views button.nav-button span {display:none}
     & .sky-bottom[open]>summary {margin-right:92px}
@@ -325,11 +329,16 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
   .sky-shell[data-nav-chrome=true] {
     & .sky-header {gap:5px;padding-inline:7px}
     & .sky-header-actions [data-act=airport-search-open] {flex:0 1 auto;margin:0}
-    & kbd,& .sky-header .sky-send span {display:none}
+    & kbd {display:none}
+  }
+}
+@media(max-width:890px) {
+  .sky-shell[data-nav-chrome=true] {
+    & .sky-header .sky-send span {display:none}
     & .sky-header .sky-send {padding:0;width:33px}
   }
 }
-@media(max-width:900px) {
+@media(max-width:770px) {
   .sky-shell[data-nav-chrome=true] {
     & .sky-header-actions {gap:2px}
     & .sky-header-actions [data-act=airport-search-open] span {display:none}
@@ -337,6 +346,9 @@ body:has(#skyroute[data-nav-chrome=true][data-sky-theme=dark]){background:#10101
     & .sky-header .sky-layer-controls {left:auto;right:0}
     & .nav-help {display:none}
   }
+}
+@media(max-width:900px){
+  .sky-shell[data-nav-chrome=true] .nav-help {display:none}
 }
 @media(max-width:680px){
   .sky-shell[data-nav-chrome=true] {
