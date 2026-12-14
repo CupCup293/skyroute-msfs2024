@@ -225,7 +225,13 @@
             <section class="sky-route-profile" data-bottom-profile hidden aria-label="Профиль высоты">
               <p class="sky-kicker" data-profile-note></p>
               <div data-profile-chart hidden>
+                <div class="sky-elevations">
+                  <label>Вылет, ft <input data-elevation="from" type="number" min="-1500" max="20000"></label>
+                  <label>Прилёт, ft <input data-elevation="to" type="number" min="-1500" max="20000"></label>
+                  <span data-profile-eta></span>
+                </div>
                 <strong data-profile-alt></strong>
+                <canvas data-vertical width="1000" height="80" aria-label="Набор, крейсерский полёт и снижение"></canvas>
                 <div class="sky-profile-track" data-profile-track></div>
                 <div class="sky-profile-distance"><span data-profile-start></span><span data-profile-end></span></div>
               </div>
@@ -809,6 +815,51 @@
         button.disabled=!allowed;button.title=idx<0?'':(pointName(selectedPoint));
       }
     }
+    const elevations=new Map();
+    const fields=['from','to'].map(side=>q('[data-elevation='+side+']'));
+    let etaDistance=0;
+    function refreshEta(){
+      q('[data-profile-eta]').textContent='ETA при вылете сейчас · '+R.arrivalUTC(etaDistance,fuelResult?.gs);
+    }
+    function drawProfile(info,units){
+      const airports=[plan.from,plan.to];
+      fields.forEach((field,i)=>{
+        field.value=elevations.get(airports[i].code)??'0';
+        field.oninput=()=>{
+          elevations.set(airports[i].code,field.value);
+          plot();
+        };
+      });
+      function plot(){
+        const heights=fields.map(field=>field.validity.valid&&field.value!==''?Number(field.value):NaN);
+        const model=R.verticalProfile(info.distance,info.altitude,...heights);
+        const chart=q('[data-vertical]');
+        chart.hidden=!model;
+        const summary=q('[data-profile-alt]');
+        if(!model){
+          summary.textContent=heights.every(Number.isFinite)?'Профиль 3° невозможен. Проверь высоты и длину маршрута.':'Укажи обе высоты в футах.';
+          return;
+        }
+        const distance=n=>units.distance(n).toFixed(1)+' '+units.distanceUnit;
+        summary.textContent=(model.limited?'Эшелон недостижим · пик ':'Высота ')+
+          units.altitude(model.peak).toFixed(0)+' '+units.altitudeUnit+
+          ' · TOC через '+distance(model.toc)+' · TOD за '+distance(model.descent)+' до прилёта';
+        const low=Math.min(...heights,0);
+        const y=h=>74-64*(h-low)/Math.max(1,model.peak-low);
+        const x=d=>1000*d/info.distance;
+        const points=[[0,y(heights[0])],[x(model.toc),10],[x(model.tod),10],[1000,y(heights[1])]];
+        const ctx=chart.getContext('2d');
+        ctx.clearRect(0,0,1000,80);
+        ctx.beginPath();
+        for(const [a,b] of points)ctx.lineTo(a,b);
+        ctx.strokeStyle='#25bfa9';ctx.lineWidth=3;ctx.stroke();
+        ctx.lineTo(1000,80);ctx.lineTo(0,80);
+        ctx.fillStyle='rgba(37,191,169,.16)';ctx.fill();
+        ctx.fillStyle='#edaa43';
+        for(const d of [model.toc,model.tod])ctx.fillRect(x(d)-2,7,4,73);
+      }
+      plot();
+    }
     function render() {
       syncArrivalRunways();syncArrivalApproaches();
       const sendState=q('[data-send-state]');
@@ -897,10 +948,12 @@
       const hasProfile=!info.code&&info.distance>0;
       q('[data-profile-chart]').hidden=!hasProfile;
       q('[data-profile-note]').textContent=hasProfile?
-        'Крейсерская высота по плану. Данные о высоте рельефа недоступны.':
+        'Набор и снижение 3° без учёта рельефа. Высоты аэропортов вводятся вручную, по умолчанию 0 ft.':
         'Для профиля нужен маршрут ненулевой длины с вылетом и прилётом.';
       if(hasProfile){
-        q('[data-profile-alt]').textContent=units.altitude(info.altitude).toFixed(0)+' '+units.altitudeUnit;
+        etaDistance=info.distance;
+        refreshEta();
+        drawProfile(info,units);
         q('[data-profile-start]').textContent='0 '+units.distanceUnit;
         q('[data-profile-end]').textContent=units.distance(info.distance).toFixed(1)+' '+units.distanceUnit;
       }
@@ -1189,12 +1242,22 @@
       if(aircraftFix){
         const [x,y]=project(aircraftFix.lat,aircraftFix.lon,w,h);
         if(x>=0&&x<=w&&y>=0&&y<=h){
+          const vector=R.headingVector(aircraftFix.lat,aircraftFix.heading);
           ctx.save();ctx.translate(x,y);
+          if(vector){
+            const length=Math.min(145,Math.min(w,h)*0.28);
+            ctx.save();ctx.beginPath();ctx.moveTo(0,0);
+            ctx.lineTo(vector.x*length,vector.y*length);
+            ctx.setLineDash([6,4]);
+            ctx.lineWidth=4;ctx.strokeStyle='#143540';ctx.stroke();
+            ctx.lineWidth=2;ctx.strokeStyle='#7bf4dd';ctx.stroke();
+            ctx.restore();
+          }
           ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);
           ctx.fillStyle='#15373e';ctx.fill();
           ctx.strokeStyle='#7bf4dd';ctx.lineWidth=1.5;ctx.stroke();
-          if(aircraftFix.heading!==null){
-            ctx.rotate(aircraftFix.heading*Math.PI/180);
+          if(vector){
+            ctx.rotate(Math.atan2(vector.x,-vector.y));
             ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);
             ctx.closePath();ctx.fillStyle='#a1ffeb';ctx.fill();
           } else {
@@ -2120,6 +2183,8 @@
     if(labelFont.startsWith('"SkyRoute Noto Sans"')&&typeof el.ownerDocument?.fonts?.load==='function'){
       el.ownerDocument.fonts.load('600 11px '+labelFont,'Аэропорт').then(schedule,()=>{});
     }
+    const etaTimer=root.setInterval(refreshEta,15000);
+    cleanups.push(()=>root.clearInterval(etaTimer));
     if(typeof readAircraft==='function'){
       q('[data-act=ownship]').hidden=false;
       q('[data-act=follow-plane]').hidden=false;

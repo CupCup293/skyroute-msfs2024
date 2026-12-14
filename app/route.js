@@ -293,7 +293,32 @@
     const scale=w*zoom/360;
     return {lat:clamp(anchor.lat+(y-h/2)/scale,-88,88),lon:wrapLon(anchor.lon-(x-w/2)/scale)};
   }
-  const api = {validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+  // Symmetric 3° planning envelope, heights in feet and distance in NM.
+  function verticalProfile(nm, cruise, departure, arrival) {
+    if (![nm,cruise,departure,arrival].every(Number.isFinite) || nm<=0) return null;
+    const gradient=1852/0.3048*Math.tan(radians(3));
+    const peak=Math.min(cruise,(gradient*nm+departure+arrival)/2);
+    if (peak<Math.max(departure,arrival)) return null;
+    const toc=(peak-departure)/gradient;
+    const descent=(peak-arrival)/gradient;
+    return {peak,toc,tod:Math.max(toc,nm-descent),descent,limited:peak<cruise};
+  }
+  function arrivalUTC(nm, knots, now=Date.now()) {
+    if (![nm,knots,now].every(Number.isFinite)||knots<=0||nm<=0) return '—';
+    const end=new Date(now+nm/knots*3600000);
+    if (!Number.isFinite(end.getTime())) return '—';
+    const days=Math.floor(end.getTime()/86400000)-Math.floor(now/86400000);
+    return end.toISOString().slice(11,16)+' UTC'+(days?' (+'+days+' дн.)':'');
+  }
+  // Heading tangent in the map's equirectangular projection.
+  function headingVector(lat,heading) {
+    if (!Number.isFinite(heading)||!Number.isFinite(lat)) return null;
+    const x=Math.sin(radians(heading))/Math.max(0.001,Math.cos(radians(lat)));
+    const y=-Math.cos(radians(heading));
+    const length=Math.hypot(x,y);
+    return {x:x/length,y:y/length};
+  }
+  const api = {verticalProfile, arrivalUTC, headingVector, validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
     MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
