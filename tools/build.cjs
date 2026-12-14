@@ -17,22 +17,6 @@ async function build() {
     target:'es2017', keepNames:true, define:{globalThis:'window', __SKYROUTE_EFB_VERSION__:JSON.stringify(version)},
     legalComments:'linked'
   });
-  const fontRoot=path.join(project,'efb','fonts');
-  const regular=await fs.readFile(path.join(fontRoot,'NotoSans-Regular.ttf'));
-  const bold=await fs.readFile(path.join(fontRoot,'NotoSans-Bold.ttf'));
-  const baseCss=await fs.readFile(path.join(project,'app/style.css'),'utf8');
-  const appearanceCss=await fs.readFile(path.join(project,'app/appearance.css'),'utf8');
-  const tabletCss=await fs.readFile(path.join(project,'efb/tablet.css'),'utf8');
-  // Inline the assets so hosts that inject a stylesheet do not need a URL base.
-  await fs.writeFile(path.join(folder,'skyroute.css'),baseCss+'\n'+appearanceCss+'\n'+tabletCss
-    .replace('__SKYROUTE_REGULAR__',regular.toString('base64'))
-    .replace('__SKYROUTE_BOLD__',bold.toString('base64')));
-  await fs.copyFile(path.join(fontRoot,'OFL-Noto-Sans.txt'),path.join(folder,'OFL-Noto-Sans.txt'));
-  await fs.copyFile(path.join(project,'efb/icon.svg'),path.join(folder,'icon.svg'));
-  await fs.writeFile(path.join(folder,'notices.txt'),[
-    'Airport data: OurAirports (public domain). https://ourairports.com/data/',
-    'Map land: Natural Earth (public domain). https://www.naturalearthdata.com/about/terms-of-use/'
-  ].join('\n')+'\n');
   const files=(await fs.readdir(folder)).sort();
   const content=[];
   for(const name of files){

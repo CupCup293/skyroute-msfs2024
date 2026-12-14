@@ -8,7 +8,7 @@ const {promisify}=require('node:util');
 
 const PACKAGE='skyroute-msfs2024';
 const ASSETS='html_ui/efb_ui/efb_apps/SkyRouteApp/';
-const REQUIRED=new Set([ASSETS+'SkyRouteApp.js',ASSETS+'skyroute.css',ASSETS+'icon.svg']);
+const REQUIRED=new Set([ASSETS+'SkyRouteApp.js']);
 const RELEASE=/^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const BUILD=/^(\d{1,3}\.\d{1,3}\.\d{1,3})(?:-preview\.\d{1,3})?$/;
 const LIMIT=16*1024*1024;
@@ -16,7 +16,7 @@ const MESSAGES=Object.freeze({
   checking:'Проверяю встроенный плагин MSFS…',
   unsupported:'Автоустановка доступна в упакованном Windows EXE.',
   current:'Совместимый плагин уже установлен.',
-  installed:'Встроенный плагин установлен. Открой SkyRoute в EFB после запуска полёта.',
+  installed:'Встроенный плагин установлен. Запусти полёт и открой штатный планшет MSFS.',
   updated:'Плагин обновлён. Предыдущая версия сохранена вне Community.',
   newer:'Установленный плагин новее. SkyRoute его не заменил.',
   'sim-running':'MSFS запущен. SkyRoute установит плагин после закрытия симулятора.',

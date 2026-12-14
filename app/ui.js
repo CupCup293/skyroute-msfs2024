@@ -1161,7 +1161,7 @@
         detail='Плагин'+(simPluginVersion?' '+simPluginVersion:'')+' на связи. Открой полёт и дождись загрузки самолёта.';
       }else if(simLinkStatus==='waiting-data'){
         title='MSFS · нет позиции';
-        detail='Канал открыт, но плагин не передаёт координаты. Поставь плагин из этого релиза и снова открой SkyRoute на планшете.';
+        detail='Канал открыт, но плагин не передаёт координаты. Поставь плагин из этого релиза и снова открой штатный планшет MSFS.';
       }else if(simLinkStatus==='port-unavailable'){
         title='MSFS · локальный канал занят';
         detail='Закрой другие копии SkyRoute и запусти EXE снова.';
@@ -1169,7 +1169,7 @@
         title=({installed:'MSFS · плагин установлен',updated:'MSFS · плагин обновлён',
           'sim-running':'MSFS · обновление после выхода',ambiguous:'MSFS · выбери Community',
           'install-failed':'MSFS · не удалось установить плагин'})[pluginInstallStatus]||'Самолёт не подключён';
-        detail='В MSFS начни полёт и открой SkyRoute на планшете. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
+        detail='В MSFS начни полёт и открой штатный планшет MSFS. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
       }
       if(badge.textContent!==title)badge.textContent=title;
       if(el.dataset.navChrome==='true') badge.dataset.link=aircraftFix?'live':simLinkStatus;
