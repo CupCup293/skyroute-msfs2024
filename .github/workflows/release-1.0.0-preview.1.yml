@@ -1,0 +1,103 @@
+name: Publish SkyRoute 1.0.0 Preview 1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.0.0-preview.1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: release-skyroute-1-0-0-preview-1
+  cancel-in-progress: false
+
+jobs:
+  portable:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run data:runways
+      - run: npm test
+      - run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Test the packaged interface
+        run: node --test tests/desktop.smoke.cjs
+      - name: Launch the exact portable executable
+        shell: pwsh
+        run: ./tools/Test-PortableWindows.ps1
+      - name: Package and compare the Community plugin
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = 'skyroute-msfs2024'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -ne '1.0.0-preview.1') { throw 'Unexpected version' }
+          $exe = "dist/windows/SkyRoute-2024-$version-windows-x64.exe"
+          if (!(Test-Path $exe)) { throw 'Missing executable' }
+          $zip = "dist/windows/SkyRoute-2024-$version-Community.zip"
+          Compress-Archive -Path "dist/$package" -DestinationPath $zip
+          $check = Join-Path $env:RUNNER_TEMP 'community-check'
+          Expand-Archive -Path $zip -DestinationPath $check
+          $layout = Get-Content "dist/$package/layout.json" -Raw | ConvertFrom-Json
+          foreach ($item in @('layout.json','manifest.json') + @($layout.content.path)) {
+            $hash = (Get-FileHash "dist/$package/$item").Hash
+            foreach ($folder in @("$check/$package", "dist/windows/win-unpacked/resources/msfs-community/$package")) {
+              if ((Get-FileHash "$folder/$item").Hash -ne $hash) { throw "Plugin mismatch: $item" }
+            }
+          }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release-files
+          path: |
+            dist/windows/SkyRoute-2024-1.0.0-preview.1-windows-x64.exe
+            dist/windows/SkyRoute-2024-1.0.0-preview.1-Community.zip
+          if-no-files-found: error
+  publish:
+    needs: portable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - name: Verify draft assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v1.0.0-preview.1
+          exe=SkyRoute-2024-1.0.0-preview.1-windows-x64.exe
+          zip=SkyRoute-2024-1.0.0-preview.1-Community.zip
+          unzip -t "$zip"
+          unzip -p "$zip" skyroute-msfs2024/manifest.json | jq -e '.package_version == "1.0.0"'
+          sha256sum "$exe" "$zip" > SHA256SUMS.txt
+          gh release create "$tag" "$exe" "$zip" SHA256SUMS.txt --draft --prerelease --target "$GITHUB_SHA" \
+            --title "SkyRoute 2024 — 1.0.0 Preview 1" \
+            --notes 'Центр полёта (F8), брифинг, звук TOD, репетиция маршрута, статистика и повтор треков MSFS.
+
+          **Windows x64.** Закройте MSFS 2024 и запустите портативный EXE. Он содержит фоновый плагин и обновляет его в Community. Если потребуется, выберите каталог Community в статусе MSFS.
+
+          **Ручная установка.** ZIP нужен только для отдельной установки плагина. Закройте симулятор и замените папку skyroute-msfs2024 в Community папкой из ZIP. Не оставляйте вторую копию. После запуска полёта откройте штатный EFB. Отдельной плитки SkyRoute нет.
+
+          Только для симулятора. Проверены сборка и запуск Windows, интеграция в реальном полёте MSFS ещё не подтверждена.'
+          id=$(gh release view "$tag" --json databaseId,isDraft | jq -er 'select(.isDraft) | .databaseId')
+          draft=$(gh api "repos/$GH_REPO/releases/$id")
+          for file in "$exe" "$zip" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$file" --arg digest "$digest" 'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' <<< "$draft"
+          done
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=true | jq -e '.html_url'
+          gh api "repos/$GH_REPO/releases/tags/$tag" | jq -e 'select(.draft == false and .prerelease == true and (.assets | length == 3)) | [.assets[] | [.browser_download_url,.digest]]'
+          gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'
