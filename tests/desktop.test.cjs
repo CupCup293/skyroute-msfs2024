@@ -18,7 +18,11 @@ test('desktop serves only fixed bundled paths on the correct offline origin',asy
   const resp=await O.handler(path.resolve(__dirname,'..'))({url:O.HOME,method:'GET'});
   assert.equal(resp.status,200);
   assert.match(resp.headers.get('content-security-policy'),/connect-src 'none'/);
-  assert.match(await resp.text(),/<title>SkyRoute 2024<\/title>/);
+  const html=await resp.text();
+  for(const [,src] of html.matchAll(/<script[^>]+src="([^"]+)"/g)){
+    assert.ok(O.resolveAsset(new URL(src,O.HOME).href),src);
+  }
+  assert.match(html,/<title>SkyRoute 2024<\/title>/);
 });
 test('native imports and exports are bounded and non-regular paths or unsafe names are rejected',async()=>{
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'skyroute-native-files-'));
