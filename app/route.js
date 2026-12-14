@@ -346,7 +346,75 @@
     }
     return rows.sort((a,b)=>b.head-a.head);
   }
-  const api = {metarWind,runwayWinds,verticalProfile, arrivalUTC, headingVector, validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+  // Project onto the nearest great-circle leg, then add all remaining legs.
+  function remainingNm(points,fix){
+    let best=Infinity,remaining=0,tail=0;
+    for(let i=points.length-1;i>0;i--){
+      const a=points[i-1],b=points[i],leg=distance(a,b);
+      if(leg<0.001)continue;
+      const arc=distance(a,fix)/3440.065;
+      const delta=radians(bearing(a,fix)-bearing(a,b));
+      const along=3440.065*Math.atan2(Math.sin(arc)*Math.cos(delta),Math.cos(arc));
+      const offset=along<=0?distance(a,fix):along>=leg?distance(b,fix):
+        3440.065*Math.abs(Math.asin(clamp(Math.sin(arc)*Math.sin(delta),-1,1)));
+      if(offset<best){
+        best=offset;
+        remaining=tail+leg-clamp(along,0,leg)+offset;
+      }
+      tail+=leg;
+    }
+    return best<=5?remaining:null;
+  }
+
+  function landingAssistant(){
+    let previous=null,phase=0,report=null;
+    const gradient=Math.tan(radians(3));
+    return function sample(fix,points,elevationM){
+      if(!fix||typeof fix.onGround!=='boolean'){
+        previous=null;
+        return {report};
+      }
+      const last=previous;
+      previous=fix;
+      const target=points[points.length-1];
+      const direct=distance(fix,target);
+      if(fix.onGround){
+        if(last&&!last.onGround&&last.aglM!==null&&last.aglM<35&&
+           direct<5&&fix.timeMs-last.timeMs<=4500&&fix.timeMs>last.timeMs){
+          const exact=Number.isFinite(fix.touchdownMps)&&fix.touchdownMps!==0&&
+            fix.touchdownMps!==last.touchdownMps;
+          const rate=exact?Math.abs(fix.touchdownMps):
+            Number.isFinite(last.verticalMps)&&last.verticalMps<0?-last.verticalMps:null;
+          report={rate,exact,grade:rate===null?'Нет замера':rate<1?'Мягкое':rate<2?'Умеренное':'Жёсткое'};
+        }
+        phase=0;
+        return {report};
+      }
+      if(fix.aglM>60)report=null;
+      const nm=remainingNm(points,fix);
+      if(nm===null||!Number.isFinite(elevationM)||!Number.isFinite(fix.mslM)||
+        !(fix.groundMps>10)||nm<0.15||fix.aglM===null||fix.aglM<20)return {report,nm};
+      const height=fix.mslM-elevationM;
+      if(height<=0)return {report,nm};
+      const seconds=(nm*1852-height/gradient)/fix.groundMps;
+      const slope=gradient*fix.groundMps;
+      const required=height*fix.groundMps/(nm*1852);
+      let alert='';
+      const closing=last&&!last.onGround&&fix.timeMs>last.timeMs&&fix.timeMs-last.timeMs<5000&&
+        remainingNm(points,last)>nm+0.001;
+      if(seconds>180)phase=0;
+      if(closing&&height>150&&fix.verticalMps!==null&&fix.verticalMps<1&&seconds<=60){
+        if(seconds<=0&&phase<2){
+          phase=2;
+          alert=seconds< -30?'Расчётная точка TOD уже пройдена':'TOD · начало снижения';
+        }else if(!phase&&seconds>0){
+          phase=1;alert='До начала снижения менее минуты';
+        }
+      }
+      return {report,nm,seconds,slope,required,alert,descending:phase===2};
+    };
+  }
+  const api = {remainingNm,landingAssistant,metarWind,runwayWinds,verticalProfile, arrivalUTC, headingVector, validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
     MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;
