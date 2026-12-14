@@ -318,7 +318,35 @@
     const length=Math.hypot(x,y);
     return {x:x/length,y:y/length};
   }
-  const api = {verticalProfile, arrivalUTC, headingVector, validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
+  function metarWind(raw,code) {
+    const report=raw.trim().toUpperCase().split(/\s+(?:TEMPO|BECMG|RMK|NOSIG|FM\d{4})\b/)[0];
+    const station=/^(?:(?:METAR|SPECI)\s+)?(?:COR\s+)?([A-Z0-9]{4})\s+((?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d)Z\s+/.exec(report);
+    if(!station||station[1]!==code)return null;
+    const wind=/^(?:(?:AUTO|COR)\s+)*(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)(?=\s|=|$)/.exec(report.slice(station[0].length));
+    if(!wind)return null;
+    const factor={KT:1,MPS:3600/1852,KMH:1000/1852}[wind[4]];
+    const speed=Number(wind[2])*factor;
+    const direction=wind[1]==='VRB'?null:Number(wind[1]);
+    if(direction>360||(direction===0&&speed>0))return null;
+    return {time:station[2]+'Z',direction,speed,gust:wind[3]?Number(wind[3])*factor:null,
+      variable:direction===null||/\s\d{3}V\d{3}\b/.test(report)};
+  }
+  function runwayWinds(strips,wind) {
+    if(!wind||wind.variable||!wind.speed)return [];
+    const rows=[];
+    for(const strip of strips){
+      const a={lat:strip[0],lon:strip[1]},b={lat:strip[2],lon:strip[3]};
+      if(!strip.slice(0,4).every(Number.isFinite)||distance(a,b)<0.001)continue;
+      for(const [i,start,end] of [[0,a,b],[1,b,a]]){
+        const id=arrivalRunway(strip[4+i]);
+        if(!id||strip[14+i]===1)continue;
+        const angle=radians(wind.direction-bearing(start,end));
+        rows.push({id,head:wind.speed*Math.cos(angle),cross:wind.speed*Math.sin(angle)});
+      }
+    }
+    return rows.sort((a,b)=>b.head-a.head);
+  }
+  const api = {metarWind,runwayWinds,verticalProfile, arrivalUTC, headingVector, validate, arrivalRunway, approachSelection, approachKey, approachOptions, distance, bearing, greatCircle, wrapLon, parseAirport, findAirports, toSimRoute,
     MAX_WAYPOINTS, DRAFT_KEY, readDraft, writeDraft, validAltitude, reverse, parseCoordinate, placeWaypoint, insertWaypoint, planHistory, toEfbPln, canvasBuffer, wheelZoom, approachZoom, centerForZoom};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyRoute = api;

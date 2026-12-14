@@ -22,6 +22,7 @@ const channels=Object.freeze({
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
   inspectRoute:'skyroute:inspect-route',
+  metar:'skyroute:metar',
   xplanePosition:'skyroute:xplane-position',
   msfsRunways:'skyroute:msfs-runways',
   settings:'skyroute:settings',
@@ -180,6 +181,7 @@ function setupIpc(){
     return pluginInstaller.choose(reply.filePaths[0]);
   }));
   handle(channels.msfsRunways,code=>routeChannel?.runways(code)||null);
+  handle(channels.metar,require('./weather.cjs').weatherService());
   handle(channels.xplanePosition,async()=>{
     const msfs=routeChannel?.position();if(msfs){journal.link('msfs-position',msfs.pluginVersion);return msfs;}
     const fix=await xplane.read();

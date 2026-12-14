@@ -303,6 +303,15 @@
           </details>
           <details class="sky-performance" data-route-settings>
             <summary>Правила, высота и ВПП прилёта</summary>
+            <details class="sky-weather">
+              <summary>METAR · ветер на ВПП</summary>
+              <p data-wx-station></p>
+              <button type="button" data-wx-fetch hidden>Запросить METAR</button>
+              <input data-wx-input maxlength="1024" aria-label="METAR прилёта" placeholder="EPKK 121200Z 26012KT …">
+              <div role="status" data-wx-status></div>
+              <div data-wx-result></div>
+              <small>Средний ветер, без порывов. Проверь дату, ограничения и погоду в симуляторе.</small>
+            </details>
             <label class="sky-arrival-runway">ВПП прилёта <select data-arrival-runway aria-label="ВПП прилёта"></select></label>
             <label class="sky-arrival-runway" data-approach-row hidden>Заход из MSFS
               <select data-arrival-approach aria-label="Заход из MSFS"></select>
@@ -752,9 +761,67 @@
     function textCell(row,value) {
       const cell = document.createElement('td'); cell.textContent = value; domAppend(row,cell);
     }
+    const wxInput=q('[data-wx-input]'),wxFetch=q('[data-wx-fetch]');
+    const wxStatus=q('[data-wx-status]'),wxResult=q('[data-wx-result]');
+    const online=typeof nativeBridge?.metar==='function';
+    let wxStation='',wxRevision=0;
+    function showWind(){
+      wxResult.textContent='';
+      if(!wxStation||!wxInput.value.trim())return;
+      const wind=R.metarWind(wxInput.value,wxStation);
+      if(!wind){
+        wxResult.textContent='Проверь код '+wxStation+', время UTC и группу ветра в METAR.';
+        return;
+      }
+      const kt=n=>Math.abs(n).toFixed(1);
+      const rows=R.runwayWinds(stripsFor(wxStation),wind);
+      const lines=[wind.time+' · '+(wind.direction===null?'VRB':wind.direction+'°')+
+        ' · '+kt(wind.speed)+' kt'+(wind.gust?' · порывы '+kt(wind.gust)+' kt':'')];
+      if(!rows.length)lines.push(!wind.speed?'Штиль':wind.variable?'Переменный ветер':'Нет доступных ВПП с координатами');
+      else{
+        const best=rows[0].head;
+        lines.push(best>0.05?'По встречному ветру: '+rows.filter(r=>best-r.head<0.05).map(r=>r.id).join(', '):'Нет встречного ветра');
+        for(const row of rows){
+          lines.push(row.id+' · '+(row.head< -0.05?'попутный ':'встречный ')+kt(row.head)+
+            ' · боковой '+kt(row.cross)+(Math.abs(row.cross)<0.05?'':row.cross>0?' справа':' слева')+' kt');
+        }
+      }
+      wxResult.textContent=lines.join('\n');
+    }
+    function syncWeather(code){
+      if(code!==wxStation){
+        wxRevision++;wxStation=code;wxInput.value='';wxStatus.textContent='';
+        wxFetch.disabled=false;
+      }
+      wxFetch.hidden=!online||!code;
+      wxInput.disabled=!code;
+      q('[data-wx-station]').textContent=code?code+(online?' · По кнопке код аэропорта отправится на aviationweather.gov.':' · Вставь сводку вручную.'):'Выбери аэропорт прилёта.';
+      showWind();
+    }
+    on(wxInput,'input',()=>{
+      wxRevision++;wxFetch.disabled=false;wxStatus.textContent='Ручной ввод · давность не проверяется';
+      showWind();
+    });
+    on(wxFetch,'click',async()=>{
+      if(!online||!wxStation)return;
+      const token=++wxRevision;
+      wxFetch.disabled=true;wxStatus.textContent='Загрузка…';
+      wxInput.value='';showWind();
+      let reply;
+      try{reply=await nativeBridge.metar(wxStation);}catch{reply=null;}
+      if(disposed||token!==wxRevision)return;
+      wxFetch.disabled=false;
+      if(reply?.status==='ok'){
+        wxInput.value=reply.raw;wxStatus.textContent='Aviation Weather Center · сводка на момент запроса';
+        showWind();
+      }else{
+        wxStatus.textContent=({empty:'Нет сводки.',wait:'Подожди 10 секунд.',stale:'Нет свежей сводки.'})[reply?.status]||'Ошибка загрузки. Вставь METAR вручную.';
+      }
+    });
     let runwayOptionsFor;
     function syncArrivalRunways(){
       const field=q('[data-arrival-runway]'),code=plan.to?.code||'';
+      syncWeather(code);
       if(runwayOptionsFor!==code){
         runwayOptionsFor=code;
         const options=new Set();
@@ -1094,7 +1161,7 @@
         detail='Плагин'+(simPluginVersion?' '+simPluginVersion:'')+' на связи. Открой полёт и дождись загрузки самолёта.';
       }else if(simLinkStatus==='waiting-data'){
         title='MSFS · нет позиции';
-        detail='Канал открыт, но плагин не передаёт координаты. Поставь плагин из этого релиза и снова открой SkyRoute на планшете.';
+        detail='Канал открыт, но плагин не передаёт координаты. Поставь плагин из этого релиза и снова открой штатный планшет MSFS.';
       }else if(simLinkStatus==='port-unavailable'){
         title='MSFS · локальный канал занят';
         detail='Закрой другие копии SkyRoute и запусти EXE снова.';
@@ -1102,7 +1169,7 @@
         title=({installed:'MSFS · плагин установлен',updated:'MSFS · плагин обновлён',
           'sim-running':'MSFS · обновление после выхода',ambiguous:'MSFS · выбери Community',
           'install-failed':'MSFS · не удалось установить плагин'})[pluginInstallStatus]||'Самолёт не подключён';
-        detail='В MSFS начни полёт и открой SkyRoute на планшете. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
+        detail='В MSFS начни полёт и открой штатный планшет MSFS. В X‑Plane 12.1.1+ запусти полёт с доступным локальным API.';
       }
       if(badge.textContent!==title)badge.textContent=title;
       if(el.dataset.navChrome==='true') badge.dataset.link=aircraftFix?'live':simLinkStatus;
