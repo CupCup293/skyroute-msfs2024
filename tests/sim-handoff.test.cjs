@@ -81,7 +81,7 @@ test('telemetry continues throughout a pending route import and validates versio
         if(claimed&&body?.state==='position'&&reply.status===204&&++fixesWhileSending===3)telemetryDuringSend();
         return reply;
       },
-      interval:25,version:'0.4.4',readPosition:()=>({lat:52+ ++n/1000,lon:21,heading:34}),
+      interval:25,version:'0.4.4',readPosition:()=>({lat:52+ ++n/1000,lon:21,heading:34,verticalMps:-3,onGround:false,touchdownMps:1.2}),
       async send(received){
         claimed=true;forwarded++;
         assert.equal(received.to.code,'EPKK');
@@ -96,6 +96,9 @@ test('telemetry continues throughout a pending route import and validates versio
     await telemetry;
     assert.equal(forwarded,1);
     assert.equal(channel.position().pluginVersion,'0.4.4');
+    assert.equal(channel.position().verticalMps,-3);
+    assert.equal(channel.position().onGround,false);
+    assert.equal(channel.position().touchdownMps,1.2);
     assert.ok(channel.position().lat>52.002);
     accept();
     assert.equal((await result).state,'avionics-returned');

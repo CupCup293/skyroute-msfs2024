@@ -132,6 +132,10 @@
         <div class="sky-map-column">
           <section class="sky-map" aria-label="Карта планирования">
             <canvas tabindex="0" aria-label="Карта. Стрелки перемещают её, плюс и минус меняют масштаб."></canvas>
+            <aside class="sky-landing" data-landing hidden aria-label="Landing Assistant">
+              <strong role="alert" data-tod-alert></strong>
+              <div data-landing-values></div>
+            </aside>
             <div class="sky-map-tools">
             <div class="sky-toolbar">
               <button data-act="plus" aria-label="Приблизить" title="Приблизить (+)">+</button>
@@ -891,14 +895,15 @@
     function drawProfile(info,units){
       const airports=[plan.from,plan.to];
       fields.forEach((field,i)=>{
-        field.value=elevations.get(airports[i].code)??'0';
+        field.value=elevations.get(airports[i].code)??'';
+        field.placeholder='0';
         field.oninput=()=>{
           elevations.set(airports[i].code,field.value);
           plot();
         };
       });
       function plot(){
-        const heights=fields.map(field=>field.validity.valid&&field.value!==''?Number(field.value):NaN);
+        const heights=fields.map(field=>field.validity.valid?Number(field.value):NaN);
         const model=R.verticalProfile(info.distance,info.altitude,...heights);
         const chart=q('[data-vertical]');
         chart.hidden=!model;
@@ -1377,11 +1382,59 @@
         schedule();
       }
     }
+    let landingKey='',landingSample=R.landingAssistant();
+    function refreshLanding(fix){
+      const box=q('[data-landing]');
+      const key=routeStamp(plan)+':'+elevations.get(plan.to?.code);
+      if(key!==landingKey){
+        landingKey=key;landingSample=R.landingAssistant();
+        q('[data-tod-alert]').textContent='';
+      }
+      box.hidden=true;
+      if(!plan.from||!plan.to||fix?.source!=='MSFS'||typeof fix.onGround!=='boolean'){
+        q('[data-tod-alert]').textContent='';
+        landingSample(null);
+        return;
+      }
+      const raw=elevations.get(plan.to.code);
+      const elevation=raw&&Number(raw)>=-1500&&Number(raw)<=20000?Number(raw)*0.3048:null;
+      const points=[plan.from,...plan.via,plan.to];
+      const result=landingSample(fix,points,elevation);
+      const rate=n=>Number.isFinite(n)?n.toFixed(1)+' м/с':'—';
+      const lines=[];
+      const title=plan.to.code+(plan.arrivalRunway?' · ВПП '+plan.arrivalRunway:'');
+      if(result.report){
+        const {grade,rate:sink,exact}=result.report;
+        lines.push(title+' · '+(sink===null?'Касание без замера':grade+' касание'));
+        if(sink!==null)lines.push((exact?'В момент касания':'Перед касанием ≈')+' '+rate(sink));
+      }else if(!fix.onGround&&Number.isFinite(result.nm)){
+        if(result.nm>30&&!(result.seconds<=180)&&!(elevation===null&&result.nm<120))return;
+        lines.push(title+' · '+result.nm.toFixed(1)+' NM');
+        if(elevation===null)lines.push('Введи высоту прилёта в «Профиле высоты»');
+        if(Number.isFinite(result.seconds)){
+          if(!result.descending&&result.seconds>0){
+            lines.push('До TOD ≈ '+Math.ceil(result.seconds)+' с · затем ↓ '+rate(result.slope));
+          }else{
+            lines.push('По 3° ↓ '+rate(result.slope)+' · до цели ↓ '+rate(result.required));
+          }
+        }
+        lines.push('Факт V/S '+rate(fix.verticalMps));
+      }else {q('[data-tod-alert]').textContent='';return;}
+      box.hidden=false;
+      const alert=q('[data-tod-alert]');
+      if(result.alert){
+        alert.textContent=result.alert;
+        status(result.alert+' · по 3° ↓ '+rate(result.slope));
+      }else if(result.report||!Number.isFinite(result.seconds)||result.seconds>60||
+        (result.descending&&fix.verticalMps< -1))alert.textContent='';
+      q('[data-landing-values]').textContent=lines.join('\n');
+    }
     function refreshAircraft(){
       if(disposed||paintFailed)return;
       const next=readAircraft();
       const last=aircraftFix;
       aircraftFix=next;
+      refreshLanding(next);
       if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading&&
           last.source===next.source&&last.pluginVersion===next.pluginVersion))return;
       const button=q('[data-act=ownship]');
