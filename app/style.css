@@ -646,3 +646,9 @@ body:has(#skyroute){margin:0;background:#111619}
 .sky-shell .sky-elevations input{width:84px}
 .sky-elevations span{color:var(--accent);font-variant-numeric:tabular-nums}
 .sky-route-profile [data-vertical]:not([hidden]){display:block;width:calc(100% - 16px);height:64px;margin:6px 8px 0}
+
+.sky-weather{margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:6px}
+.sky-weather summary{color:var(--accent);cursor:pointer}
+.sky-weather input{width:100%;min-width:0;box-sizing:border-box;margin:6px 0}
+.sky-weather [data-wx-result]{white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.55}
+.sky-weather small,.sky-weather p{color:var(--muted)}

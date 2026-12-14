@@ -50,6 +50,12 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await page.locator('[data-coord=lat]').fill('51.38');
     await page.locator('[data-coord=lon]').fill('20.60');
     await page.getByRole('button',{name:'Готово',exact:true}).click();
+    const wx=page.locator('[data-wx-input]');
+    await wx.evaluate(input=>{
+      input.value='EPKK 121200Z 27012KT';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    assert.match(await page.locator('[data-wx-result]').textContent(),/270° · 12.0 kt/);
     const bottom=page.locator('.sky-bottom');
     assert.equal(await bottom.locator('tbody tr').count(),3);
     const mapBox=await canvas.boundingBox();
