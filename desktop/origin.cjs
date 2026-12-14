@@ -11,6 +11,7 @@ const SETTINGS=SCHEME+'://'+HOST+'/settings.html';
 const assets=new Map([
   ['/index.html','text/html; charset=utf-8'],
   ['/settings.html','text/html; charset=utf-8'],
+  ['/app/desk.css','text/css; charset=utf-8'],
   ['/app/style.css','text/css; charset=utf-8'],
   ['/app/appearance.css','text/css; charset=utf-8'],
   ['/app/nav-chrome.css','text/css; charset=utf-8'],
@@ -21,7 +22,7 @@ const assets=new Map([
 ]);
 
 for(const name of [
-  'route','flights','taxi','autoroute','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','waypoint-edit','waypoint-input','appearance','settings-window',
+  'route','flights','taxi','autoroute','journey','desk','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','waypoint-edit','waypoint-input','appearance','settings-window',
   'diagnostics','route-review','airport-search','desktop-ui','alternate','desktop-chrome.generated','nav-chrome','arrival-view','ui','preview'
 ]){
   assets.set('/app/'+name+'.js','application/javascript; charset=utf-8');

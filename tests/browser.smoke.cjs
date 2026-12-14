@@ -415,3 +415,86 @@ test('AutoRoute previews local airways and changes the plan only on apply',{time
     assert.equal(await rows.count(),2);
   }finally{await browser.close();}
 });
+
+test(
+  'flight desk: checklist, timeline controls, archive and small screen',
+  { timeout: 30000 },
+  async () => {
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+    });
+    try {
+      const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 840 } });
+      page.setDefaultTimeout(6000);
+      const failures = [];
+      page.on('pageerror', (err) => failures.push(err.message));
+      await page.goto(
+        pathToFileURL(path.resolve(__dirname, '../dist/SkyRoute-2024-offline.html')).href,
+      );
+      await page.evaluate(() => {
+        const end = Date.now() - 10000;
+        localStorage.setItem(
+          'skyroute.flights.v1',
+          JSON.stringify([
+            { route: 'EPWA → EPKK', end, nm: 119, minutes: 60, rate: 0.7, exact: true },
+          ]),
+        );
+        localStorage.setItem(
+          'skyroute.tracks.v1',
+          JSON.stringify([
+            {
+              end,
+              samples: [
+                { lat: 52, lon: 21, seconds: 0, mslM: 200, groundMps: 60, nm: 0 },
+                { lat: 51, lon: 20, seconds: 1800, mslM: 3000, groundMps: 100, nm: 65 },
+                { lat: 50, lon: 20, seconds: 3600, mslM: 250, groundMps: 54, nm: 119 },
+              ],
+            },
+          ]),
+        );
+      });
+      await page.reload();
+      for (const [role, code] of [
+        ['Вылет', 'EPWA'],
+        ['Прилёт', 'EPKK'],
+      ]) {
+        const input = page.getByRole('combobox', { name: role, exact: true });
+        await input.fill(code);
+        await input.press('Enter');
+      }
+      await page.locator('[data-desk-open]').click();
+      const dialog = page.getByRole('dialog', { name: 'Центр полёта' });
+      await dialog.waitFor();
+      const item = dialog.getByRole('checkbox').first();
+      await item.check();
+      await dialog.getByLabel('Вылет UTC').fill('23:55');
+      await dialog.getByText('Пересчитать', { exact: true }).click();
+      assert.ok(await item.isChecked());
+      await dialog.getByText('Репетиция', { exact: true }).click();
+      await dialog.getByText('К TOD', { exact: true }).click();
+      const slider = dialog.getByRole('slider');
+      assert.ok(Number(await slider.inputValue()) > 0);
+      await dialog.getByText('Старт', { exact: true }).click();
+      await dialog.getByText('Пауза', { exact: true }).click();
+      await dialog.getByText('Статистика', { exact: true }).click();
+      await dialog.getByLabel('Фильтр рейсов').fill('EHAM');
+      assert.equal(await dialog.locator('tbody tr').count(), 0);
+      await dialog.getByLabel('Фильтр рейсов').fill('EPWA');
+      await dialog.locator('tbody button').click();
+      await dialog.getByText('Последняя минута', { exact: true }).click();
+      assert.equal(Number(await slider.inputValue()), 3540);
+      await page.setViewportSize({ width: 375, height: 660 });
+      assert.ok(
+        await dialog.locator('.jd-body').evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+      );
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await page.keyboard.press('F8');
+      await dialog.waitFor();
+      assert.ok(await item.isChecked());
+      assert.deepEqual(failures, []);
+    } finally {
+      await browser.close();
+    }
+  },
+);
