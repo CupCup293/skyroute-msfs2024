@@ -326,6 +326,28 @@
               <output data-out="fuel"></output>
             </div>
           </details>
+          <details class="sky-performance sky-taxi" data-auto-route>
+            <summary>AutoRoute · построить маршрут</summary>
+            <label>Навигационные файлы X-Plane
+              <input data-auto-files type="file" accept=".dat" multiple>
+            </label>
+            <small>Выбери earth_fix.dat, earth_awy.dat, earth_nav.dat и при необходимости файлы CIFP аэропортов. Можно добавлять по частям.</small>
+            <p data-auto-info role="status">Без файлов доступен прямой путь DCT.</p>
+            <button data-auto-reset hidden>Очистить навигационные данные</button>
+            <label>Способ построения<select data-auto-mode>
+              <option value="direct">DCT · большой круг</option>
+              <option value="airway">По воздушным трассам</option>
+            </select></label>
+            <label>Вылет SID<select data-auto-sid></select></label>
+            <label>Прилёт STAR<select data-auto-star></select></label>
+            <button data-auto-build>Рассчитать маршрут</button>
+            <p data-auto-result role="status"></p>
+            <div data-auto-preview hidden>
+              <small>Будут заменены промежуточные точки. Процедуры передаются как координаты без ограничений и команд.</small>
+              <button data-auto-apply>Применить маршрут</button>
+              <button data-auto-cancel>Отменить расчёт</button>
+            </div>
+          </details>
           <details class="sky-performance sky-taxi" data-taxi>
             <summary>Taxi GPS · руление</summary>
             <label>Аэропорт схемы<select data-taxi-airport><option value="from">Вылет</option><option value="to">Прилёт</option></select></label>
@@ -1110,8 +1132,102 @@
       }
       taxiField('next').textContent=taxiRoute?(fix?'GPS · ':'По плану · ')+taxi.guidance(taxiRoute,fix,R):'';
     }
+    const autoField=name=>q('[data-auto-'+name+']');
+    let navData=null,navFiles=new Map(),fileToken=0,autoCandidate=null,autoStamp='',autoPair=null;
+    function discardAuto(){
+      autoCandidate=null;
+      autoField('preview').hidden=true;
+      autoField('result').textContent='';
+    }
+    function syncAuto(){
+      const stamp=routeStamp(plan);
+      if(autoStamp!==stamp){discardAuto();autoStamp=stamp;}
+      const pair=[plan.from?.code,plan.to?.code,plan.arrivalRunway].join('/');
+      if(pair===autoPair)return;
+      autoPair=pair;
+      for(const kind of ['sid','star']){
+        const field=autoField(kind);
+        domReset(field);
+        const option=(value,text)=>{
+          const item=document.createElement('option');
+          item.value=value;item.textContent=text;field.appendChild(item);
+        };
+        option('','Без '+kind.toUpperCase());
+        const code=kind==='sid'?plan.from?.code:plan.to?.code;
+        navData?.procedures.forEach((p,i)=>{
+          if(p.kind===kind.toUpperCase()&&p.airport===code&&
+             !(kind==='star'&&plan.arrivalRunway&&p.runway&&p.runway!==plan.arrivalRunway))
+            option(String(i),p.label);
+        });
+        field.disabled=field.options.length===1;
+      }
+    }
+    for(const name of ['sid','star','mode'])on(autoField(name),'change',discardAuto);
+    on(autoField('reset'),'click',()=>{
+      fileToken++;navFiles.clear();navData=null;autoPair=null;
+      autoField('mode').value='direct';
+      autoField('info').textContent='Без файлов доступен прямой путь DCT.';
+      autoField('reset').hidden=true;autoField('build').disabled=false;
+      discardAuto();syncAuto();
+    });
+    on(autoField('files'),'change',async event=>{
+      const files=Array.from(event.target.files);event.target.value='';
+      if(!files.length)return;
+      const token=++fileToken;
+      discardAuto();autoField('build').disabled=true;
+      autoField('info').textContent='Читаю навигационные данные…';
+      autoField('reset').hidden=false;
+      try{
+        const next=new Map(navFiles);
+        let size=0;
+        for(const file of files){
+          const name=file.name.toUpperCase();
+          if(!/^(EARTH_(FIX|NAV|AWY)|[A-Z0-9]{4})\.DAT$/.test(name))continue;
+          size+=file.size;
+          if(size>96*1024*1024)throw Error('Лимит данных — 96 МиБ.');
+          next.set(name,await file.text());
+          if(disposed||token!==fileToken)return;
+        }
+        if(!size)throw Error('Выбери навигационные DAT.');
+        if([...next.values()].reduce((s,t)=>s+t.length,0)>96*1024*1024)throw Error('Лимит данных — 96 МиБ.');
+        navFiles=next;navData=null;autoPair=null;
+        navData=root.SkyAutoRoute.database(next,R);
+        autoField('mode').value=navData.segments?'airway':'direct';
+        autoField('info').textContent='AIRAC '+(navData.cycle||'не указан')+' · участков '+navData.segments+
+          ' · вариантов SID/STAR '+navData.procedures.length+' · пропущено участков '+navData.skipped+
+          ' · групп с неподдерживаемыми участками '+navData.unsupported;
+      }catch(error){
+        if(!disposed&&token===fileToken)autoField('info').textContent=error.message;
+      }finally{
+        if(!disposed&&token===fileToken){autoField('build').disabled=false;syncAuto();}
+      }
+    });
+    on(autoField('build'),'click',()=>{
+      discardAuto();
+      const procedure=kind=>navData?.procedures[autoField(kind).value];
+      try{
+        const result=root.SkyAutoRoute.build(plan,navData,autoField('mode').value,procedure('sid'),procedure('star'),R);
+        autoCandidate={...result,stamp:routeStamp(plan)};
+        autoField('result').textContent=result.distance.toFixed(1)+' NM · '+result.via.length+
+          ' промежуточных · '+plan.alt+' ft · '+result.text;
+        autoField('preview').hidden=false;
+      }catch(error){autoField('result').textContent=error.message;}
+    });
+    on(autoField('cancel'),'click',discardAuto);
+    on(autoField('apply'),'click',()=>{
+      if(!autoCandidate||autoCandidate.stamp!==routeStamp(plan)){discardAuto();return;}
+      if(pending||fueling||editingAirport||editingPoint||plnCandidate||backupCandidate){
+        status('Заверши текущую операцию перед заменой маршрута.',true);return;
+      }
+      const result=autoCandidate;
+      plan.via=Waypoints.normalizeNames(result.via);
+      selectedPoint=movingPoint=null;inserting=false;
+      discardAuto();nextMapMode();fit();render();
+      autoField('result').textContent='Применено · '+result.text;
+      status('Маршрут построен. Отмена — Ctrl+Z.');
+    });
     function render() {
-      syncTaxi();
+      syncAuto();syncTaxi();
       syncArrivalRunways();syncArrivalApproaches();
       const sendState=q('[data-send-state]');
       sendState.hidden=!canSend||!lastTransmission;

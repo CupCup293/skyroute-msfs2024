@@ -388,3 +388,30 @@ test('offline Taxi GPS imports a connected stand and holding point without editi
     assert.equal(await page.locator('[data-taxi-controls]').isVisible(),false);
   }finally{await browser.close();}
 });
+
+test('AutoRoute previews local airways and changes the plan only on apply',{timeout:30000},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try{
+    const page=await browser.newPage({offline:true,viewport:{width:1280,height:840}});
+    page.setDefaultTimeout(6000);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href);
+    for(const [role,code] of [['Вылет','EPWA'],['Прилёт','EPKK']]){
+      const input=page.getByRole('combobox',{name:role,exact:true});
+      await input.fill(code);await input.press('Enter');
+    }
+    await page.locator('[data-auto-route] summary').click();
+    const file=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
+    await page.locator('[data-auto-files]').setInputFiles([
+      file('earth_fix.dat','52.0 20.9 TESTA ENRT EP 0\n50.3 20.0 TESTB ENRT EP 0'),
+      file('earth_awy.dat','TESTA EP 11 TESTB EP 11 N 1 0 600 T99')
+    ]);
+    await page.locator('[data-auto-build]').click();
+    assert.match(await page.locator('[data-auto-result]').textContent(),/TESTA.*T99.*TESTB/);
+    const rows=page.locator('.sky-bottom tbody tr');
+    assert.equal(await rows.count(),2);
+    await page.locator('[data-auto-apply]').click();
+    assert.equal(await rows.count(),4);
+    await page.locator('[data-act=undo-route]').click();
+    assert.equal(await rows.count(),2);
+  }finally{await browser.close();}
+});
