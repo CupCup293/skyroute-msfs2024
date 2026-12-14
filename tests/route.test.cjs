@@ -77,7 +77,7 @@ test('no cockpit confirmation is distinct from full success',async()=>{
   }
 });
 test('no synthetic success outside an MSFS runtime',async()=>{
-  await assert.rejects(createBridge({}).send(plan),/открой SkyRoute/);
+  await assert.rejects(createBridge({}).send(plan),/открой штатный планшет MSFS/);
 });
 
 test('draft restores offline using only airport IDs and preserves ordered points',()=>{

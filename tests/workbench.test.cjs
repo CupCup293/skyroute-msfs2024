@@ -42,7 +42,7 @@ test('status panel never describes offline mode as an avionics connection',()=>{
   const report=D.review({connected:false,routeProblem:false,fuelEstimate:true});
   assert.equal(report.health[0].value,'Автономный просмотр');
   assert.equal(report.health[2].value,'Только внутри MSFS');
-  assert.match(report.next,/планшете/);
+  assert.match(report.next,/открой штатный планшет MSFS/);
 });
 test('route review uses the same distances as export, with consistent leg IDs and cumulative ETA',()=>{
   const a={code:'EPWA',lat:52,lon:21},b={code:'EPKK',lat:50,lon:20};

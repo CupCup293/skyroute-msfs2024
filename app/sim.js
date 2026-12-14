@@ -315,7 +315,7 @@
         if(sending){code='ROUTE_BUSY';throw Error('Маршрут уже отправляется.');}
         if(typeof host.RegisterViewListener!=='function'||typeof host.Coherent?.call!=='function'){
           code='ROUTE_API_UNAVAILABLE';
-          throw Error('Для отправки открой SkyRoute на планшете MSFS 2024.');
+          throw Error('Для отправки открой штатный планшет MSFS 2024.');
         }
         let route=root.SkyRoute.toSimRoute(plan);
         expected=shape(route);
