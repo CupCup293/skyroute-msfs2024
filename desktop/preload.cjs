@@ -10,6 +10,7 @@ const channels=Object.freeze({
   menu:'skyroute:menu',
   sendRoute:'skyroute:send-route',
   inspectRoute:'skyroute:inspect-route',
+  simbrief:'skyroute:simbrief',
   metar:'skyroute:metar',
   xplanePosition:'skyroute:xplane-position',
   msfsRunways:'skyroute:msfs-runways',
@@ -59,6 +60,7 @@ if(process.isMainFrame){
       ipcRenderer.on(channels.pluginChanged,handler);
       return ()=>ipcRenderer.removeListener(channels.pluginChanged,handler);
     },
+    simbrief:id=>invoke(channels.simbrief,id),
     metar:code=>invoke(channels.metar,code),
     xplanePosition:()=>invoke(channels.xplanePosition),
     msfsRunways:code=>invoke(channels.msfsRunways,code),
