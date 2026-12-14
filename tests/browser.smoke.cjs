@@ -57,6 +57,13 @@ test('offline planner: route, aircraft, local storage, export and narrow layout'
     await bottom.getByRole('button',{name:'Профиль высоты',exact:true}).click();
     assert.equal(await bottom.locator('[data-bottom-route]').isVisible(),false);
     assert.equal(await bottom.locator('[data-profile-chart]').isVisible(),true);
+    assert.equal(await bottom.locator('[data-vertical]').isVisible(),true);
+    assert.match(await bottom.locator('[data-profile-alt]').innerText(),/TOD/);
+    assert.match(await bottom.locator('[data-profile-eta]').innerText(),/UTC/);
+    await bottom.locator('[data-elevation=to]').fill('20000');
+    assert.equal(await bottom.locator('[data-vertical]').isVisible(),false);
+    await bottom.locator('[data-elevation=to]').fill('0');
+    assert.equal(await bottom.locator('[data-vertical]').isVisible(),true);
     assert.equal(await bottom.locator('[data-profile-track] button').count(),3);
     await bottom.getByRole('button',{name:/Показать на карте EPKK/}).click();
     await bottom.getByRole('button',{name:'Точки маршрута',exact:true}).click();
