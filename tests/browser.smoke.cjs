@@ -345,3 +345,23 @@ test('left-drag moves only the waypoint, middle pans, and right click opens its 
     assert.equal((await plan()).via[0].name,firstName);
   } finally { await browser.close(); }
 });
+
+test('offline SimBrief JSON waits for confirmation before replacing the plan',{timeout:30000},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try{
+    const page=await browser.newPage({offline:true,viewport:{width:1280,height:840}});
+    page.setDefaultTimeout(5000);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href);
+    await page.getByRole('tab',{name:'Библиотека',exact:true}).click();
+    await page.locator('[data-ofp] summary').click();
+    const data={origin:{icao_code:'EPWA'},destination:{icao_code:'EPKK'},
+      general:{initial_altitude:'12000',flight_rules:'I'},navlog:{fix:[{ident:'ABC',pos_lat:51.4,pos_long:20.1}]}};
+    await page.locator('[data-ofp-file]').setInputFiles({name:'ofp.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await page.locator('[data-ofp-apply]').waitFor();
+    assert.match(await page.locator('[data-ofp-status]').textContent(),/EPWA → EPKK/);
+    assert.equal(await page.locator('.sky-bottom tbody tr').count(),0);
+    await page.locator('[data-ofp-apply]').click();
+    assert.equal(await page.locator('.sky-bottom tbody tr').count(),3);
+    assert.equal(await page.locator('[data-field=alt]').inputValue(),'12000');
+  }finally{await browser.close();}
+});

@@ -284,6 +284,26 @@
             <summary>Сохранённые маршруты</summary>
             ${libraryPanel('routes','Список маршрутов','Название маршрута','Например: Варшава — Краков')}
           </details>
+          <details class="sky-performance sky-library" data-ofp>
+            <summary>SimBrief · импорт рейса</summary>
+            <div data-sb-online hidden>
+              <label>Pilot ID <input data-pilot inputmode="numeric" maxlength="10" autocomplete="off"></label>
+              <button data-fetch-ofp>Получить последний рейс</button>
+              <p>По кнопке Pilot ID отправится в SimBrief.</p>
+            </div>
+            <label>OFP в JSON <input type="file" accept=".json,application/json" data-ofp-file></label>
+            <p data-ofp-status role="status"></p>
+            <div data-ofp-preview hidden>
+              <p>Заменить текущий план? Процедуры переносятся только как точки.</p>
+              <button data-ofp-apply>Заменить план</button>
+              <button data-ofp-cancel>Отмена</button>
+            </div>
+          </details>
+          <details class="sky-performance sky-library" data-logbook>
+            <summary>Журнал полётов MSFS</summary>
+            <p data-log-total></p>
+            <div data-log-list style="max-height:260px;overflow:auto"></div>
+          </details>
           <details class="sky-performance sky-library" data-backup-pane ${bridge?'hidden':''}>
             <summary>Резервная копия</summary>
             <div class="sky-actions"><button data-act="backup-export">Скачать копию</button><button data-act="backup-picker">Открыть копию</button></div>
@@ -501,7 +521,7 @@
     const workbench=W.mount(q('.sky-panel'),el,{
       parts:{
         aircraft:['[data-advanced]'],
-        library:['[data-route-library]','[data-aircraft-library]','[data-backup-pane]'],
+        library:['[data-route-library]','[data-ofp]','[data-logbook]','[data-aircraft-library]','[data-backup-pane]'],
         simulator:['[data-sim-actions]']
       },
       onChange(id,previous){
@@ -1382,6 +1402,26 @@
         schedule();
       }
     }
+    const book=root.SkyFlights.recorder(storage,R);
+    function showFlights(){
+      const rows=book.entries();
+      const total=rows.reduce((n,r)=>n+r.minutes,0);
+      q('[data-log-total]').textContent=(rows.length?'Рейсов: '+rows.length+' · '+total.toFixed(1)+' мин · маршруты по плану':
+        'Пока нет рейсов. Запись начинается при взлёте в MSFS.')+(book.temporary()?' · Хранилище недоступно, записи только в памяти.':'');
+      domReset(q('[data-log-list]'),...rows.map(row=>{
+        const item=document.createElement('p');
+        item.textContent=new Date(row.end).toISOString().slice(0,16).replace('T',' ')+' UTC · '+row.route+
+          ' · '+row.minutes+' мин · '+row.nm.toFixed(1)+' NM'+
+          (Number.isFinite(row.rate)?' · '+row.grade+' касание '+(row.exact?'':'≈')+row.rate.toFixed(1)+' м/с':'');
+        return item;
+      }));
+    }
+    showFlights();
+    function logSample(fix,report){
+      if(book.sample(fix,plan,report)){
+        showFlights();status('Рейс добавлен в журнал полётов.');
+      }
+    }
     let landingKey='',landingSample=R.landingAssistant();
     function refreshLanding(fix){
       const box=q('[data-landing]');
@@ -1393,6 +1433,7 @@
       box.hidden=true;
       if(!plan.from||!plan.to||fix?.source!=='MSFS'||typeof fix.onGround!=='boolean'){
         q('[data-tod-alert]').textContent='';
+        logSample(fix,null);
         landingSample(null);
         return;
       }
@@ -1400,6 +1441,7 @@
       const elevation=raw&&Number(raw)>=-1500&&Number(raw)<=20000?Number(raw)*0.3048:null;
       const points=[plan.from,...plan.via,plan.to];
       const result=landingSample(fix,points,elevation);
+      logSample(fix,result.report);
       const rate=n=>Number.isFinite(n)?n.toFixed(1)+' м/с':'—';
       const lines=[];
       const title=plan.to.code+(plan.arrivalRunway?' · ВПП '+plan.arrivalRunway:'');
@@ -1910,18 +1952,65 @@
         }
       }
     });
+    let ofp=null,ofpRequest=0;
+    const ofpStatus=q('[data-ofp-status]');
+    q('[data-sb-online]').hidden=typeof nativeBridge?.simbrief!=='function';
+    function clearOFP(){
+      ofp=null;ofpRequest++;
+      ofpStatus.textContent='';
+      q('[data-ofp-preview]').hidden=true;
+    }
+    async function readOFP(read){
+      clearOFP();
+      const token=ofpRequest;
+      ofpStatus.textContent='Читаю OFP…';
+      try{
+        const data=await read();
+        if(disposed||token!==ofpRequest)return;
+        ofp=root.SkyFlights.parse(data,airportByCode,R);
+        ofpStatus.textContent=ofp.summary;
+        q('[data-ofp-preview]').hidden=false;
+      }catch(error){
+        if(!disposed&&token===ofpRequest)ofpStatus.textContent=error.message;
+      }
+    }
+    on(q('[data-ofp-cancel]'),'click',clearOFP);
+    on(q('[data-pilot]'),'input',clearOFP);
+    on(q('[data-fetch-ofp]'),'click',()=>readOFP(async()=>{
+      const reply=await nativeBridge.simbrief(q('[data-pilot]').value.trim());
+      if(!reply?.data)throw Error(reply?.error||'SimBrief недоступен.');
+      return reply.data;
+    }));
+    on(q('[data-ofp-file]'),'change',event=>{
+      const file=event.target.files[0];event.target.value='';
+      if(file)void readOFP(async()=>{
+        if(file.size>8388608)throw Error('OFP превышает 8 МиБ.');
+        try{return JSON.parse(await file.text());}catch{throw Error('Проверь формат JSON.');}
+      });
+    });
+    on(q('[data-ofp-apply]'),'click',()=>{
+      if(!ofp)return;
+      if(pending||fueling||bridge||plnCandidate){
+        ofpStatus.textContent='Заверши текущую операцию перед импортом.';return;
+      }
+      const imported=ofp;clearOFP();
+      for(const [code,ft] of imported.elevations)elevations.set(code,ft);
+      applyImported(imported,'SimBrief');
+    });
     action('pln-apply',()=>{
       if(!plnCandidate||pending||fueling||bridge)return;
-      const imported=plnCandidate;
+      applyImported(plnCandidate,'PLN');
+    });
+    function applyImported(imported,source){
       clearPln();closeEditor(false);editingAirport=null;zoomMotion=null;
       delete plan.alternate;delete plan.arrivalRunway;delete plan.arrivalApproach;
       Object.assign(plan,imported.plan,{via:Waypoints.normalizeNames(imported.plan.via)});
       alternatePanel.sync();syncAirports();nextMapMode();
       q('[data-field=alt]').value=plan.alt;q('[data-field=rules]').value=plan.rules;
       workbench.show('route');diagnostic.mark('file','local','fileRead');
-      fit();save();render();status('Открыт PLN: '+imported.title);
+      fit();save();render();status('Открыт '+source+': '+imported.title);
       void nativeFiles?.drain();
-    });
+    }
     action('backup-export',async()=>{
       if(bridge)return;
       try{
