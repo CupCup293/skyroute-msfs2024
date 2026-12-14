@@ -203,6 +203,7 @@
               <button data-act="ctx-delete-point" hidden>Удалить точку</button>
               <button data-act="ctx-close">Закрыть</button>
             </div>
+            <small data-taxi-credit hidden>© OpenStreetMap contributors · ODbL</small>
             <p class="sky-status sky-map-status" role="status" aria-live="polite" hidden></p>
             <div class="sky-map-meta"><span class="sky-map-scale" data-out="scale"></span><span class="sky-map-coords" data-out="coords"></span></div>
             <div class="sky-map-hover" data-map-hover hidden>
@@ -324,6 +325,27 @@
             <div class="sky-fuel-results">
               <output data-out="fuel"></output>
             </div>
+          </details>
+          <details class="sky-performance sky-taxi" data-taxi>
+            <summary>Taxi GPS · руление</summary>
+            <label>Аэропорт схемы<select data-taxi-airport><option value="from">Вылет</option><option value="to">Прилёт</option></select></label>
+            <div data-taxi-online hidden>
+              <button data-taxi-fetch>Загрузить схему</button>
+              <small>Координаты аэропорта будут отправлены в Overpass.</small>
+            </div>
+            <label>Overpass JSON<input type="file" accept=".json,application/json" data-taxi-file></label>
+            <p data-taxi-status role="status"></p>
+            <div data-taxi-controls hidden>
+              <label>Откуда<select data-taxi-start></select></label>
+              <label>Куда<select data-taxi-end></select></label>
+              <button data-taxi-build>Построить руление</button>
+              <button data-taxi-clear>Убрать схему</button>
+              <p data-taxi-summary></p>
+              <strong data-taxi-next></strong>
+              <canvas data-taxi-detail width="560" height="340" aria-label="Схема руления"></canvas>
+              <small>≈ ближайшая точка сети. Проверь пересечения ВПП и разрешения диспетчера. Сцена MSFS может отличаться.</small>
+            </div>
+            <small>© OpenStreetMap contributors · ODbL · openstreetmap.org/copyright</small>
           </details>
           <details class="sky-performance" data-route-settings>
             <summary>Правила, высота и ВПП прилёта</summary>
@@ -952,7 +974,144 @@
       }
       plot();
     }
+    const taxi=root.SkyTaxi;
+    const taxiField=name=>q('[data-taxi-'+name+']');
+    const airportForTaxi=()=>plan[taxiField('airport').value];
+    let taxiGraph=null,taxiRoute=null,taxiCode='',taxiRequest=0;
+    function resetTaxi(){
+      taxiRequest++;taxiGraph=null;taxiRoute=null;
+      taxiField('status').textContent='';
+      taxiField('controls').hidden=true;
+      taxiField('credit').hidden=true;
+      schedule();
+    }
+    function syncTaxi(){
+      const code=airportForTaxi()?.code||'';
+      if(code!==taxiCode){resetTaxi();taxiCode=code;}
+      taxiField('fetch').disabled=!code;
+      taxiField('file').disabled=!code;
+      taxiField('fetch').textContent='Загрузить схему '+code;
+      if(!code)taxiField('status').textContent='Сначала выбери аэропорт в плане.';
+    }
+    function clearTaxiRoute(){
+      taxiRoute=null;
+      taxiField('summary').textContent='';
+      taxiField('next').textContent='';
+      drawTaxiDetail();schedule();
+    }
+    async function loadTaxi(read){
+      const airport=airportForTaxi();
+      if(!airport)return;
+      resetTaxi();const token=taxiRequest;
+      taxiField('status').textContent='Загрузка '+airport.code+'…';
+      try{
+        const data=await read(airport);
+        if(disposed||token!==taxiRequest)return;
+        taxiGraph=taxi.network(data,airport,R);
+        const stops=taxiGraph.stops;
+        for(const name of ['start','end']){
+          const field=taxiField(name);
+          domReset(field);
+          const option=(value,title)=>{
+            const item=document.createElement('option');
+            item.value=value;item.textContent=title;field.appendChild(item);
+          };
+          if(name==='start'&&readAircraft)option('plane','От самолёта');
+          stops.forEach((s,i)=>option(String(i),s.name));
+          const preferred=stops.findIndex(s=>(name==='start'?/^(Гейт|Стоянка)/:/^(Ожидание|ВПП)/).test(s.name));
+          if(preferred>=0)field.value=String(preferred);
+        }
+        taxiField('status').textContent=airport.code+' · '+taxiGraph.edges.length+' участков · '+stops.length+' точек';
+        taxiField('controls').hidden=false;
+        taxiField('build').disabled=!stops.length;
+        clearTaxiRoute();zoomToAirport(airport);
+      }catch(error){
+        if(!disposed&&token===taxiRequest)taxiField('status').textContent=error.message;
+      }
+    }
+    taxiField('online').hidden=typeof nativeBridge?.taxi!=='function';
+    on(taxiField('airport'),'change',()=>{resetTaxi();syncTaxi();});
+    on(taxiField('fetch'),'click',()=>loadTaxi(async({lat,lon})=>{
+      const response=await nativeBridge.taxi({lat,lon});
+      if(!response?.data)throw Error(response?.error||'Нет данных Overpass.');
+      return response.data;
+    }));
+    on(taxiField('file'),'change',event=>{
+      const file=event.target.files[0];event.target.value='';
+      if(file)void loadTaxi(async()=>{
+        if(file.size>8388608)throw Error('Схема больше 8 МиБ.');
+        try{return JSON.parse(await file.text());}catch{throw Error('Проверь формат Overpass JSON.');}
+      });
+    });
+    on(taxiField('clear'),'click',resetTaxi);
+    for(const name of ['start','end'])on(taxiField(name),'change',clearTaxiRoute);
+    on(taxiField('build'),'click',()=>{
+      if(!taxiGraph)return;
+      const start=taxiField('start').value,end=taxiField('end').value;
+      const a=start==='plane'?(aircraftFix&&taxiGraph.nearest(aircraftFix)):taxiGraph.stops[start]?.node;
+      const b=taxiGraph.stops[end]?.node;
+      taxiRoute=taxi.shortest(a,b);
+      const summary=taxiField('summary');
+      if(!a)summary.textContent='Нет позиции самолёта в пределах 80 м от узла.';
+      else if(a===b)summary.textContent='Выбери разные точки.';
+      else if(!taxiRoute)summary.textContent='Нет связного пути по рулёжкам.';
+      else{
+        const names=taxiRoute.legs.map(l=>l.name).filter((n,i,list)=>!i||list[i-1]!==n);
+        summary.textContent=Math.round(taxiRoute.length)+' м · '+names.join(' → ')+
+          (taxiRoute.legs.some(l=>l.to.crossing)?' · Внимание, ВПП!':'');
+      }
+      drawTaxiDetail();schedule();
+    });
+    function drawTaxiLines(context,xy,detail){
+      context.save();
+      const line=(list,color,width)=>{
+        context.strokeStyle=color;context.lineWidth=width;context.beginPath();
+        for(const item of list){
+          context.moveTo(...xy(item.a||item.from));context.lineTo(...xy(item.b||item.to));
+        }
+        context.stroke();
+      };
+      line(taxiGraph.edges,detail?'#56798c':'#af8f47',detail?3:1.5);
+      if(taxiRoute){
+        line(taxiRoute.legs,'#112837',detail?11:6);
+        line(taxiRoute.legs,'#ffd659',detail?6:3);
+      }
+      for(const stop of taxiGraph.stops){
+        const [x,y]=xy(stop.node),r=detail?4:2;
+        context.fillStyle=stop.node.crossing?'#ff785f':'#65dbc4';
+        context.fillRect(x-r,y-r,2*r,2*r);
+      }
+      if(taxiRoute){
+        const legs=taxiRoute.legs;
+        context.font=detail?'bold 20px sans-serif':'bold 12px sans-serif';
+        context.fillStyle='#fff';context.strokeStyle='#132738';context.lineWidth=4;
+        for(const [p,label] of [[legs[0].from,'A'],[legs[legs.length-1].to,'B']]){
+          const [x,y]=xy(p);context.strokeText(label,x+4,y-4);context.fillText(label,x+4,y-4);
+        }
+      }
+      context.restore();
+    }
+    function drawTaxiDetail(){
+      if(!taxiGraph)return;
+      const c=taxiField('detail'),g=c.getContext('2d');
+      const points=taxiRoute?taxiRoute.legs.flatMap(l=>[l.from,l.to]):taxiGraph.edges.flatMap(l=>[l.a,l.b]);
+      const origin=points[0],cos=Math.cos(origin.lat*Math.PI/180);
+      let left=0,right=0,top=origin.lat,bottom=origin.lat;
+      for(const p of points){
+        const x=R.wrapLon(p.lon-origin.lon)*cos;
+        left=Math.min(left,x);right=Math.max(right,x);top=Math.max(top,p.lat);bottom=Math.min(bottom,p.lat);
+      }
+      const k=Math.min(490/Math.max(.0001,right-left),270/Math.max(.0001,top-bottom));
+      const xy=p=>[280+(R.wrapLon(p.lon-origin.lon)*cos-(left+right)/2)*k,170+((top+bottom)/2-p.lat)*k];
+      g.fillStyle='#102331';g.fillRect(0,0,560,340);drawTaxiLines(g,xy,true);
+      const fix=aircraftFix&&R.distance(aircraftFix,airportForTaxi())<5?aircraftFix:null;
+      if(fix){
+        g.fillStyle='#fff';g.beginPath();g.arc(...xy(fix),8,0,Math.PI*2);g.fill();
+      }
+      taxiField('next').textContent=taxiRoute?(fix?'GPS · ':'По плану · ')+taxi.guidance(taxiRoute,fix,R):'';
+    }
     function render() {
+      syncTaxi();
       syncArrivalRunways();syncArrivalApproaches();
       const sendState=q('[data-send-state]');
       sendState.hidden=!canSend||!lastTransmission;
@@ -1305,6 +1464,9 @@
       }
       if(q('[data-map-layers]').open)layerPanel.markers(markers.length);
       paintRunways(w,h);
+      const showTaxi=taxiGraph&&view.zoom>=350;
+      taxiField('credit').hidden=!showTaxi;
+      if(showTaxi)drawTaxiLines(ctx,p=>project(p.lat,p.lon,w,h),false);
       ctx.beginPath();
       const segments=track(nodes,view.zoom);
       for (const leg of segments) traceMapLine(leg,w,h);
@@ -1477,6 +1639,7 @@
       const last=aircraftFix;
       aircraftFix=next;
       refreshLanding(next);
+      if(taxiGraph&&q('[data-taxi]').open)drawTaxiDetail();
       if ((!last&&!next)||(last&&next&&last.lat===next.lat&&last.lon===next.lon&&last.heading===next.heading&&
           last.source===next.source&&last.pluginVersion===next.pluginVersion))return;
       const button=q('[data-act=ownship]');

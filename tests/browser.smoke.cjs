@@ -365,3 +365,26 @@ test('offline SimBrief JSON waits for confirmation before replacing the plan',{t
     assert.equal(await page.locator('[data-field=alt]').inputValue(),'12000');
   }finally{await browser.close();}
 });
+
+test('offline Taxi GPS imports a connected stand and holding point without editing the flight plan',{timeout:30000},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try{
+    const page=await browser.newPage({offline:true,viewport:{width:1280,height:840}});
+    page.setDefaultTimeout(6000);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/SkyRoute-2024-offline.html')).href);
+    const input=page.getByRole('combobox',{name:'Вылет',exact:true});
+    await input.fill('EPWA');await input.press('Enter');
+    await page.locator('[data-taxi] summary').click();
+    const elements=[
+      {type:'node',id:1,lat:52.165,lon:20.967,tags:{aeroway:'parking_position',ref:'P1'}},
+      {type:'node',id:2,lat:52.166,lon:20.967,tags:{aeroway:'holding_position',ref:'A1'}},
+      {type:'way',id:3,nodes:[1,2],tags:{aeroway:'taxiway',ref:'A'}}
+    ];
+    await page.locator('[data-taxi-file]').setInputFiles({name:'epwa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({elements}))});
+    await page.locator('[data-taxi-build]').click();
+    assert.match(await page.locator('[data-taxi-summary]').textContent(),/111 м · A/);
+    assert.equal(await page.locator('.sky-bottom tbody tr').count(),1);
+    await page.locator('[data-taxi-clear]').click();
+    assert.equal(await page.locator('[data-taxi-controls]').isVisible(),false);
+  }finally{await browser.close();}
+});
