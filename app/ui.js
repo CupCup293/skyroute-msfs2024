@@ -326,6 +326,7 @@
               <output data-out="fuel"></output>
             </div>
           </details>
+          <button type="button" class="jd-launch" data-desk-open aria-haspopup="dialog">Центр полёта <kbd>F8</kbd></button>
           <details class="sky-performance sky-taxi" data-auto-route>
             <summary>AutoRoute · построить маршрут</summary>
             <label>Навигационные файлы X-Plane
@@ -1681,6 +1682,19 @@
       }
     }
     const book=root.SkyFlights.recorder(storage,R);
+    function fieldElevation(code){
+      const value=elevations.get(code);
+      const n=Number(value);
+      return value&&Number.isInteger(n)&&n>=-1500&&n<=20000?n:null;
+    }
+    const desk=root.SkyDesk.mount({
+      host:el,trigger:q('[data-desk-open]'),storage,book,R,
+      state:()=>({
+        plan,fuel:fuelResult,taxi:performance.settings.taxi,
+        fromFt:fieldElevation(plan.from?.code),toFt:fieldElevation(plan.to?.code)
+      })
+    });
+    cleanups.push(()=>desk.dispose());
     function showFlights(){
       const rows=book.entries();
       const total=rows.reduce((n,r)=>n+r.minutes,0);
@@ -1696,7 +1710,9 @@
     }
     showFlights();
     function logSample(fix,report){
-      if(book.sample(fix,plan,report)){
+      const row=book.sample(fix,plan,report);
+      desk.sample(fix,row);
+      if(row){
         showFlights();status('Рейс добавлен в журнал полётов.');
       }
     }
@@ -1743,6 +1759,7 @@
       box.hidden=false;
       const alert=q('[data-tod-alert]');
       if(result.alert){
+        desk.notify(result.alert+' · по 3° ↓ '+rate(result.slope));
         alert.textContent=result.alert;
         status(result.alert+' · по 3° ↓ '+rate(result.slope));
       }else if(result.report||!Number.isFinite(result.seconds)||result.seconds>60||

@@ -2,7 +2,7 @@ name: SkyRoute Windows executable
 
 on:
   push:
-    branches: ['preview/0.2.2']
+    branches: ['preview/0.2.2', 'preview/1.0.0-preview.1']
   workflow_dispatch:
 
 permissions:
