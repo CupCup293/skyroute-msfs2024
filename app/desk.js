@@ -632,6 +632,10 @@
         ),
       );
     }
+    const ops = root.SkyOpsPanel.mount({
+      state, storage, R, book, tracks,
+      ui: { element, button, metric, metrics, block, line, newTable, fmt },
+    });
     const tools = root.SkyPilotPanel.mount({
       state, storage, R,
       ui: { element, button, metric, metrics, block, line, newTable, fmt },
@@ -650,6 +654,7 @@
       for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.view === tab));
       if (tab === 'brief') briefing();
       if (tab === 'tools') stop = tools.open(content);
+      if (tab === 'ops') stop = ops.open(content);
       if (tab === 'log') archive();
       if (tab === 'replay') replay();
       if (tab === 'preview') {
@@ -676,6 +681,7 @@
     for (const [id, title] of [
       ['brief', 'Брифинг'],
       ['tools', 'Инструменты'],
+      ['ops', 'Маршруты'],
       ['preview', 'Репетиция'],
       ['log', 'Статистика'],
       ['replay', 'Повтор'],

@@ -102,7 +102,7 @@ function record(storage, seconds, offset = 0, gap = false) {
   const log = recorder(storage, R);
   for (let i = 0; i <= seconds + 10; i++) {
     const fix =
-      gap && i === 20
+      gap && i >= 20 && i < 28
         ? null
         : {
             timeMs: offset + i * 1000,

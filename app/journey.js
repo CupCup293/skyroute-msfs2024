@@ -273,6 +273,7 @@
       active = null;
     }
     function push(fix, row) {
+      if (fix == null) return; // Keep the same gap policy as the flight log.
       if (fix?.source !== 'MSFS' || typeof fix.onGround !== 'boolean' || !finite(fix.timeMs)) {
         active = null;
         last = null;

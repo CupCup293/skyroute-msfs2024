@@ -22,7 +22,7 @@ const assets=new Map([
 ]);
 
 for(const name of [
-  'route','flights','taxi','autoroute','journey','pilot','pilot-panel','desk','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','waypoint-edit','waypoint-input','appearance','settings-window',
+  'route','flights','taxi','autoroute','journey','pilot','pilot-panel','ops','ops-panel','desk','pln','fuel','catalog','sim','workbench','map-input','map-layers','map-atlas','waypoint-edit','waypoint-input','appearance','settings-window',
   'diagnostics','route-review','airport-search','desktop-ui','alternate','desktop-chrome.generated','nav-chrome','arrival-view','ui','preview'
 ]){
   assets.set('/app/'+name+'.js','application/javascript; charset=utf-8');

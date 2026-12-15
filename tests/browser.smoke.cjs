@@ -575,3 +575,82 @@ test(
     }
   },
 );
+
+test(
+  'operations: saved route, multi-leg planning, airport heights and export offline',
+  { timeout: 60000 },
+  async () => {
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+    });
+    try {
+      const page = await browser.newPage({ offline: true, viewport: { width: 1200, height: 820 } });
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      page.setDefaultTimeout(6000);
+      await page.goto(
+        pathToFileURL(path.resolve(__dirname, '../dist/SkyRoute-2024-offline.html')).href,
+      );
+      for (const [role, code] of [
+        ['Вылет', 'EPWA'],
+        ['Прилёт', 'EPKK'],
+      ]) {
+        const input = page.getByRole('combobox', { name: role, exact: true });
+        await input.fill(code);
+        await input.press('Enter');
+      }
+      async function open() {
+        await page.keyboard.press('F8');
+        await page.locator('[data-view=ops]').click();
+      }
+      const dialog = page.locator('dialog.jd');
+      const pane = dialog.locator('.op-page');
+      const click = (name) => dialog.getByRole('button', { name, exact: true }).click();
+      await open();
+      assert.match(await pane.textContent(), /позицию/);
+      await click('Проверка');
+      await click('GeoJSON');
+      const data = JSON.parse(await pane.locator('textarea').inputValue());
+      assert.equal(data.features[0].geometry.type, 'LineString');
+      assert.deepEqual(
+        data.features.slice(1).map((f) => f.properties.name),
+        ['EPWA', 'EPKK'],
+      );
+      await click('Версии');
+      await pane.getByLabel('Название версии').fill('Тестовый рейс');
+      await click('Запомнить');
+      assert.match(await pane.textContent(), /Тестовый рейс/);
+      await click('Аэродромы');
+      await click('В избранное');
+      await pane.getByLabel('Высота поля ft').fill('789');
+      await click('Сохранить высоту');
+      await click('Серия рейсов');
+      await pane.getByLabel('Цепочка ICAO').fill('EPWA EPKK EPWA');
+      await click('Рассчитать серию');
+      assert.equal(await pane.locator('tbody tr').count(), 2);
+      await click('ICS');
+      assert.equal((await pane.locator('textarea').inputValue()).split('BEGIN:VEVENT').length, 3);
+      await pane.getByLabel('Цепочка ICAO').fill('EPWA EPWA');
+      await click('Рассчитать серию');
+      assert.equal(await pane.locator('tbody tr').count(), 0);
+      await click('Разбор');
+      assert.match(await pane.textContent(), /трека|треком/);
+      await page.reload();
+      await open();
+      await click('Аэродромы');
+      assert.equal(await pane.getByLabel('Высота поля ft').inputValue(), '789');
+      assert.match(await pane.textContent(), /Убрать из избранного/);
+      await click('Серия рейсов');
+      assert.equal(await pane.getByLabel('Цепочка ICAO').inputValue(), 'EPWA EPKK EPWA');
+      await page.setViewportSize({ width: 390, height: 780 });
+      await click('Версии');
+      assert.match(await pane.textContent(), /Тестовый рейс/);
+      page.once('dialog', (d) => d.accept());
+      await pane.getByRole('button', { name: 'Открыть', exact: true }).first().click();
+      await dialog.waitFor({ state: 'hidden' });
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  },
+);

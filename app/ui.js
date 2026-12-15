@@ -61,8 +61,17 @@
     let performance=F.load(storage),fuelResult=null,fueling=false;
     let lastAltitude = plan.alt;
     const history=R.planHistory(plan);
+    const lookup=code=>airportByCode.get(code);
+    const opsHistory=root.SkyOps.snapshots(storage,lookup,R);
+    function rememberRoute(){
+      if(plan.from&&plan.to){
+        try{opsHistory.record(plan);}catch{/* Incomplete drafts stay in the editor. */}
+      }
+    }
+    rememberRoute();
     function save(record=true) {
       if (R.validAltitude(plan.alt)) lastAltitude = plan.alt;
+      if(record!==false)rememberRoute();
       if(record!==false)history.push({...plan,alt:lastAltitude});
       R.writeDraft(storage,plan,view,lastAltitude,maxZoom);
     }
@@ -951,7 +960,8 @@
         button.disabled=!allowed;button.title=idx<0?'':(pointName(selectedPoint));
       }
     }
-    const elevations=new Map();
+    const heightStore=root.SkyOps.heights(storage);
+    const elevations=heightStore.values;
     const fields=['from','to'].map(side=>q('[data-elevation='+side+']'));
     let etaDistance=0;
     function refreshEta(){
@@ -963,7 +973,7 @@
         field.value=elevations.get(airports[i].code)??'';
         field.placeholder='0';
         field.oninput=()=>{
-          elevations.set(airports[i].code,field.value);
+          heightStore.update(airports[i].code,field.value);
           plot();
         };
       });
@@ -1693,6 +1703,20 @@
         plan,fuel:fuelResult,taxi:performance.settings.taxi,
         settings:A.fuelSettings(plan,performance.settings,R),
         fix:aircraftFix,airports,stripsFor,rawWeather:wxInput.value,
+        lookup,history:opsHistory,height:fieldElevation,
+        saveHeight(code,value){
+          const saved=heightStore.update(code,value);
+          render();return saved;
+        },
+        apply(next){
+          if(pending||fueling||editingAirport||editingPoint||plnCandidate||backupCandidate)
+            throw Error('Заверши текущую операцию с планом.');
+          R.validate(next);
+          const title=next.from.code+' → '+next.to.code;
+          if(!root.confirm('Заменить текущий план на '+title+'?'))throw Error('План не изменён.');
+          rememberRoute();
+          applyImported({plan:next,title},'план');
+        },
         setAlternate(airport){
           if(!plan.to||airport.code===plan.to.code||pending||fueling||editingAirport||editingPoint)
             throw Error('Заверши правку маршрута и проверь прилёт.');
@@ -2298,7 +2322,7 @@
         ofpStatus.textContent='Заверши текущую операцию перед импортом.';return;
       }
       const imported=ofp;clearOFP();
-      for(const [code,ft] of imported.elevations)elevations.set(code,ft);
+      for(const [code,ft] of imported.elevations)heightStore.update(code,ft);
       applyImported(imported,'SimBrief');
     });
     action('pln-apply',()=>{

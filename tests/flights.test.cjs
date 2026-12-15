@@ -39,6 +39,6 @@ test('one entry after bounce and stable landing, survives reload',()=>{
 });
 test('no flight from missing takeoff, telemetry gaps or short hops',()=>{
   const book=recorder(null,R);
-  for(let i=0;i<80;i++)book.sample(i===23?null:fix(i,i===0||i>=50),{});
+  for(let i=0;i<80;i++)book.sample(i>=23&&i<=30?null:fix(i,i===0||i>=50),{});
   assert.equal(book.entries().length,0);
 });
