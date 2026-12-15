@@ -557,11 +557,11 @@ test(
       await choose('sun');
       assert.equal(await pane.locator('.jd-card').count(), 3);
       await choose('notes');
-      await pane.getByLabel('Заметка').fill('Gate A12');
+      await pane.getByRole('textbox', { name: 'Заметка', exact: true }).fill('Gate A12');
       await choose('timer');
       await pane.getByText('Запустить', { exact: true }).click();
       await choose('notes');
-      assert.equal(await pane.getByLabel('Заметка').inputValue(), 'Gate A12');
+      assert.equal(await pane.getByRole('textbox', { name: 'Заметка', exact: true }).inputValue(), 'Gate A12');
       await choose('timer');
       await pane.getByText('Пауза', { exact: true }).click();
       await pane.getByText('Сбросить', { exact: true }).click();
