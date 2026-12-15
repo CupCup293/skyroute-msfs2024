@@ -2,7 +2,7 @@ name: SkyRoute Windows executable
 
 on:
   push:
-    branches: ['preview/0.2.2', 'preview/1.0.0-preview.1']
+    branches: ['preview/0.2.2', 'preview/1.0.0-preview.1', 'preview/1.0.0-preview.2']
   workflow_dispatch:
 
 permissions:
@@ -37,11 +37,18 @@ jobs:
       - name: Launch the exact portable executable
         shell: pwsh
         run: ./tools/Test-PortableWindows.ps1
+      - name: Bundle matching Community plugin
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/skyroute-msfs2024 -DestinationPath dist/windows/SkyRoute-Community.zip
+          $digest = (Get-FileHash dist/windows/SkyRoute-Community.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  SkyRoute-Community.zip" | Add-Content -Encoding ascii dist/windows/SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: skyroute-windows-x64
           path: |
             dist/windows/SkyRoute-2024-*-windows-x64.exe
+            dist/windows/SkyRoute-Community.zip
             dist/windows/SHA256SUMS.txt
             dist/windows/windows-interface.png
           if-no-files-found: error
