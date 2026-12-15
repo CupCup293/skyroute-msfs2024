@@ -257,3 +257,122 @@
     padding: 10px;
   }
 }
+
+.pt-grid {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.pt-menu {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.sky-shell .jd .pt-menu button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 9px 12px;
+  white-space: normal;
+  justify-content: flex-start;
+  background: transparent;
+  border-color: transparent;
+}
+.sky-shell .jd .pt-menu button[aria-pressed='true'] {
+  background: var(--select);
+  border-color: var(--line);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.sky-shell .jd .pt-menu button:hover {
+  border-color: var(--accent);
+}
+.pt-page {
+  min-width: 0;
+}
+.pt-page > * + *,
+.pt-answer > * + * {
+  margin-top: 14px;
+}
+.pt-page h3 {
+  line-height: 1.35;
+}
+.pt-hint {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.pt-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.pt-page label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.sky-shell .jd .pt-page label input:not([type='checkbox']),
+.sky-shell .jd .pt-page label select {
+  width: 100%;
+  min-width: 0;
+}
+.pt-page textarea {
+  resize: vertical;
+  padding: 10px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.pt-page progress {
+  width: 100%;
+  height: 12px;
+  margin: 12px 0;
+}
+.pt-page .jd-metric {
+  padding: 10px;
+}
+.pt-page .jd-metric strong {
+  font-size: 17px;
+}
+.pt-page [data-category='VFR'] {
+  border-left: 4px solid #45c79a;
+}
+.pt-page [data-category='MVFR'] {
+  border-left: 4px solid #689bed;
+}
+.pt-page [data-category='IFR'] {
+  border-left: 4px solid #fa7676;
+}
+.pt-page [data-category='LIFR'] {
+  border-left: 4px solid #cc83e4;
+}
+.pt-time {
+  display: block;
+  text-align: center;
+  padding: 32px 0;
+  font: 600 clamp(28px, 6vw, 62px) / 1.2 monospace;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+@media (max-width: 850px) {
+  .pt-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .pt-menu {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 3px;
+  }
+  .sky-shell .jd .pt-menu button {
+    padding: 6px 9px;
+  }
+  .pt-page .jd-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

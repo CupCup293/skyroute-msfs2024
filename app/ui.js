@@ -1688,9 +1688,17 @@
       return value&&Number.isInteger(n)&&n>=-1500&&n<=20000?n:null;
     }
     const desk=root.SkyDesk.mount({
-      host:el,trigger:q('[data-desk-open]'),storage,book,R,
+      host:el,trigger:q('[data-desk-open]'),storage,book,R,status,
       state:()=>({
         plan,fuel:fuelResult,taxi:performance.settings.taxi,
+        settings:A.fuelSettings(plan,performance.settings,R),
+        fix:aircraftFix,airports,stripsFor,rawWeather:wxInput.value,
+        setAlternate(airport){
+          if(!plan.to||airport.code===plan.to.code||pending||fueling||editingAirport||editingPoint)
+            throw Error('Заверши правку маршрута и проверь прилёт.');
+          plan.alternate=airport;
+          alternatePanel.sync();save();render();
+        },
         fromFt:fieldElevation(plan.from?.code),toFt:fieldElevation(plan.to?.code)
       })
     });

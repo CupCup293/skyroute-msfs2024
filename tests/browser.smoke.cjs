@@ -498,3 +498,80 @@ test(
     }
   },
 );
+
+test(
+  'pilot tools offline: METAR, calculations, notes and timer across tabs',
+  { timeout: 30000 },
+  async () => {
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+    });
+    try {
+      const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 840 } });
+      page.setDefaultTimeout(5000);
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      await page.goto(
+        pathToFileURL(path.resolve(__dirname, '../dist/SkyRoute-2024-offline.html')).href,
+      );
+      for (const [role, code] of [
+        ['Вылет', 'EPWA'],
+        ['Прилёт', 'EPKK'],
+      ]) {
+        const input = page.getByRole('combobox', { name: role, exact: true });
+        await input.fill(code);
+        await input.press('Enter');
+      }
+      await page.keyboard.press('F8');
+      await page.locator('[data-view=tools]').click();
+      const pane = page.locator('.pt-page');
+      const choose = (id) => page.locator('[data-tool=' + id + ']').click();
+      assert.equal(await page.locator('[data-tool]').count(), 10);
+      assert.match(await pane.textContent(), /координаты/);
+      // Exercise source checkout without the runway snapshot, then a local test fixture.
+      await page.evaluate(() => { window.SkyRunways = {}; });
+      await choose('alternate');
+      assert.match(await pane.textContent(), /Нет данных ВПП/);
+      await page.evaluate(() => {
+        window.SkyRunways.EPKT = [[50.47, 19.05, 50.47, 19.09, '09', '27', 45, 'ASP', 2800]];
+      });
+      await pane.getByLabel('Радиус, NM').fill('300');
+      await pane.getByText('Обновить список').click();
+      await pane.getByRole('button', { name: 'Назначить EPKT' }).click();
+      assert.match(await pane.textContent(), /расчёт топлива обновлён/);
+      await choose('wind');
+      assert.equal(await pane.locator('tbody tr').count(), 1);
+      await choose('fuel');
+      assert.equal(await pane.locator('tbody tr').count(), 3);
+      await choose('descent');
+      await pane.getByLabel('Высота, ft').fill('10000');
+      await pane.getByLabel('Цель, ft').fill('0');
+      await pane.getByLabel('GS, kt').fill('180');
+      await pane.getByLabel('До цели, NM').fill('30');
+      assert.match(await pane.textContent(), /5.08 м/);
+      await choose('metar');
+      await pane.getByLabel('Текст METAR').fill('EPKK 121200Z 26012KT 6000 BKN025 10/04 Q1012');
+      assert.match(await pane.textContent(), /MVFR/);
+      await choose('density');
+      assert.equal(await pane.getByLabel('QNH, гПа').inputValue(), '1012');
+      await choose('sun');
+      assert.equal(await pane.locator('.jd-card').count(), 3);
+      await choose('notes');
+      await pane.getByRole('textbox', { name: 'Заметка', exact: true }).fill('Gate A12');
+      await choose('timer');
+      await pane.getByText('Запустить', { exact: true }).click();
+      await choose('notes');
+      assert.equal(await pane.getByRole('textbox', { name: 'Заметка', exact: true }).inputValue(), 'Gate A12');
+      await choose('timer');
+      await pane.getByText('Пауза', { exact: true }).click();
+      await pane.getByText('Сбросить', { exact: true }).click();
+      assert.equal(await pane.locator('output').textContent(), '00:00:00');
+      await page.setViewportSize({ width: 375, height: 660 });
+      await choose('descent');
+      assert.ok(await page.locator('.jd-body').evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  },
+);

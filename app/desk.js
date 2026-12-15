@@ -307,7 +307,7 @@
     draw(0);
     return pause;
   }
-  function mount({ host, trigger, state, storage, book, R }) {
+  function mount({ host, trigger, state, storage, book, R, status }) {
     const tracks = M.tracks(storage, R);
     const checks = M.checklist(storage);
     const dialog = element('dialog', undefined, 'jd');
@@ -632,12 +632,24 @@
         ),
       );
     }
+    const tools = root.SkyPilotPanel.mount({
+      state, storage, R,
+      ui: { element, button, metric, metrics, block, line, newTable, fmt },
+      notice(message) {
+        if (dialog.open) {
+          alert.hidden = false;
+          alert.textContent = message;
+        } else status(message);
+        try { tone(); } catch { sound = false; }
+      },
+    });
     function render() {
       stop?.();
       stop = null;
       content.replaceChildren();
       for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.view === tab));
       if (tab === 'brief') briefing();
+      if (tab === 'tools') stop = tools.open(content);
       if (tab === 'log') archive();
       if (tab === 'replay') replay();
       if (tab === 'preview') {
@@ -663,6 +675,7 @@
     }
     for (const [id, title] of [
       ['brief', 'Брифинг'],
+      ['tools', 'Инструменты'],
       ['preview', 'Репетиция'],
       ['log', 'Статистика'],
       ['replay', 'Повтор'],
@@ -710,6 +723,7 @@
       },
       dispose() {
         stop?.();
+        tools.dispose();
         audio?.close();
         trigger.removeEventListener('click', open);
         root.removeEventListener('keydown', hotkey);
