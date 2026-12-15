@@ -376,3 +376,109 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.jd .op-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.jd .op-page :is(.jd-card, .jd-scroll, .jd-metrics, .op-row) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.jd .op-row {
+  align-items: end;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.jd .op-row .op-row {
+  align-items: center;
+  margin: 0;
+}
+.jd .op-field {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 152px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sky-shell .jd .op-field input:not([type='checkbox']),
+.sky-shell .jd .op-page select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+}
+.jd .op-page canvas.op-chart {
+  display: block;
+  background: #102334;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 12px auto;
+  border-radius: 12px;
+}
+.jd .op-page progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.jd .op-note {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  opacity: 0.85;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.jd .op-page textarea {
+  width: 100%;
+  min-height: 130px;
+  box-sizing: border-box;
+  font: 12px/1.5 monospace;
+}
+.jd .op-page textarea[hidden] {
+  display: none;
+}
+.jd .op-page .jd-line {
+  overflow-wrap: anywhere;
+}
+.jd .op-row button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+  background: var(--select);
+}
+.jd .op-row button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.jd .op-page td .op-row {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.jd .op-page input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+@media (max-width: 600px) {
+  .jd .op-row {
+    gap: 5px;
+  }
+  .jd .op-row button {
+    flex: 1 1 auto;
+    padding: 6px 8px;
+  }
+  .jd .op-page .jd-line {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .jd .op-page .jd-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

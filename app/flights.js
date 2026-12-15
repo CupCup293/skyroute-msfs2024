@@ -56,6 +56,7 @@
         Number.isFinite(r.minutes)&&Number.isFinite(r.nm)&&typeof r.route==='string').slice(0,100);
     }catch{volatile=true;}
     function sample(fix,plan,report){
+      if(fix==null)return; // Next timestamp determines whether the gap is recoverable.
       if(fix?.source!=='MSFS'||typeof fix.onGround!=='boolean'||!Number.isFinite(fix.timeMs)){
         previous=null;flight=null;touch=null;return;
       }
