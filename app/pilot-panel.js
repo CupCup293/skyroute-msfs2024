@@ -175,6 +175,9 @@
             length.valueAsNumber,
             R,
           );
+          if (!rows.length && !airports.some(a => stripsFor(a.code).length)) {
+            throw Error('Нет данных ВПП. При сборке выполни npm run data:runways перед npm run preview.');
+          }
           if (!rows.length) throw Error('Совпадений нет. Увеличь радиус или уменьши длину ВПП.');
           const table = newTable(['ICAO', 'NM', 'Путь', 'ВПП', 'Длина', 'Выбор']);
           const shown = rows.slice(0, 20);

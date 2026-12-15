@@ -528,10 +528,16 @@ test(
       const choose = (id) => page.locator('[data-tool=' + id + ']').click();
       assert.equal(await page.locator('[data-tool]').count(), 10);
       assert.match(await pane.textContent(), /координаты/);
+      // Exercise source checkout without the runway snapshot, then a local test fixture.
+      await page.evaluate(() => { window.SkyRunways = {}; });
       await choose('alternate');
+      assert.match(await pane.textContent(), /Нет данных ВПП/);
+      await page.evaluate(() => {
+        window.SkyRunways.EPKT = [[50.47, 19.05, 50.47, 19.09, '09', '27', 45, 'ASP', 2800]];
+      });
       await pane.getByLabel('Радиус, NM').fill('300');
       await pane.getByText('Обновить список').click();
-      await pane.locator('tbody button').first().click();
+      await pane.getByRole('button', { name: 'Назначить EPKT' }).click();
       assert.match(await pane.textContent(), /расчёт топлива обновлён/);
       await choose('wind');
       assert.equal(await pane.locator('tbody tr').count(), 1);
